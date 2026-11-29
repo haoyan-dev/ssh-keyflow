@@ -11,8 +11,9 @@
 - 创建 Ed25519 密钥，导入现有密钥对，恢复中断的密钥创建。
 - 列出密钥（表格或 JSON），并显示可供复制的单行公钥。
 - 保留密钥文件，仅从管理中移除密钥。
+- v0.12.0 起：以文件形式传递已签名名册的机群同步（`node` / `fleet`，需要 OpenSSH 8.4 或更高版本。[步骤](docs/zh-CN/guides/fleet.md)）。
 
-应用本身不执行 SSH 连接、远程注册或 SSH config 编辑。公钥由用户自行部署。从管理中移除与删除密钥文件、吊销 SSH 访问是不同的操作。v0.11.0 已废弃连接目标、手动设置指南、主机密钥固定、TUI 和仅公钥导入（[迁移](docs/zh-CN/guides/data-and-recovery.md#从-v0100-及更早版本迁移)）。
+应用本身不执行 SSH 连接、远程注册，也不编辑 SSH config 或 `authorized_keys`。公钥由用户自行部署。从管理中移除与删除密钥文件、吊销 SSH 访问是不同的操作。v0.11.0 已废弃连接目标、手动设置指南、主机密钥固定、TUI 和仅公钥导入（[迁移](docs/zh-CN/guides/data-and-recovery.md#从-v0100-及更早版本迁移)）。
 
 ## 一行命令安装
 
@@ -54,7 +55,7 @@ ssh-keyflow keys list
 
 ## 安全条件与数据
 
-管理信息保存在 `~/.ssh/ssh-keyflow/state.json`，生成的密钥保存在同一目录的 `keys/` 中。v0.10.0 及更早版本的状态会在首次变更时先写出到 `state.v<N>-<UTC时间>.json`，然后再迁移。从旧版本迁移或降级前，请先阅读[数据、迁移与恢复](docs/zh-CN/guides/data-and-recovery.md)。`state.json.bak` 是保存上一状态的滚动更新式备份，并不是用于回退到旧版本的永久备份。
+管理信息保存在 `~/.ssh/ssh-keyflow/state.json`，生成的密钥保存在同一目录的 `keys/` 中。旧模式的状态（包括 v0.11.0 的 v3）会在首次变更时先写出到 `state.v<N>-<UTC时间>.json`，然后再迁移；v0.12.0 以模式 v4 保存。v0.11.0 及更早版本无法读取 v4。从旧版本迁移或降级前，请先阅读[数据、迁移与恢复](docs/zh-CN/guides/data-and-recovery.md)。`state.json.bak` 是保存上一状态的滚动更新式备份，并不是用于回退到旧版本的永久备份。
 
 ## 获取并运行 Portable 发行包
 

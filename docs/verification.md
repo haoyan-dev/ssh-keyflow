@@ -2402,3 +2402,107 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     target.
   - This audit changes records only. It needs no new version and does not move
     the immutable tag.
+
+## 2026-11-29: v0.12.0 release preparation
+
+- Proposed version: **v0.12.0**. The previous highest published stable release
+  is **v0.11.0** (tag `v0.11.0`,
+  `848c5f286a02dc05e7fddff0893cff35b3fae547`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version.
+  - v0.12.0 was unreserved locally and remotely.
+- Version rationale: since v0.11.0 the release adds fleet sync phase 1
+  (ADR 0008, PRs #42 to #48).
+  - New `node` (`set`, `show`, `export`) and `fleet` (`init`, `sign`, `add`,
+    `show`, `export`, `accept`) commands, with `node show --json` and
+    `fleet show --json`.
+  - State moves to schema v4 through an archived, one-way migration. v0.11.0
+    cannot read v4.
+  - `keys remove` refuses a key used as the node's client key (exit code 1).
+  - The fleet commands that sign or verify require OpenSSH 8.4 or later.
+
+  In 0.x development a compatible feature or a breaking change increments
+  MINOR and resets PATCH. This is not a 1.0.0 readiness decision. The v0.11.0
+  audit record (PR #41) is included as well.
+- Full tested source: `f5c88971031a482142365049391bc689427cd15d`, the
+  integrated `main` after PR #48.
+  - The checks ran on a clean checkout of that commit, before the preparation
+    files existed.
+  - This preparation adds tracker files and this record, and changes user
+    documentation only: the phase-1 "unreleased" notices become "v0.12.0 and
+    later" in Japanese, English and Simplified Chinese, four headings per
+    locale (contract, CLI, data and recovery, glossary) and their anchors are
+    renamed, and the READMEs mention the fleet commands and
+    schema v4. No code, test, script, workflow or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.12.0/release-notes.md](../.scratch/release-v0.12.0/release-notes.md).
+    They cover changes since v0.11.0, breaking changes and migration,
+    downgrade, the fleet root key backup, installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.13,
+  OpenSSH_for_Windows_9.5p2.
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (233 tests in 6 packages, including the real
+    `ssh-keygen -Y` sign and verify tests) and `go vet ./...`;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (17),
+    `scripts/test_installers.py` (50) and
+    `scripts/test_installer_profiles.py` (30);
+  - `scripts/test_docs.py` (26) and `scripts/check_docs.py` (53 pages, 26
+    complete translations, 0 stale);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory; nothing was
+    published.
+- Because the preparation changes documentation, `scripts/test_docs.py` and
+  `scripts/check_docs.py` were rerun on the preparation tree and exited 0
+  (26 tests; 53 pages, 13 page sets, 26 complete translations, 0 stale, 0
+  Japanese fallbacks). No "unreleased" notice about phase 1 remains in the
+  three locales.
+- Since v0.11.0:
+  - `go.mod`, `go.sum`, `THIRD_PARTY_NOTICES.txt`, `install.sh`,
+    `install.ps1`, `.github/`, `scripts/package_release.py`,
+    `scripts/publish_release.py` and the installer and release tests are
+    unchanged.
+  - `scripts/check_docs.py` gained one line (the fleet guide page set).
+
+  The tag workflow builds its own six-target matrix, so it is not duplicated
+  beyond the local packaging check.
+- Required CI on the tested source passed: the `main` push run `46163477159`
+  on `f5c8897` (test on ubuntu-latest, windows-latest and macos-latest,
+  crossbuild and docs). PR #48 runs `46142812188` and `46142807301` on
+  `e317eac` passed as well; `e317eac` and `f5c8897` share tree `5557754`.
+- Reviews of the release content: separate standards and spec reviews ran for
+  each phase-1 ticket before its PR merged. The tracker records their
+  resolved findings for tickets 01 to 04 and 06
+  (`.scratch/fleet-sync/issues/`). For ticket 05 (PR #47) the reviews ran,
+  but their outcome was not written to the tracker.
+- Standards review of this preparation, run separately (AGENTS.md, the
+  documentation and tracker conventions and the v0.11.0 precedent). All
+  required record and notes fields were present. Fixed:
+  - the missing blank line before this section;
+  - this review summary, which was a placeholder.
+
+  Accepted as judgement calls: the renamed headings (they described
+  unreleased content and every inbound link was updated) and equivalent
+  "and later" wording variants in the translations.
+- Spec review of this preparation, run separately, checking every notes and
+  record claim against the code at `f5c8897` and `v0.11.0`. v0.12.0 was
+  confirmed and no scope creep was found. Fixed:
+  - `fleet add` signs the next version itself;
+  - `fleet accept` also takes `--max-age`;
+  - `node export` and `fleet export` also print the migration notice;
+  - host keys fall back to sshd's default files without `HostKey` lines;
+  - four renamed headings per locale, not three.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag, the
+  published notes and the audit.
+- Limits:
+  - Confirmation prompts were covered by tests with scripted input, not a live
+    terminal.
+  - No native runs were done on macOS, Linux or arm64. CI ran the tests on
+    three OSes, and cross-builds are not native runs. The CI logs do not show
+    the OpenSSH version of each runner.
+  - Migration to v4 was tested with fixtures, not with real user state.
+  - The English and Simplified Chinese documentation was written by a model
+    from the Japanese source.
+  - Published-asset checks follow publication in a separate audit PR.
