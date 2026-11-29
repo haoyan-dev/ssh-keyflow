@@ -2506,3 +2506,109 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The English and Simplified Chinese documentation was written by a model
     from the Japanese source.
   - Published-asset checks follow publication in a separate audit PR.
+
+## 2026-11-29: v0.12.0 publication audit
+
+- [Preparation PR #49](https://github.com/haoyan-dev/ssh-keyflow/pull/49)
+  merged before tagging. Final candidate and tagged source:
+  `cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02`.
+  - Its tree (`52ad068`) equals preparation head
+    `90b69af948bc81b69fb78840e952dae5050b0da8`. That head's branch and PR CI
+    runs, 46255759578 and 46255764250, passed all checks.
+  - Only documentation, the preparation notes and records differ from the
+    tested source `f5c88971031a482142365049391bc689427cd15d`.
+    Unchanged-input evidence was reused, the documentation checks reran on the
+    clean candidate, and main CI run 46260220871 passed on the candidate.
+- Annotated tag object `15b00179c1fb359a20d211551bb9fc8c09204d88` is identical
+  locally and remotely, and peels to the candidate. Only `refs/tags/v0.12.0`
+  was pushed. The annotation records the version rationale, the previous
+  release, the tested source, the final source and the comparison.
+  - One annotation line was lost: the message file had a line starting with
+    `#49);`, which `git tag -F` strips as a comment. The comparison sentence
+    therefore reads "… and .scratch/ (PR identical." The missing text was
+    "#49); code, tests, scripts, workflows, installers and dependencies are".
+  - The tag is immutable and was not moved or recreated. The published notes
+    carry the full comparison. Later tags should use `--cleanup=verbatim`.
+- [Release workflow 46260852153](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/46260852153)
+  ran on the exact candidate. It passed verification, documentation checks,
+  the six-target crossbuild and publication, and built the release binaries
+  with the v0.12.0 version injection.
+- [v0.12.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.12.0) is
+  published, stable, neither draft nor prerelease, and returned by
+  `releases/latest`, replacing v0.11.0. MINOR rationale: fleet sync phase 1
+  features and the one-way schema v4 migration since v0.11.0 (ADR 0008).
+- Release published 2026-11-29T12:16:52Z; workflow run 2026-11-29T12:10:10Z
+  to 12:16:58Z (UTC).
+- The generated notes were replaced with the body published from tracked
+  `.scratch/release-v0.12.0/release-notes.md`, whose "Verification and limits"
+  placeholder was replaced by the final source and evidence comparison. The
+  published notes cite tested-source CI 46163477159, preparation runs
+  46255759578 and 46255764250, and candidate CI 46260220871; the tag
+  annotation cites 46163477159 and 46260220871. The live body
+  matches that composed text once both are normalized to LF and trimmed. All
+  seven asset IDs, digests and sizes were unchanged by the edit.
+- All seven assets were downloaded into a new, empty directory.
+  - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,
+    two spaces, file name, LF.
+  - Every archive hash matches, and so do all seven GitHub asset digests and
+    sizes.
+  - Asset identities, binary hashes and installer evidence are in
+    [published-assets.json](../.scratch/release-v0.12.0/published-assets.json).
+- Each archive contains only its executable and `THIRD_PARTY_NOTICES.txt`.
+  - Tar members are regular files with modes 0755/0644 and uid/gid 0. Zip
+    members are regular files.
+  - Every notice matches the tagged source byte for byte.
+  - All six binaries have the expected GOOS/GOARCH, CGO_ENABLED=0, trimpath,
+    no VCS stamping, Go 1.26.0 build metadata and one embedded v0.12.0 tag
+    string.
+- Smoke test of the published Windows amd64 executable with an empty temporary
+  home:
+  - `--version` printed `SSH KeyFlow v0.12.0`.
+  - `keys list --json` printed `{"creations":[],"keys":[]}`,
+    `node show --json` printed `{"node":null,"is_admin":false}` and
+    `fleet show --json` printed `{"fleet":null}`; each exited 0.
+  - No arguments printed help, listing the `fleet` command, and exited 0.
+  - `hosts list` and `tui` exited 2, and `node set` with a repeated role
+    exited 2 with a usage error.
+  - The home stayed empty.
+- With a temporary home holding a minimal schema v3 `state.json`,
+  `keys list`, `node show --json` and `fleet show --json` printed the
+  migration notice on stderr ("state.json uses schema v3. The next change …
+  saves schema v4. SSH KeyFlow v0.11.0 and earlier cannot read schema v4.")
+  and exited 0. The file stayed byte-identical, and no archive or backup was
+  written.
+- Audit tools: Windows amd64, Go 1.26.2, Python 3.12.13, PowerShell 7.6.10.
+- Source-hosted `install.sh` and `install.ps1` were fetched from `main`.
+  - They match commit `cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02` exactly and
+    are byte-identical to v0.11.0's. Their SHA256 values are in the JSON
+    evidence.
+  - The production PowerShell installer passed three runs, each with an
+    isolated install directory and a temporary seeded profile:
+    - latest install with `-AddToPath`, which installed v0.12.0;
+    - exact `-Version v0.12.0` install;
+    - uninstall.
+  - The installed binary matches the release asset, and the installed notice
+    matches the released notice.
+  - The profile gained the PATH stanza and was restored byte for byte on
+    uninstall. The install directory was left empty, and the persistent user
+    PATH was unchanged.
+- Standards review and specification review of this audit ran separately.
+  - Standards: no hard violations. Every step-4 item is recorded, and the
+    JSON evidence has the v0.11.0 key set. The notes bullet now names the CI
+    runs the tag annotation cites.
+  - Specification: every live claim (tag, trees, workflow runs, release
+    status, asset IDs and digests, release body, installer identity)
+    matched. It found the stripped annotation line, now recorded above.
+- Status: publication complete. Audit integration (criterion 6) is pending
+  until the audit PR merges.
+- Limits:
+  - No native execution on the other five targets.
+  - The published binary was not used for live `ssh-keygen -Y` signing or
+    verification; that path is covered by the tests on the tested source.
+  - No production run of the POSIX installer.
+  - No live SSH server or live interactive confirmation.
+  - The migration smoke test used a minimal fixture, not real user state.
+  - Crossbuild and embedded-tag evidence do not verify runtime on every
+    target.
+  - This audit changes records only. It needs no new version and does not move
+    the immutable tag.

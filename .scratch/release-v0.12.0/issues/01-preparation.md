@@ -18,3 +18,5 @@ Reuse evidence only when the inputs and conditions support it.
   break, the review placeholder, `fleet add` signing, `--max-age` on accept,
   the export migration notice, the host key fallback, the heading count) are
   fixed and recorded.
+- 2026-11-29: Preparation integrated by PR #49 as `cd57baa`; required CI
+  passed.
