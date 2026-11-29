@@ -12,6 +12,12 @@
     "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
   },
   {
+    "module": "filippo.io/nistec",
+    "version": "v0.0.4",
+    "source": "LICENSE",
+    "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+  },
+  {
     "module": "github.com/charmbracelet/x/term",
     "version": "v0.2.2",
     "source": "LICENSE",
@@ -36,14 +42,26 @@
     "sha256": "b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a"
   },
   {
+    "module": "golang.org/x/crypto",
+    "version": "v0.59.0",
+    "source": "LICENSE",
+    "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+  },
+  {
+    "module": "golang.org/x/crypto",
+    "version": "v0.59.0",
+    "source": "PATENTS",
+    "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+  },
+  {
     "module": "golang.org/x/sys",
-    "version": "v0.47.0",
+    "version": "v0.50.0",
     "source": "LICENSE",
     "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
   },
   {
     "module": "golang.org/x/sys",
-    "version": "v0.47.0",
+    "version": "v0.50.0",
     "source": "PATENTS",
     "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
   },

@@ -24,7 +24,7 @@ func fleetCommand(options Options) *cobra.Command {
 	}
 	fleet.AddCommand(fleetInitCommand(options), fleetSignCommand(options), fleetAddCommand(options), fleetShowCommand(options),
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
-		fleetAcceptCommand(options), fleetApplyCommand(options))
+		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options))
 	return fleet
 }
 
@@ -134,6 +134,10 @@ const (
 	// confirmationTerminal is checked only once the change needs a prompt, so
 	// accepting the same roster again needs none (roster-format 2 rule 5).
 	confirmationTerminal
+	// sessionTerminal is checked before anything runs: fleet approve and
+	// fleet join read the code, a yes and (approve) the passphrase there, and
+	// have no --dry-run.
+	sessionTerminal
 )
 
 // fleetChange runs a fleet command that changes state; a terminal is
@@ -142,6 +146,9 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 	return func(command *cobra.Command, _ []string) error {
 		if !request.DryRun && need == signingTerminal && !terminal(options.Input) {
 			return executionError{fmt.Errorf("this operation requires a real terminal for explicit confirmation and the passphrase; --dry-run needs none")}
+		}
+		if need == sessionTerminal && !terminal(options.Input) {
+			return executionError{fmt.Errorf("this operation requires a real terminal for the one-time code and explicit confirmation")}
 		}
 		home, err := userHome(options)
 		if err != nil {
@@ -224,4 +231,46 @@ func fleetShowCommand(options Options) *cobra.Command {
 	}
 	command.Flags().BoolVar(&asJSON, "json", false, "Write machine-readable JSON; diagnostics go to stderr")
 	return command
+}
+
+// The default and range of fleet approve --timeout (fleet join spec).
+const (
+	defaultJoinTimeout = 10 * time.Minute
+	minJoinTimeout     = time.Minute
+	maxJoinTimeout     = time.Hour
+)
+
+func fleetApproveCommand(options Options) *cobra.Command {
+	request := &app.JoinOptions{}
+	command := &cobra.Command{
+		Use: "approve", Short: "Serve one fleet join over TCP: show a one-time code, then add the joining node and sign the next roster version (admin node)", Args: cobra.NoArgs,
+		PreRunE: func(*cobra.Command, []string) error {
+			if request.Timeout < minJoinTimeout || request.Timeout > maxJoinTimeout {
+				return fmt.Errorf("%w: --timeout must be 1m to 1h", app.ErrInvalidInput)
+			}
+			return nil
+		},
+		RunE: fleetChange(options, &request.FleetOptions, sessionTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
+			approve := *request
+			approve.FleetOptions = fleet
+			return app.ApproveJoin(command.Context(), approve)
+		}),
+	}
+	command.Flags().StringVar(&request.Listen, "listen", fmt.Sprintf(":%d", app.JoinPort), "TCP address to listen on")
+	command.Flags().DurationVar(&request.Timeout, "timeout", defaultJoinTimeout, "How long to wait for the joining node (1m to 1h)")
+	return command
+}
+
+func fleetJoinCommand(options Options) *cobra.Command {
+	request := &app.JoinOptions{}
+	request.MaxAge = defaultMaxAge * 24 * time.Hour
+	return &cobra.Command{
+		Use: "join <host[:port]>", Short: "Join the fleet through fleet approve on the admin node, with its one-time code", Args: cobra.ExactArgs(1),
+		PreRunE: func(_ *cobra.Command, arguments []string) error { return app.CheckJoinAddress(arguments[0]) },
+		RunE: fleetChange(options, &request.FleetOptions, sessionTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
+			join := *request
+			join.FleetOptions, join.Address = fleet, command.Flags().Arg(0)
+			return app.JoinFleet(command.Context(), join)
+		}),
+	}
 }

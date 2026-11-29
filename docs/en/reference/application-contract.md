@@ -26,6 +26,7 @@ Authoritative section (English): [Portable release](../../application-contract.m
 - The app runs no SSH processes, remote authentication or probes, remote registration or script generation. It does not read, edit, regenerate or delete `~/.ssh/config`, `~/.ssh/known_hosts`, Include files or the past dedicated config. The `<Home>/.ssh/ssh-keyflow/known_hosts` (host key pin file) created by v0.10.0 and earlier, and SSH config lines the user appended from the guide, are also left as they are. Deploying a public key to a destination is manual work for the user, who copies the output of `keys public`.
 - v0.12.0 added ADR 0008 fleet sync phase 1 (`node` / `fleet` commands, state schema v4). Its scope and rules are in [Fleet sync phase 1 (v0.12.0 and later)](#fleet-sync-phase-1-v0120-and-later) and do not apply to v0.11.0 and earlier. Phase 1 also makes no SSH connections or remote registrations and writes no SSH files.
 - Unreleased on `main`, [fleet sync phase 2](#fleet-sync-phase-2-unreleased) adds `fleet apply`, which after confirmation writes only the managed block in `authorized_keys`, `fleet_known_hosts` and `fleet_config` in `~/.ssh/ssh-keyflow/`, and the marked `Include` in `~/.ssh/config`. The no-edit rule above still holds for every other line and file.
+- Unreleased on `main`, [fleet sync phase 3](#fleet-sync-phase-3-unreleased) adds `fleet approve`, which opens a TCP port only while it runs, and `fleet join`, which connects to it and receives the roster over a channel authenticated by a join code. The app makes no other network connection.
 
 Authoritative section: [現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降) (Japanese).
 
@@ -161,6 +162,19 @@ Authoritative section: [状態スキーマv4](../../application-contract.md#状�
 - Break-glass: when the remote file has no key line outside the managed block, apply refuses unless `--no-break-glass`. `--remove` notes when no key would remain.
 
 Authoritative section: [フリート同期フェーズ2（未リリース）](../../application-contract.md#フリート同期フェーズ2未リリース) (Japanese).
+
+## Fleet sync phase 3 (unreleased)
+
+- This section describes unreleased behaviour on `main` and is not part of v0.12.0 or earlier; the release that ships it removes this note. The design decision is 参加 in [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese). Phase 3 adds a new node to the fleet without carrying files by hand: the admin node listens on TCP and shows a join code that the new node types (the side that listens shows the code). It has no relay, sync, revocation or key rotation, and keeps state schema v4.
+- `fleet approve` (admin node after `fleet init`; optional `--listen <host:port>`, default `:7422`, and `--timeout <duration>`, 1m to 1h, default 10m) prints the port, this machine's addresses other than loopback and link-local and a 12-digit join code such as `4821-9067-3315`, serves only the first connection within the timeout and then exits whatever happens. It shows the received node as the `fleet add` plan and, after `yes` and the passphrase, signs the next version and sends the roster, signature and root public key.
+- `fleet join <host[:port]>` (default port 7422; after `node set`, with no pinned fleet) reads the code from the terminal, never from arguments, ignoring spaces and `-`. It sends this node's `node.json`, shows the received roster as the `fleet accept` plan, pins the root and accepts after `yes`, and ends with `Run fleet apply to write the roster to this node's SSH files.` It never writes SSH files. A node that already pins a fleet is told to use `node export`, `fleet add`, `fleet export` and `fleet accept`.
+- Every `fleet add` refusal and `fleet accept` check applies; join also requires this node in the received roster. A refusal or decline on the admin node is sent to the new node with its reason.
+- Both need a real terminal and have no `--dry-run` or JSON output. Neither side changes state before its own `yes`. Exit codes are 0, 1 (failure, refusal, decline, timeout or wrong code) and 2 (usage).
+- The port is open only while `fleet approve` runs and closes after one connection. Someone without the code fails key confirmation, which ends the session: one guess per code (about 2^-40), and a wrong code shows and saves nothing. To retry, run `fleet approve` again for a new code.
+- Authentication is RFC 9382 `SPAKE2-P256-SHA256-HKDF-HMAC` (identities `ssh-keyflow join` and `ssh-keyflow approve`, AAD `ssh-keyflow join v1`), with `w` = scrypt(code digits, N=32768, r=8, p=1, salt `ssh-keyflow fleet join v1`, 40 bytes) mod the group order. After key confirmation, each direction uses AES-256-GCM with an HKDF-SHA256 key. Protocol version 1: both sides send the line `ssh-keyflow-join 1`, then frames of a 4-byte big-endian length and a payload of at most 1 MiB. Reads time out after 2 minutes, and the two waits on the other side's user after 15. A timeout, closed connection, oversized frame or failed authentication ends the session and saves nothing not yet signed.
+- The new node reports whether it accepted, for display only; the admin never withdraws the signed version. A version the admin signed after `yes` stays saved even if sending it fails or the new node declines or fails to accept it; the admin exits 1 only when sending fails. The new node can accept it later with `fleet export` and `fleet accept`.
+
+Authoritative section: [フリート同期フェーズ3（未リリース）](../../application-contract.md#フリート同期フェーズ3未リリース) (Japanese).
 
 ## Local key safety conditions and storage
 
