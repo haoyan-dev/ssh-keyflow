@@ -23,7 +23,7 @@ For the exact wording of each term, see the authoritative [GLOSSARY.md](../../..
 
 ## Fleet sync terms (ADR 0008)
 
-These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1.
+These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1 and unreleased phase 2 on `main`.
 
 | English term | Canonical term (GLOSSARY.md) | Meaning | Terms to avoid |
 | --- | --- | --- | --- |
@@ -38,4 +38,7 @@ These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanes
 | Node description file | ノード記述ファイル（Node description file） | The unsigned `node.json` written to hand a node description to the admin node. The admin compares its fingerprints with `node show` before adding it to the roster. | |
 | Roster | 名簿（Roster） | A versioned document, signed by the fleet root key, listing the nodes with their public keys, host public keys, roles and login accounts. | |
 | Managed block | 管理ブロック（Managed block） | A delimited range in `authorized_keys` owned by the tool. Lines outside the block are never changed. | |
+| App-owned file | 専用ファイル（App-owned file） | `fleet_known_hosts` and `fleet_config`, which `fleet apply` writes in `~/.ssh/ssh-keyflow/`. Their header holds the fleet ID, version and digest; a same-named file without it, or edited by hand, is not touched. They are separate from v0.10.0's `known_hosts` and `config`. | |
+| Marked Include | 印付きInclude（Marked Include） | The marker comment and `Include ~/.ssh/ssh-keyflow/fleet_config` that `fleet apply` adds at the top of `~/.ssh/config`. `fleet apply --remove` deletes only these two lines and keeps an unmarked Include the user wrote. | |
+| Break-glass key | 予備の鍵（Break-glass key） | A key in `authorized_keys` that the user keeps outside the managed block so login still works if the block breaks. Without one, `fleet apply` refuses to write as a remote. | |
 | Relay | 中継サーバー（Relay） | An untrusted server that passes signed rosters and the enrollment code exchange between nodes. It can withhold updates but cannot forge keys. | |

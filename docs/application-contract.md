@@ -248,8 +248,8 @@ v0.11.0以前はv4を読めない。戻す場合は、アプリを終了して�
 接続元の専用ファイル（`~/.ssh/ssh-keyflow/` 内）:
 
 - `fleet_known_hosts`: このノード以外の各接続先のホスト鍵1つにつき `<ノードID> <type> <base64>`。
-- `fleet_config`: このノード以外の接続先ごとに `Host <ノード名>`、`HostName`（名簿の最初のアドレス）、`Port`、`User`（ノードの上書きまたは共通のログインアカウント）、`HostKeyAlias <ノードID>`、`UserKnownHostsFile ~/.ssh/ssh-keyflow/fleet_known_hosts`、`StrictHostKeyChecking yes`、このノードの接続元鍵ごとの `IdentityFile`、`IdentitiesOnly yes`。
-- 両ファイルは `# ssh-keyflow fleet <フリートID> roster <版> sha256:<hex> (managed; do not edit)` で始まり、ダイジェストはそれ以降の行を対象とする。この見出しのない同名ファイルは書き込まずに拒否し（`--remove` では注記して残す）、本文が変わったファイルは `--overwrite-edited` なしでは扱わない。v0.10.0の `known_hosts` と `config` は読まず、流用しない。
+- `fleet_config`: このノード以外の接続先ごとに `Host <ノード名>`、`HostName`（名簿の最初のアドレス）、`Port`、`User`（ノードの上書きまたは共通のログインアカウント）、`HostKeyAlias <ノードID>`、`UserKnownHostsFile ~/.ssh/ssh-keyflow/fleet_known_hosts`、`StrictHostKeyChecking yes`、このノードの接続元鍵ごとの `IdentityFile`、`IdentitiesOnly yes`。名簿にあるこのノードの接続元鍵のうち、この端末で管理している鍵が1つもなければ失敗する。
+- 両ファイルは `# ssh-keyflow fleet <フリートID> roster <版> sha256:<hex> (managed; do not edit)` で始まり、ダイジェストはそれ以降の行を対象とする。この見出しのない同名ファイルは書き込まずに拒否し（`--remove` では注記して残す）、本文が変わったファイルは `--overwrite-edited` なしでは扱わない。別のフリートの見出しを持つファイルには書かず（片付けでは注記して残す）、`--remove` は削除する。v0.10.0の `known_hosts` と `config` は読まず、流用しない。
 
 `~/.ssh/config` のInclude（ファイルの先頭2行。ファイルがなければ作る）:
 
@@ -269,7 +269,7 @@ Include ~/.ssh/ssh-keyflow/fleet_config
 ### 接続先の対象と拒否
 
 - 対象はログインアカウント（ノードの上書きまたは名簿の共通値）の `~/.ssh/authorized_keys`。現在のユーザーがログインアカウントと違う場合は、接続先としての適用を拒否する。Windowsではドメイン部分を除き、大文字小文字を区別せずに比べる。
-- WindowsでAdministratorsグループのアカウントでは、sshdが読む `%ProgramData%\ssh\administrators_authorized_keys` を対象とする。昇格したプロセスからだけ書き、所有者をAdministrators、継承を切ったDACLをAdministratorsとSYSTEMのフルコントロールだけに設定する。昇格していなければ、管理者として実行し直すよう案内して何も変更しない。`--remove` では、このファイルを調べなかったことを注記して他のファイルを処理する。UACによる自己昇格はしない。
+- WindowsでAdministratorsグループのアカウントでは、sshdが読む `%ProgramData%\ssh\administrators_authorized_keys` を対象とする。昇格したプロセスからだけ書き、所有者をAdministrators、継承を切ったDACLをAdministratorsとSYSTEMのフルコントロールだけに設定する。昇格していなければ、管理者として実行し直すよう案内して何も変更しない。接続先として書かない場合（`--remove`、または名簿に `remote` 役割がない場合）は、このファイルを調べなかったことを注記して他のファイルを処理する。残ったブロックは昇格した端末で再実行して消す。UACによる自己昇格はしない。
 - 管理ブロックの外に鍵の行が1つもない場合、ブロックの不具合でアカウントへ入れなくなるのを防ぐため、`--no-break-glass` なしでは適用を拒否する。`--remove` の後に鍵が残らない場合は注記する。
 
 `fleet apply` にJSON出力はない。

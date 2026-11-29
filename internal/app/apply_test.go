@@ -209,6 +209,8 @@ func TestFleetApplyRefusesAndChangesNothing(t *testing.T) {
 	}, "elevated terminal")
 	write(t, clientFile(home, "fleet_config"), "Host mine\n")
 	try("foreign fleet_config", func(*app.FleetOptions) {}, "without an ssh-keyflow header")
+	write(t, clientFile(home, "fleet_config"), string(sshfiles.RenderOwned("fleet-"+strings.Repeat("ab", 16), 1, []string{"Host other"})))
+	try("another fleet's fleet_config", func(*app.FleetOptions) {}, "belongs to fleet")
 	os.Remove(clientFile(home, "fleet_config"))
 
 	// An edited block needs --overwrite-edited.

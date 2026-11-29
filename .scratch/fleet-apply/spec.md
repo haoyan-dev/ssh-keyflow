@@ -92,7 +92,9 @@ Remote block (LF, or CRLF when the file already uses CRLF):
 Body: one line per client key of every roster node with the `client` role
 except this node, sorted by node id then key. A body that no longer matches
 its digest, a begin without an end, nested or repeated blocks, or a block of
-another fleet is reported and left alone; `--overwrite-edited` replaces an
+another fleet is reported and left alone, and apply stops before writing any
+file (amended 2026-11-30 after the spec review: a partial apply would leave
+the client and remote halves inconsistent); `--overwrite-edited` replaces an
 edited body, and `--remove` deletes blocks of any fleet. A new block is
 appended at the end; an existing block is replaced in place.
 
@@ -133,8 +135,8 @@ Include ~/.ssh/ssh-keyflow/fleet_config
    Windows, for an account in the Administrators group it is
    `%ProgramData%\ssh\administrators_authorized_keys`, written only from an
    elevated process with an ACL of Administrators and SYSTEM only; without
-   elevation apply stops with guidance and changes nothing (`--remove` skips it
-   with a note). Apply as a remote stops when the current user is not the
+   elevation apply stops with guidance and changes nothing (`--remove`, or a
+   node without the `remote` role, skips it with a note). Apply as a remote stops when the current user is not the
    node's login account.
 5. `Include` is added only with the `client` role, never duplicated (an
    existing unmarked `Include` of the same file counts), and removed with its

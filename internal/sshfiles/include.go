@@ -14,8 +14,9 @@ const (
 	IncludeLine   = "Include ~/.ssh/ssh-keyflow/fleet_config"
 )
 
-// unmarkedInclude matches an Include of fleet_config the user wrote by hand.
-var unmarkedInclude = regexp.MustCompile(`(?i)^\s*include\s+.*ssh-keyflow[/\\]fleet_config["']?\s*$`)
+// unmarkedInclude matches an Include the user wrote by hand that lists
+// fleet_config as one of its (optionally quoted) files.
+var unmarkedInclude = regexp.MustCompile(`(?i)^\s*include\s+(.*\s)?["']?[^\s"']*ssh-keyflow[/\\]fleet_config["']?(\s|$)`)
 
 // IncludeState is what ~/.ssh/config holds of the fleet Include.
 type IncludeState int

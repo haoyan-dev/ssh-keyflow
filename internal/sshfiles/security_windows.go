@@ -3,6 +3,10 @@
 package sshfiles
 
 import (
+	"fmt"
+	"slices"
+	"strings"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -33,8 +37,11 @@ func applySecurity(path, source string, security Security) error {
 		if err != nil {
 			return err
 		}
-		return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-			windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, admins, nil, acl, nil)
+		if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+			windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, admins, nil, acl, nil); err != nil {
+			return err
+		}
+		return verifyAdminsOnly(path)
 	}
 	if source == "" {
 		return nil
@@ -56,6 +63,23 @@ func applySecurity(path, source string, security Security) error {
 		information = windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION
 	}
 	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, information, nil, nil, dacl, nil)
+}
+
+// verifyAdminsOnly reads the security of path back and fails unless its owner
+// is Administrators and its protected DACL grants full control to
+// Administrators and SYSTEM only.
+func verifyAdminsOnly(path string) error {
+	sddl, err := DescribeSecurity(path)
+	if err != nil {
+		return err
+	}
+	owner, dacl, found := strings.Cut(sddl, "D:")
+	entries := strings.Split(strings.TrimSuffix(strings.TrimPrefix(dacl, "P("), ")"), ")(")
+	slices.Sort(entries)
+	if !found || owner != "O:BA" || !strings.HasPrefix(dacl, "P(") || !slices.Equal(entries, []string{"A;;FA;;;BA", "A;;FA;;;SY"}) {
+		return fmt.Errorf("the written ACL is %s, not owner Administrators with full control for Administrators and SYSTEM only", sddl)
+	}
+	return nil
 }
 
 // Account reports whether the current account is in the Administrators group,

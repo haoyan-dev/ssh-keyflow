@@ -146,8 +146,13 @@ func TestInclude(t *testing.T) {
 			t.Fatalf("remove: %q want %q", removed, original)
 		}
 	}
-	if FindInclude([]byte("Include ~/.ssh/ssh-keyflow/fleet_config\n")) != IncludeByHand {
-		t.Fatal("unmarked include not found")
+	for _, line := range []string{"Include ~/.ssh/ssh-keyflow/fleet_config\n", "include \"~/.ssh/ssh-keyflow/fleet_config\" ~/.ssh/other\n", "  Include ~/.ssh/a ~/.ssh/ssh-keyflow/fleet_config\n"} {
+		if FindInclude([]byte(line)) != IncludeByHand {
+			t.Fatalf("unmarked include not found in %q", line)
+		}
+	}
+	if FindInclude([]byte("Include ~/.ssh/ssh-keyflow/fleet_config.old\n")) != IncludeAbsent {
+		t.Fatal("matched another file")
 	}
 	hand := []byte("Include ~/.ssh/ssh-keyflow/fleet_config\n")
 	if !bytes.Equal(RemoveInclude(hand), hand) {
@@ -166,7 +171,7 @@ func TestQuotePath(t *testing.T) {
 }
 
 func TestDiffShowsAddedLineEnding(t *testing.T) {
-	text := Diff("f", []byte("a"), true, []byte("a\nb\n"), false)
+	text := Diff(Change{Before: File{Path: "f", Exists: true, Data: []byte("a")}, After: []byte("a\nb\n")})
 	if !strings.Contains(text, "- a  (no line ending)") || !strings.Contains(text, "+ b") {
 		t.Fatal(text)
 	}

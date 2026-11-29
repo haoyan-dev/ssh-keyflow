@@ -5,14 +5,15 @@ import (
 	"strings"
 )
 
-// Diff is a short line diff of one file: the lines between the common
+// Diff is a short line diff of one change: the lines between the common
 // prefix and suffix, marked - and +, with one line of context each side.
-func Diff(path string, before []byte, beforeExists bool, after []byte, deleted bool) string {
+func Diff(change Change) string {
 	var text strings.Builder
+	path, before, after := change.Before.Path, change.Before.Data, change.After
 	switch {
-	case deleted:
+	case change.Delete():
 		fmt.Fprintf(&text, "--- %s\n+++ (deleted)\n", path)
-	case !beforeExists:
+	case !change.Before.Exists:
 		fmt.Fprintf(&text, "--- (new file)\n+++ %s\n", path)
 	default:
 		fmt.Fprintf(&text, "--- %s\n+++ %s\n", path, path)

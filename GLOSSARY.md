@@ -36,7 +36,7 @@ _Avoid_: バックアップ（`state.json.bak` と区別する）
 
 ## フリート同期の用語（ADR 0008）
 
-以下は[ADR 0008](docs/adr/0008-signed-fleet-roster.md)で決めた用語で、v0.12.0のフリート同期フェーズ1で使う。
+以下は[ADR 0008](docs/adr/0008-signed-fleet-roster.md)で決めた用語で、v0.12.0のフリート同期フェーズ1と、`main` の未リリースのフェーズ2で使う。
 
 **フリート（Fleet）**：
 同じフリートルート鍵を信頼の起点として固定した、利用者のノードの集まり。
@@ -72,6 +72,15 @@ _Avoid_: v0.10.0までの接続先の記録（v3へ引き継がない、廃止�
 
 **管理ブロック（Managed block）**：
 `authorized_keys` の中でツールが所有する区切られた範囲。ブロックの外の行は変更しない。
+
+**専用ファイル（App-owned file）**：
+`fleet apply` が `~/.ssh/ssh-keyflow/` に書く `fleet_known_hosts` と `fleet_config`。先頭の見出しにフリートID・版・ダイジェストを持ち、見出しのない同名ファイルや手で編集したファイルは扱わない。v0.10.0の `known_hosts` と `config` とは別物。
+
+**印付きInclude（Marked Include）**：
+`fleet apply` が `~/.ssh/config` の先頭に加える、印のコメント行と `Include ~/.ssh/ssh-keyflow/fleet_config` の2行。`fleet apply --remove` はこの2行だけを消し、利用者が書いた印のないIncludeは残す。
+
+**予備の鍵（Break-glass key）**：
+管理ブロックの外に利用者が置く、`authorized_keys` の鍵。ブロックが壊れてもログインできるように残し、これがないと `fleet apply` は接続先への書き込みを拒否する。
 
 **中継サーバー（Relay）**：
 署名済みの名簿と参加時の合言葉交換を受け渡す、信頼しないサーバー。更新を止められるが、鍵を偽造できない。

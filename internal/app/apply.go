@@ -50,18 +50,16 @@ const (
 	configName     = "fleet_config"
 )
 
-// plannedFile is one file change of an apply plan.
-type plannedFile struct {
-	change sshfiles.Change
-}
-
 type applyPlan struct {
 	remove  bool
 	fleetID string
 	version int64
 	roles   []string
-	files   []plannedFile
+	files   []sshfiles.Change
 	notes   []string
+	// warning is the roster age warning, printed to stderr before the plan.
+	warning string
+	stderr  io.Writer
 }
 
 func (plan applyPlan) settled() bool { return len(plan.files) == 0 }
@@ -71,6 +69,11 @@ func (plan applyPlan) label() string {
 }
 
 func (plan applyPlan) describe(output io.Writer) error {
+	if plan.warning != "" {
+		if _, err := fmt.Fprintln(plan.stderr, plan.warning); err != nil {
+			return err
+		}
+	}
 	var text strings.Builder
 	switch {
 	case plan.remove && plan.settled():
@@ -85,9 +88,8 @@ func (plan applyPlan) describe(output io.Writer) error {
 	for _, note := range plan.notes {
 		text.WriteString("Note: " + note + "\n")
 	}
-	for _, file := range plan.files {
-		change := file.change
-		text.WriteString(sshfiles.Diff(change.Before.Path, change.Before.Data, change.Before.Exists, change.After, change.Delete()))
+	for _, change := range plan.files {
+		text.WriteString(sshfiles.Diff(change))
 	}
 	if !plan.settled() {
 		text.WriteString("Each replaced file's previous content is kept beside it in <file>" + sshfiles.BackupSuffix + ".\n")
@@ -98,15 +100,15 @@ func (plan applyPlan) describe(output io.Writer) error {
 
 func (plan applyPlan) apply(_ context.Context, options FleetOptions, _ *state.LockedStore, _ *state.State) error {
 	var written []string
-	for _, file := range plan.files {
-		if err := sshfiles.Commit(file.change); err != nil {
+	for _, change := range plan.files {
+		if err := sshfiles.Commit(change); err != nil {
 			done := "none"
 			if len(written) > 0 {
 				done = strings.Join(written, ", ")
 			}
 			return fmt.Errorf("%w (already written: %s)", err, done)
 		}
-		written = append(written, file.change.Before.Path)
+		written = append(written, change.Before.Path)
 	}
 	_, err := fmt.Fprintf(options.Output, "Wrote %d SSH file(s).\n", len(written))
 	return err
@@ -194,23 +196,28 @@ func clientBodies(current roster.Roster, self string, home, knownHosts string, i
 		for _, key := range node.HostKeys {
 			known = append(known, node.ID+" "+key)
 		}
-		port, account := node.Port, node.LoginAccount
+		port := node.Port
 		if port == 0 {
 			port = roster.DefaultPort
 		}
-		if account == "" {
-			account = current.LoginAccount
-		}
-		config = append(config, "Host "+node.Name, "  HostName "+node.Addresses[0], fmt.Sprintf("  Port %d", port), "  User "+account,
+		// roster.Parse requires at least one address for the remote role.
+		config = append(config, "Host "+node.Name, "  HostName "+node.Addresses[0], fmt.Sprintf("  Port %d", port), "  User "+loginAccount(current, node),
 			"  HostKeyAlias "+node.ID, "  UserKnownHostsFile "+sshfiles.QuotePath(home, knownHosts), "  StrictHostKeyChecking yes")
 		for _, identity := range identities {
 			config = append(config, "  IdentityFile "+sshfiles.QuotePath(home, identity))
 		}
-		if len(identities) > 0 {
-			config = append(config, "  IdentitiesOnly yes")
-		}
+		config = append(config, "  IdentitiesOnly yes")
 	}
 	return known, config
+}
+
+// loginAccount is the account a remote node accepts logins for: its override
+// or the roster's common account.
+func loginAccount(current roster.Roster, node roster.Node) string {
+	if node.LoginAccount != "" {
+		return node.LoginAccount
+	}
+	return current.LoginAccount
 }
 
 // identities are the private key paths of this node's managed client keys
@@ -234,12 +241,16 @@ func identities(document state.State, self roster.Node) ([]string, error) {
 		}
 		paths = append(paths, key.PrivatePath)
 	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("none of this node's client keys in the roster is a managed key here; run node set --key <name>, then node export and fleet add on the admin node")
+	}
 	return paths, nil
 }
 
-// ownedChange plans writing want (nil deletes) to an app-owned file. A file
-// of that name without our header is never touched.
-func (options FleetOptions) ownedChange(path string, want []byte) (*sshfiles.Change, []string, error) {
+// ownedChange plans writing want (nil deletes) to an app-owned file of fleet
+// fleetID. A file of that name without our header, or of another fleet
+// (except with --remove), is never touched.
+func (options FleetOptions) ownedChange(path, fleetID string, want []byte) (*sshfiles.Change, []string, error) {
 	file, err := sshfiles.Read(path)
 	if err != nil {
 		return nil, nil, err
@@ -256,6 +267,12 @@ func (options FleetOptions) ownedChange(path string, want []byte) (*sshfiles.Cha
 			return nil, []string{fmt.Sprintf("%s has no ssh-keyflow header, so it is not fleet apply's and is left alone", path)}, nil
 		}
 		return nil, nil, fmt.Errorf("requires review: %s exists without an ssh-keyflow header; move it away so fleet apply can own it", path)
+	}
+	if !options.Remove && owned.FleetID != fleetID {
+		if want == nil {
+			return nil, []string{fmt.Sprintf("%s belongs to fleet %s, so it is left alone; fleet apply --remove deletes it", path, owned.FleetID)}, nil
+		}
+		return nil, nil, fmt.Errorf("requires review: %s belongs to fleet %s; remove it with fleet apply --remove or by hand", path, owned.FleetID)
 	}
 	if owned.Edited && !options.OverwriteEdited {
 		return nil, nil, fmt.Errorf("requires review: %s was edited by hand; rerun with --overwrite-edited to replace it", path)
@@ -291,14 +308,14 @@ func (plan *applyPlan) add(change *sshfiles.Change, notes []string, err error) e
 	}
 	plan.notes = append(plan.notes, notes...)
 	if change != nil {
-		plan.files = append(plan.files, plannedFile{change: *change})
+		plan.files = append(plan.files, *change)
 	}
 	return nil
 }
 
 func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	system := options.system()
-	plan := applyPlan{remove: options.Remove}
+	plan := applyPlan{remove: options.Remove, stderr: options.Error}
 	var current roster.Roster
 	var self roster.Node
 	if !options.Remove {
@@ -319,6 +336,9 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 		}
 		self = current.Nodes[index]
 		plan.fleetID, plan.version, plan.roles = current.FleetID, current.Version, self.Roles
+		if options.MaxAge > 0 {
+			plan.warning = roster.AgeWarning(current, options.MaxAge, time.Now())
+		}
 	}
 	isRemote := !options.Remove && slices.Contains(self.Roles, roster.RoleRemote)
 	isClient := !options.Remove && slices.Contains(self.Roles, roster.RoleClient)
@@ -332,10 +352,10 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 			return applyPlan{}, err
 		}
 		known, hosts := clientBodies(current, self.ID, options.Home, knownHosts, paths)
-		if err := plan.add(options.ownedChange(knownHosts, sshfiles.RenderOwned(plan.fleetID, plan.version, known))); err != nil {
+		if err := plan.add(options.ownedChange(knownHosts, plan.fleetID, sshfiles.RenderOwned(plan.fleetID, plan.version, known))); err != nil {
 			return applyPlan{}, err
 		}
-		if err := plan.add(options.ownedChange(config, sshfiles.RenderOwned(plan.fleetID, plan.version, hosts))); err != nil {
+		if err := plan.add(options.ownedChange(config, plan.fleetID, sshfiles.RenderOwned(plan.fleetID, plan.version, hosts))); err != nil {
 			return applyPlan{}, err
 		}
 		if err := plan.add(includeChange(sshConfig, true)); err != nil {
@@ -347,7 +367,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 			return applyPlan{}, err
 		}
 		for _, path := range []string{config, knownHosts} {
-			if err := plan.add(options.ownedChange(path, nil)); err != nil {
+			if err := plan.add(options.ownedChange(path, plan.fleetID, nil)); err != nil {
 				return applyPlan{}, err
 			}
 		}
@@ -371,11 +391,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	}
 	edit := sshfiles.BlockEdit{FleetID: plan.fleetID, Version: plan.version, AnyFleet: options.Remove, OverwriteEdited: options.OverwriteEdited}
 	if isRemote {
-		account := self.LoginAccount
-		if account == "" {
-			account = current.LoginAccount
-		}
-		if err := checkLoginAccount(system, account); err != nil {
+		if err := checkLoginAccount(system, loginAccount(current, self)); err != nil {
 			return applyPlan{}, err
 		}
 		edit.Body = remoteBody(current, self.ID)
@@ -393,7 +409,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	if options.Remove && keys.Outside == 0 && len(keys.Blocks) > 0 {
 		plan.notes = append(plan.notes, fmt.Sprintf("%s keeps no key after removal; this account then accepts no SSH key login", target.path))
 	}
-	plan.files = append(plan.files, plannedFile{change: sshfiles.Change{Before: file, After: after, Security: target.security, NewMode: 0600}})
+	plan.files = append(plan.files, sshfiles.Change{Before: file, After: after, Security: target.security, NewMode: 0600})
 	return plan, nil
 }
 
@@ -404,17 +420,6 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 func ApplyFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.defaults(); err != nil {
 		return err
-	}
-	if !options.Remove && options.MaxAge > 0 {
-		if document, err := state.Load(options.Home); err == nil && document.Fleet != nil && document.Fleet.Accepted != nil {
-			if parsed, err := roster.Parse([]byte(document.Fleet.Accepted.Roster)); err == nil {
-				if warning := roster.AgeWarning(parsed, options.MaxAge, time.Now()); warning != "" {
-					if _, err := fmt.Fprintln(options.Error, warning); err != nil {
-						return err
-					}
-				}
-			}
-		}
 	}
 	return runFleetChange(options, func(document state.State) (fleetChange, error) {
 		plan, err := options.planApply(document)
