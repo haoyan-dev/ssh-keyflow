@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes an unreleased feature on `main` (fleet sync phase 1). It is not in any published version.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. For terms, see the [glossary](../reference/glossary.md).
 
@@ -12,7 +12,7 @@ A fleet is a set of your machines (nodes) that pin the same fleet root key as th
 
 - Signing and verification require OpenSSH 8.4 or later. The first `ssh-keygen` on PATH is used, and its version is checked with `ssh -V` in the same directory. `--dry-run`, for example `fleet init --dry-run`, shows the path and version of the `ssh-keygen` that will be used.
 - Commands that change the state show a plan, then ask for `yes` on a real terminal. With `--dry-run`, only the plan is shown and nothing is changed.
-- The first time anything on `main` changes the state (not only fleet commands, but also key creation and so on), the v0.11.0 `state.json` (schema v3) is kept as `state.v3-<UTC time>.json` and the state is then saved as v4. v0.11.0 and earlier cannot read v4. Read [Data, migration and recovery](data-and-recovery.md) first.
+- The first time anything in v0.12.0 or later changes the state (not only fleet commands, but also key creation and so on), the v0.11.0 `state.json` (schema v3) is kept as `state.v3-<UTC time>.json` and the state is then saved as v4. v0.11.0 and earlier cannot read v4. Read [Data, migration and recovery](data-and-recovery.md) first.
 
 ## 1. Set the node description on each machine
 
@@ -88,4 +88,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-unreleased) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1未リリース) (Japanese).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese).

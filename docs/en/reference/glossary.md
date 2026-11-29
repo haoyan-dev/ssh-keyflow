@@ -21,9 +21,9 @@ SSH KeyFlow is a CLI that manages the SSH key pairs on this machine and shows pu
 
 For the exact wording of each term, see the authoritative [GLOSSARY.md](../../../GLOSSARY.md#language) (Japanese).
 
-## Planned terms (ADR 0008, not released)
+## Fleet sync terms (ADR 0008)
 
-These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are not part of any released feature yet.
+These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1.
 
 | English term | Canonical term (GLOSSARY.md) | Meaning | Terms to avoid |
 | --- | --- | --- | --- |

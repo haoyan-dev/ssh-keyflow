@@ -27,14 +27,14 @@
 
 - SSH KeyFlow 是专注于管理本机 SSH 密钥对的 CLI。提供 Ed25519 密钥的创建、现有密钥对的导入、中断创建的恢复、从管理中移除、列表，以及可供复制的公钥显示。根据 ADR 0007，连接目标（`hosts`）与关联、手动设置指南、片段和 ssh-agent 步骤、主机密钥固定、终端 UI 以及仅导入公钥的功能已在 v0.11.0 中废弃。这是有意的不兼容变更，不追溯适用于 v0.10.0 及以前的二进制文件。分发、安装程序和发布流程保持不变。
 - 应用不运行 SSH 进程、远程认证或探测、远程注册，也不生成脚本。不读取、编辑、重新生成或删除 `~/.ssh/config`、`~/.ssh/known_hosts`、Include 和过去的专用 config。v0.10.0 及以前创建的 `<Home>/.ssh/ssh-keyflow/known_hosts`（主机密钥固定文件）以及用户从指南追加的 SSH config 行也原样保留。将公钥部署到连接目标是用户的手动操作，复制 `keys public` 的输出来使用。
-- `main` 包含 ADR 0008 的机群同步第 1 阶段（`node` / `fleet` 命令、状态模式 v4），作为尚未发布的功能。其范围和规则见[机群同步第 1 阶段](#机群同步第-1-阶段尚未发布)，不适用于已发布的版本。第 1 阶段同样不进行 SSH 连接或远程注册，也不写入 SSH 文件。
+- v0.12.0 加入了 ADR 0008 的机群同步第 1 阶段（`node` / `fleet` 命令、状态模式 v4）。其范围和规则见[机群同步第 1 阶段](#机群同步第-1-阶段v0120-起)，不适用于 v0.11.0 及更早版本。第 1 阶段同样不进行 SSH 连接或远程注册，也不写入 SSH 文件。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
 ## CLI
 
 - 入口为 `cli.Run(ctx, args, cli.Options{Home, Version, Input, Output, Error, Runner}) int`，`cmd/ssh-keyflow` 返回退出码。Home 的解析推迟到需要的操作时进行。
-- 命令为 `keys list` / `public` / `create` / `import` / `remove` 和 `resume`。`keys list` 可选 `--json`，显示受管密钥和未完成的本地创建；`keys public` 以一行显示公钥的算法和 blob，不含文件中的注释；`keys create` 创建 Ed25519 密钥对；`keys import` 必须指定 `--name`、`--public`、`--private`，验证现有密钥对后纳入管理，不移动文件；`keys remove` 从管理中去掉并保留密钥文件；`resume` 仅恢复未完成的本地创建。各命令的必需和可选输入见正本中的命令表。`main` 上的 `node` / `fleet` 命令见[机群同步第 1 阶段](#机群同步第-1-阶段尚未发布)。`keys remove` 会以执行失败（1）拒绝用作节点描述中连接源密钥的密钥，并提示先用 `node set` 更改。
+- 命令为 `keys list` / `public` / `create` / `import` / `remove` 和 `resume`。`keys list` 可选 `--json`，显示受管密钥和未完成的本地创建；`keys public` 以一行显示公钥的算法和 blob，不含文件中的注释；`keys create` 创建 Ed25519 密钥对；`keys import` 必须指定 `--name`、`--public`、`--private`，验证现有密钥对后纳入管理，不移动文件；`keys remove` 从管理中去掉并保留密钥文件；`resume` 仅恢复未完成的本地创建。各命令的必需和可选输入见正本中的命令表。v0.12.0 起的 `node` / `fleet` 命令见[机群同步第 1 阶段](#机群同步第-1-阶段v0120-起)。`keys remove` 会以执行失败（1）拒绝用作节点描述中连接源密钥的密钥，并提示先用 `node set` 更改。
 - 密钥按固定 ID 或唯一且完全一致的管理名称解析。含糊或不存在的对象会被拒绝。不提供 `hosts`、`tui`、`register`、`unregister`、`registrations list`、`keys delete`、`--public-only`、`--new-key`、`--auth`、`--identity`、`--configure`，指定时为用法错误。
 - 变更操作（create / import / remove / resume）在初始化存储或运行进程之前要求真实终端输入，并向共享的 `app.Run` 传入显式 Request 和确认函数。只有去除首尾空白后完全一致的 `yes` 才会被接受。`ReadConfirmation` 逐字节读取一行，不预读后续的原生口令输入。不提供秘密值或无条件同意的标志。
 - 退出码：成功 0，执行失败或取消 1，参数或用法错误 2。含糊或不存在的对象也是参数错误，stderr 输出对应命令的 usage；运行时诊断不附带 usage。`--help` 和 `--version` 不解析 Home、不检查依赖命令、不保存。版本显示为 `SSH KeyFlow <version>`。不带参数启动时，无论终端类型如何，都输出帮助并以 0 退出。
@@ -53,7 +53,7 @@
 ## 保存模式与兼容性
 
 - 存储区域为 `<Home>/.ssh/ssh-keyflow`，使用 `state.json`、生成密钥用的 `keys/`、滚动更新式的 `state.json.bak`、临时的 `state.lock`，以及从旧模式迁移时的 `state.v<N>-<UTC时间>.json`。没有状态时只返回空状态，读取时不创建文件。
-- v0.11.0 唯一写入的模式是 v3，只包含 `version`、必需数组 `keys` 和可选数组 `creations`。`main`（第 1 阶段，尚未发布）只写入 v4。v4 在 v3 的字段之外增加可选的 `node` 和 `fleet`，`version` 为 4（见[状态模式 v4](#状态模式-v4)）。状态记录分为 Key 和 Creation，各自的保存字段见正本中的字段表。
+- v0.11.0 唯一写入的模式是 v3，只包含 `version`、必需数组 `keys` 和可选数组 `creations`。v0.12.0 起（第 1 阶段）只写入 v4。v4 在 v3 的字段之外增加可选的 `node` 和 `fleet`，`version` 为 4（见[状态模式 v4](#状态模式-v4)）。状态记录分为 Key 和 Creation，各自的保存字段见正本中的字段表。
 - 密钥 ID 为固定的随机 `key-<128-bit hex>`，指纹为 OpenSSH 公钥 blob 的 SHA256 格式，路径为绝对路径。导入保存 `origin: imported` 和非零的 UTC RFC3339Nano `imported_at`，创建保存 `origin: created` 和 `created_at`。私钥摘要用于在不要求口令的情况下检测替换，不保存私钥内容。完成的创建在添加密钥的同一次保存中从 `creations` 去除。
 - v3 的读取是严格的：无效 JSON 或带有尾随内容的 JSON、重复或仅大小写不同的字段、未知字段、不支持的版本、缺少 `keys`、无效元数据、重复的 ID / 指纹 / 路径，都会被拒绝，不自动恢复或覆盖。v4 的读取也遵循同样的规则。
 
@@ -67,11 +67,11 @@
 
 正本：[v1 / v2からの移行](../../application-contract.md#v1--v2からの移行)（日语）
 
-## 机群同步第 1 阶段（尚未发布）
+## 机群同步第 1 阶段（v0.12.0 起）
 
-本节描述 `main` 上的实现，在包含第 1 阶段的 MINOR 版本发布之前，不属于任何已发布的版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md)（日语）。第 1 阶段只涉及：将由机群根密钥签名的名册以文件形式交给其他节点，接收的节点用已固定的根公钥验证。不包括写入 `authorized_keys`、known_hosts 或 SSH config，通过网络加入或同步，吊销以及密钥轮换。
+本节适用于 v0.12.0 及更高版本，不属于 v0.11.0 及更早版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md)（日语）。第 1 阶段只涉及：将由机群根密钥签名的名册以文件形式交给其他节点，接收的节点用已固定的根公钥验证。不包括写入 `authorized_keys`、known_hosts 或 SSH config，通过网络加入或同步，吊销以及密钥轮换。
 
-正本（整节）：[フリート同期フェーズ1（未リリース）](../../application-contract.md#フリート同期フェーズ1未リリース)（日语）
+正本（整节）：[フリート同期フェーズ1（v0.12.0以降）](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）
 
 ### 命令
 
@@ -131,7 +131,7 @@
 ### 状态模式 v4
 
 - v4 在 v3 的 `version`、`keys`、`creations` 之外增加可选的 `node` 和 `fleet`。Node 和 Fleet 的保存字段见正本中的字段表。`client_key_ids` 是受管密钥的 ID，公钥本身从密钥文件读取。`accepted.roster` 原样保存已接受名册的字节，`fleet export` 写出它和签名。作为节点连接源密钥的密钥无法用 `keys remove` 移除。
-- v3 的状态仅读取时不会被更改。`keys list`、`node show`、`fleet show`、写出以及变更命令的 `--dry-run` 会在 stderr 中预告下一次变更时将迁移到 v4，变更命令在确认前显示同样的预告。首次成功保存时，按与 v1 / v2 相同的规则先以独占方式将原 `state.json` 写出到 `state.v3-<UTC时间>.json`，再保存 v4，沿用 v3 的所有记录。`main` 也将 v1 / v2 的状态直接迁移到 v4，沿用范围与[从 v1 / v2 迁移](#从-v1--v2-迁移)相同。
+- v3 的状态仅读取时不会被更改。`keys list`、`node show`、`fleet show`、写出以及变更命令的 `--dry-run` 会在 stderr 中预告下一次变更时将迁移到 v4，变更命令在确认前显示同样的预告。首次成功保存时，按与 v1 / v2 相同的规则先以独占方式将原 `state.json` 写出到 `state.v3-<UTC时间>.json`，再保存 v4，沿用 v3 的所有记录。v0.12.0 起也将 v1 / v2 的状态直接迁移到 v4，沿用范围与[从 v1 / v2 迁移](#从-v1--v2-迁移)相同。
 - v0.11.0 及以前的版本无法读取 v4。回退时请退出应用，将当前的 `~/.ssh/ssh-keyflow/` 保存到其他位置，再将归档恢复为 `state.json`。迁移后的节点描述、机群、已接受的名册以及创建或导入的密钥不包含在恢复的状态中，`fleet/` 中的根密钥文件不再被状态引用；保留该文件时在 v4 中重新运行 `fleet init`，会因文件已存在而被拒绝。`state.json.bak` 是上一状态的滚动更新式备份，刚迁移后是 v3，但下一次变更会将其替换为 v4，因此回退时请使用归档。
 - 机群根密钥的私钥无法重新创建，一旦丢失，就无法为同一机群的下一个版本签名。请在管理节点上将 `~/.ssh/ssh-keyflow/fleet/` 与状态一起保存到受访问限制的位置。第 1 阶段没有备用根密钥和根轮换。
 
