@@ -51,9 +51,14 @@ type FleetOptions struct {
 	LoginAccount string
 	// Dir is the `<dir>` of `fleet add` and `fleet accept`.
 	Dir string
-	// MaxAge is the `fleet accept --max-age` limit.
+	// MaxAge is the `fleet accept --max-age` limit, and the age warning of
+	// `fleet apply`.
 	MaxAge time.Duration
 	DryRun bool
+	// Remove, OverwriteEdited and NoBreakGlass are the `fleet apply` flags.
+	Remove, OverwriteEdited, NoBreakGlass bool
+	// System is the platform `fleet apply` writes for; nil is this machine.
+	System *ApplySystem
 }
 
 func (options *FleetOptions) defaults() error {

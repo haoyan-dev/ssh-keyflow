@@ -4,9 +4,9 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`.
 
-A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. For terms, see the [glossary](../reference/glossary.md).
+A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
 ## Prerequisites
 
@@ -78,6 +78,27 @@ The first time, the root public key fingerprint and fleet ID are shown. Check th
 
 `roster.json` is handled as the signed bytes. If Git line-ending conversion or an editor changes it, it is rejected as a non-canonical roster.
 
+## 5. Apply the roster to SSH files (unreleased)
+
+This step is unreleased phase 2 on `main` and is not in v0.12.0. Run it on each node that accepted the roster.
+
+```sh
+ssh-keyflow fleet apply --dry-run
+ssh-keyflow fleet apply
+```
+
+It writes according to this node's roles in the roster.
+
+- Remote (`remote`): it writes a managed block (from `# BEGIN ssh-keyflow fleet …` to `# END …`) listing the other clients' keys in the login account's `~/.ssh/authorized_keys`. Lines outside the block are not changed. Run it as the login account.
+- Client (`client`): it writes `~/.ssh/ssh-keyflow/fleet_known_hosts` and `fleet_config`, and adds two marked `Include` lines at the top of `~/.ssh/config`. After that, `ssh <node-name>` connects with the pinned host key.
+
+Check the diff, then enter `yes`. The previous content of each rewritten file is kept in `<file>.ssh-keyflow.bak`. After accepting a new roster version, run `fleet apply` again; when nothing changes, it asks nothing.
+
+- It does not write an `authorized_keys` with no key outside the managed block. Place a spare (break-glass) key there by hand first, so you can still log in if the block breaks. To write anyway, add `--no-break-glass`.
+- On Windows, for an account in the Administrators group sshd reads `%ProgramData%\ssh\administrators_authorized_keys`. Apply from a terminal run as administrator.
+- If you edited the managed block or the app-owned files by hand, apply refuses. To replace them with the roster's content, add `--overwrite-edited`.
+- `ssh-keyflow fleet apply --remove` deletes the block, files and `Include` that `fleet apply` wrote.
+
 ## Rejections and warnings
 
 In the following cases, `fleet accept` changes nothing and exits with code 1.
@@ -88,4 +109,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-unreleased).
