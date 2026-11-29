@@ -11,3 +11,6 @@ The user's "option 1" on 2026-11-29 authorizes the tag and release.
 
 - 2026-11-29: Awaiting integrated preparation. No release tag has been
   created.
+- 2026-11-29: Annotated tag `v0.12.0` (`15b0017`) on `cd57baa`. Release
+  workflow 46260852153 passed. The prepared notes are published, and the
+  release is stable and latest.

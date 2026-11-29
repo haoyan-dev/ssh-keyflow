@@ -1,0 +1,110 @@
+{
+  "tag": "v0.12.0",
+  "candidate": "cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02",
+  "release_url": "https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.12.0",
+  "release_id": 462326455,
+  "published_at": "2026-11-29T12:16:52Z",
+  "workflow": {
+    "conclusion": "success",
+    "databaseId": 46260852153,
+    "headBranch": "v0.12.0",
+    "headSha": "cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02",
+    "status": "completed",
+    "createdAt": "2026-11-29T12:10:10Z",
+    "updatedAt": "2026-11-29T12:16:58Z"
+  },
+  "latest": "v0.12.0",
+  "assets": [
+    {
+      "digest": "sha256:f3a86cc6da33cbdcd1b0d8a9f8d92ca06215858b1d2c0567a1e932878dd3718a",
+      "id": 808281221,
+      "name": "SHA256SUMS",
+      "size": 630
+    },
+    {
+      "digest": "sha256:d7625c36aeb5da52494da149e474334327bee46dd12054a3010ce3d69d36126e",
+      "id": 808281220,
+      "name": "ssh-keyflow_v0.12.0_darwin_amd64.tar.gz",
+      "size": 2041123
+    },
+    {
+      "digest": "sha256:3a7f20d8a78b89a763627eef414416391da4c7ef9a41a0b1e088cf2f8fb30941",
+      "id": 808281225,
+      "name": "ssh-keyflow_v0.12.0_darwin_arm64.tar.gz",
+      "size": 1886309
+    },
+    {
+      "digest": "sha256:69fa5aac52d865af3aa3da66327234a98c974d2640efa45494450e9e9db2505b",
+      "id": 808281219,
+      "name": "ssh-keyflow_v0.12.0_linux_amd64.tar.gz",
+      "size": 2014915
+    },
+    {
+      "digest": "sha256:edb7d56e2d2d130a7349969e494dcacb018238e06f3d4317e52aab1fd56c2bbf",
+      "id": 808281222,
+      "name": "ssh-keyflow_v0.12.0_linux_arm64.tar.gz",
+      "size": 1817690
+    },
+    {
+      "digest": "sha256:00710676c5f34256b8ed84b53f8de4e0771b9bd98da8493d9fd3eaef05f1e755",
+      "id": 808281244,
+      "name": "ssh-keyflow_v0.12.0_windows_amd64.zip",
+      "size": 2114815
+    },
+    {
+      "digest": "sha256:61e8a28d2ab9d51e49f2320fea886e98318756e6d162c011ac25d261f865335b",
+      "id": 808281248,
+      "name": "ssh-keyflow_v0.12.0_windows_arm64.zip",
+      "size": 1883897
+    }
+  ],
+  "binaries": [
+    {
+      "target": "darwin_amd64",
+      "sha256": "297f9aa151041d068d778daa22644726ad86e5df5f5f9a57aaa50a1a609a2b9e",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "darwin_arm64",
+      "sha256": "96365dc2bdedf6f4d48232ab32a35f184273c445c0ffec6d05395caa5e637e91",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "linux_amd64",
+      "sha256": "14c1af2912ae67eac52ee7825aa6413f015dfaaf3d945d56b497a0a4c38091b9",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "linux_arm64",
+      "sha256": "b7e3681c46dc9c79d0d791e006eb2b438ea58d0a57ef444b223ff0054cba3bfe",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_amd64",
+      "sha256": "837ed18709f6d3b0f31386734bb3fc77b2e3c94530314fa306144c531c397871",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_arm64",
+      "sha256": "12c9276e59942f91d2c00ec7e15ed288411b0e9b4f9ae8e813a8d615cd1820a2",
+      "embedded_version_tag": "v0.12.0",
+      "go_toolchain": "go1.26.0"
+    }
+  ],
+  "installer_main": "cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02",
+  "installer_sha256": {
+    "install.sh": "b5b9e46bcee1f36deb9df80e65c671afd192a9ac09817277fbaf33be896d0e2f",
+    "install.ps1": "88e76aca2e2d04dd41cb0a77fd8a896587240469386e5baac1b2c4f7a038a27f"
+  },
+  "version_evidence": "All six binaries contain the tag once; workflow injects main.version; runtime version checked on Windows amd64. Linker flags are absent from build metadata.",
+  "native_smoke": "Windows amd64 version, empty keys list / node show / fleet show JSON, help without arguments, retired commands exit 2, invalid node set flags exit 2, schema v3 to v4 migration notice without writes, zero home writes",
+  "powershell_version": "7.6.10",
+  "installer_smoke": "PowerShell 7 production latest install with -AddToPath, exact-version install, uninstall; isolated install dir and temporary profile; installed binary/notice match the release; profile restored byte-identical; persistent user PATH unchanged; installers byte-identical to v0.11.0",
+  "limits": "No native execution on other five targets, live SSH, live interactive confirmation, live ssh-keygen signing with the published binary, real user state migration, or POSIX installer production run",
+  "tag_object": "15b00179c1fb359a20d211551bb9fc8c09204d88"
+}
