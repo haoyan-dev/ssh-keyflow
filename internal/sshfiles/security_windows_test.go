@@ -9,6 +9,25 @@ import (
 	"testing"
 )
 
+func TestCheckAdminsOnly(t *testing.T) {
+	for _, good := range []string{"O:BAD:PAI(A;;FA;;;BA)(A;;FA;;;SY)", "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)"} {
+		if err := checkAdminsOnly(good); err != nil {
+			t.Errorf("%s: %v", good, err)
+		}
+	}
+	for _, bad := range []string{
+		"O:BAD:AI(A;;FA;;;BA)(A;;FA;;;SY)",            // inherits
+		"O:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)",             // owner
+		"O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;AU)", // extra reader
+		"O:BAD:P(A;;FA;;;BA)",                         // no SYSTEM
+		"O:BAD:P(A;;0x1200a9;;;BA)(A;;FA;;;SY)",       // read only
+	} {
+		if err := checkAdminsOnly(bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
 func TestAdminsOnlySecurity(t *testing.T) {
 	_, elevated, err := Account()
 	if err != nil {

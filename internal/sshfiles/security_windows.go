@@ -73,10 +73,18 @@ func verifyAdminsOnly(path string) error {
 	if err != nil {
 		return err
 	}
+	return checkAdminsOnly(sddl)
+}
+
+// checkAdminsOnly checks an SDDL owner and DACL against AdminsOnly.
+func checkAdminsOnly(sddl string) error {
+	// The DACL is "D:<flags>(ace)(ace)"; the flags include P (protected) and
+	// may include AI (auto-inherited).
 	owner, dacl, found := strings.Cut(sddl, "D:")
-	entries := strings.Split(strings.TrimSuffix(strings.TrimPrefix(dacl, "P("), ")"), ")(")
+	flags, aces, _ := strings.Cut(dacl, "(")
+	entries := strings.Split(strings.TrimSuffix(aces, ")"), ")(")
 	slices.Sort(entries)
-	if !found || owner != "O:BA" || !strings.HasPrefix(dacl, "P(") || !slices.Equal(entries, []string{"A;;FA;;;BA", "A;;FA;;;SY"}) {
+	if !found || owner != "O:BA" || !strings.Contains(flags, "P") || !slices.Equal(entries, []string{"A;;FA;;;BA", "A;;FA;;;SY"}) {
 		return fmt.Errorf("the written ACL is %s, not owner Administrators with full control for Administrators and SYSTEM only", sddl)
 	}
 	return nil
