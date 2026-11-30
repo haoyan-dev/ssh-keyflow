@@ -150,7 +150,7 @@ func ExportFleet(options ExportOptions) error {
 	if fleet == nil || fleet.Accepted == nil {
 		return fmt.Errorf("no accepted roster to export; run fleet init on the admin node or fleet accept")
 	}
-	root, err := signingRoot(*fleet)
+	root, err := acceptedSigner(*fleet)
 	if err != nil {
 		return err
 	}
@@ -314,15 +314,25 @@ func parseRootFile(data []byte) (roster.PublicKey, error) {
 	return key, nil
 }
 
+// pinMode is how accepting a roster treats its signing root.
+type pinMode int
+
+const (
+	// pinKept: the signing root is already pinned.
+	pinKept pinMode = iota
+	// pinFirst: this node pins no fleet yet.
+	pinFirst
+	// pinRepin: the signing root is not pinned and --repin accepts it.
+	pinRepin
+)
+
 // acceptPlan is a verified roster that `fleet accept` will save.
 type acceptPlan struct {
 	data      []byte
 	signature string
 	received  roster.Roster
 	root      roster.PublicKey
-	// firstPin is set when this node pins no fleet yet; repin when root is
-	// not pinned and --repin accepts it.
-	firstPin, repin bool
+	pin       pinMode
 	// roots is the roster's root set, which the pins follow; change is how it
 	// differs from the pins.
 	roots  []string
@@ -347,16 +357,19 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 		return acceptPlan{}, err
 	}
 	fleet := document.Fleet
-	plan := acceptPlan{data: files.roster, root: root, firstPin: fleet == nil, stderr: options.Error}
+	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error}
+	if fleet == nil {
+		plan.pin = pinFirst
+	}
 	if fleet != nil && fleet.RootKey != nil && fleet.Accepted == nil {
 		return acceptPlan{}, fmt.Errorf("fleet init is unfinished on this admin node; rerun fleet init --login-account <name> to sign version 1 instead of accepting a roster")
 	}
-	if fleet != nil && !slices.ContainsFunc(fleet.Roots, func(pin state.Root) bool { return pin.PublicKey == root.Text }) {
+	if fleet != nil && pinIndex(fleet.Roots, root.Text) < 0 {
 		if !options.Repin {
 			return acceptPlan{}, fmt.Errorf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected. "+
 				"If the admin node added this root in a version this node missed, compare the fingerprint with fleet show there and run fleet accept --repin <dir>", root.Fingerprint, fleet.ID)
 		}
-		plan.repin = true
+		plan.pin = pinRepin
 	}
 	plan.signature = strings.ReplaceAll(string(files.signature), "\r\n", "\n")
 	if !roster.ValidSignature(plan.signature) {
@@ -426,9 +439,9 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(&text, "Accept roster version %d of fleet %s, created %s (%d nodes)\nssh-keygen: %s\n", received.Version, received.FleetID, received.CreatedAt, len(received.Nodes), plan.keygen)
-	switch {
-	case plan.firstPin || plan.repin:
-		if plan.firstPin {
+	switch plan.pin {
+	case pinFirst, pinRepin:
+		if plan.pin == pinFirst {
 			fmt.Fprintf(&text, "First acceptance: this pins fleet root key %s for fleet %s.\n", plan.root.Fingerprint, received.FleetID)
 		} else {
 			fmt.Fprintf(&text, "Repin: root %s, which signed this roster, is not pinned on this node. This pins it for fleet %s.\n", plan.root.Fingerprint, received.FleetID)
@@ -438,11 +451,8 @@ func (plan acceptPlan) describe(output io.Writer) error {
 				fmt.Fprintf(&text, "The roster also lists root %s, which this pins.\n", key.Fingerprint)
 			}
 		}
-		if plan.repin {
-			for _, key := range plan.change.removed {
-				fmt.Fprintf(&text, "Unpins root %s, no longer listed by the roster.\n", key.Fingerprint)
-			}
-		}
+		// Added roots are described above; a first pin removes nothing.
+		describeRootChange(&text, rootChange{removed: plan.change.removed, retiresKey: plan.change.retiresKey})
 		text.WriteString("Compare the root fingerprints and fleet id with fleet show on the admin node before typing yes.\n")
 	default:
 		fmt.Fprintf(&text, "Signature verified against pinned root %s.\n", plan.root.Fingerprint)
@@ -499,7 +509,7 @@ func describeChanges(text *strings.Builder, previous, next roster.Roster) {
 }
 
 func (plan acceptPlan) label() string {
-	if plan.firstPin || plan.repin {
+	if plan.pin != pinKept {
 		return fmt.Sprintf("Type yes to pin root %s and accept roster version %d:", plan.root.Fingerprint, plan.received.Version)
 	}
 	return fmt.Sprintf("Type yes to accept roster version %d:", plan.received.Version)
@@ -507,7 +517,7 @@ func (plan acceptPlan) label() string {
 
 func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if plan.firstPin {
+	if plan.pin == pinFirst {
 		document.Fleet = &state.Fleet{ID: plan.received.FleetID}
 	}
 	if err := followRoots(document.Fleet, plan.roots, now); err != nil {
@@ -520,11 +530,7 @@ func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *sta
 	}
 	pinned := ""
 	if plan.change.any() {
-		var roots []string
-		for _, root := range document.Fleet.Roots {
-			roots = append(roots, root.Fingerprint)
-		}
-		pinned = fmt.Sprintf(" Pinned fleet roots: %s.", strings.Join(roots, ", "))
+		pinned = fmt.Sprintf(" Pinned fleet roots: %s.", strings.Join(pinnedFingerprints(*document.Fleet), ", "))
 	}
 	_, err := fmt.Fprintf(options.Output, "Accepted roster version %d (%d nodes, SHA-256 %s).%s\n", plan.received.Version, len(plan.received.Nodes), document.Fleet.Accepted.SHA256, pinned)
 	return err

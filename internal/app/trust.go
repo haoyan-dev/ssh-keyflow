@@ -21,9 +21,9 @@ import (
 // accepted or signed roster, and the admin node adds and retires roots and
 // removes nodes.
 
-// signingRoot is the pinned root that signed the accepted roster, read from
+// acceptedSigner is the pinned root that signed the accepted roster, read from
 // the stored signature (export and join send it as fleet-root.pub).
-func signingRoot(fleet state.Fleet) (state.Root, error) {
+func acceptedSigner(fleet state.Fleet) (state.Root, error) {
 	if fleet.Accepted == nil {
 		return state.Root{}, fmt.Errorf("no accepted roster")
 	}
@@ -47,6 +47,20 @@ func pinnedKeys(fleet state.Fleet) []string {
 	return keys
 }
 
+// pinnedFingerprints are the fingerprints of the pinned roots.
+func pinnedFingerprints(fleet state.Fleet) []string {
+	fingerprints := make([]string, 0, len(fleet.Roots))
+	for _, root := range fleet.Roots {
+		fingerprints = append(fingerprints, root.Fingerprint)
+	}
+	return fingerprints
+}
+
+// pinIndex is the index of the pin of public key line in pins, or -1.
+func pinIndex(pins []state.Root, line string) int {
+	return slices.IndexFunc(pins, func(pin state.Root) bool { return pin.PublicKey == line })
+}
+
 // rootChange is how a root set differs from the pins.
 type rootChange struct {
 	added, removed []roster.PublicKey
@@ -66,10 +80,10 @@ func compareRoots(fleet *state.Fleet, set []string) (rootChange, error) {
 		pins = fleet.Roots
 	}
 	for _, line := range set {
-		if !slices.ContainsFunc(pins, func(pin state.Root) bool { return pin.PublicKey == line }) {
+		if pinIndex(pins, line) < 0 {
 			key, err := roster.ParsePublicKey(line, false)
 			if err != nil {
-				return rootChange{}, err
+				return rootChange{}, fmt.Errorf("fleet root: %w; nothing was saved", err)
 			}
 			change.added = append(change.added, key)
 		}
@@ -102,13 +116,13 @@ func describeRootChange(text *strings.Builder, change rootChange) {
 func followRoots(fleet *state.Fleet, set []string, now string) error {
 	roots := make([]state.Root, 0, len(set))
 	for _, line := range set {
-		if index := slices.IndexFunc(fleet.Roots, func(pin state.Root) bool { return pin.PublicKey == line }); index >= 0 {
+		if index := pinIndex(fleet.Roots, line); index >= 0 {
 			roots = append(roots, fleet.Roots[index])
 			continue
 		}
 		key, err := roster.ParsePublicKey(line, false)
 		if err != nil {
-			return err
+			return fmt.Errorf("fleet root: %w; nothing was saved", err)
 		}
 		roots = append(roots, state.Root{PublicKey: key.Text, Fingerprint: key.Fingerprint, PinnedAt: now})
 	}
@@ -139,7 +153,7 @@ func (options FleetOptions) planEdit(ctx context.Context, document state.State, 
 	if err != nil {
 		return rosterEdit{}, err
 	}
-	signing, err := pinnedRoot(*document.Fleet)
+	signing, err := ownSigningRoot(*document.Fleet)
 	if err != nil {
 		return rosterEdit{}, err
 	}
@@ -318,7 +332,7 @@ func (options FleetOptions) planRootUse(ctx context.Context, document state.Stat
 	if err != nil {
 		return rootUsePlan{}, err
 	}
-	if !slices.ContainsFunc(fleet.Roots, func(pin state.Root) bool { return pin.PublicKey == key.Text }) {
+	if pinIndex(fleet.Roots, key.Text) < 0 {
 		return rootUsePlan{}, fmt.Errorf("%s is root %s, which is not a pinned root of fleet %s; add it with fleet root add on the admin node first", public, key.Fingerprint, fleet.ID)
 	}
 	if info, err := os.Lstat(private); err != nil || !info.Mode().IsRegular() {

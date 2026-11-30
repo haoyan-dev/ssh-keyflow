@@ -170,6 +170,47 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		t.Fatal("member pins do not follow version 3")
 	}
 
+	// A witness that syncs version 3 pins both roots too.
+	witness := tempHome(t)
+	if out, err := acceptExport(t, witness, v2, false); err != nil {
+		t.Fatal(err, out)
+	}
+	url3, client3, _ := serveDir(t, v3)
+	sync3, out3, _ := syncOptions(t, witness, url3, client3)
+	if err := app.SyncFleet(ctx, sync3); err != nil || !strings.Contains(out3.String(), "Pins root "+backupKey.Fingerprint) {
+		t.Fatal("witness sync of version 3:", err, out3)
+	}
+	if !slices.Equal(pinned(load(t, witness).Fleet), pinned(fleet)) {
+		t.Fatal("witness pins do not follow version 3")
+	}
+
+	// Recovery: another node that pins the backup root uses it and signs; the
+	// witness accepts that roster against its pins, without a repin.
+	spare := tempHome(t)
+	imported(t, spare, "spare", edKey(5)+" spare@example")
+	if out, err := setNode(t, spare, app.NodeRequest{Name: "spare", Roles: []string{"client"}, Key: "spare"}, true); err != nil {
+		t.Fatal(out, err)
+	}
+	if out, err := acceptExport(t, spare, v3, false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := edit(t, app.UseRoot, spare, runner, backup, true, false); err != nil || !strings.Contains(out, "becomes an admin node") {
+		t.Fatal("spare root use:", err, out)
+	}
+	options, out, _ = fleetOptions(spare, runner, true)
+	if err := app.SignFleet(ctx, options); err != nil {
+		t.Fatal("spare fleet sign:", err, out)
+	}
+	signed := load(t, spare).Fleet
+	if key, err := roster.SignatureKey(signed.Accepted.Signature); err != nil || key != backupKey.Text || accepted(t, spare).Version != 4 {
+		t.Fatal("spare did not sign version 4 with the backup root", key, err)
+	}
+	verifyIndependently(t, state.Fleet{Roots: []state.Root{{PublicKey: backupKey.Text}}, Accepted: signed.Accepted})
+	if out, err := acceptExport(t, witness, exportFleet(t, spare), false); err != nil ||
+		!strings.Contains(out, "Signature verified against pinned root "+backupKey.Fingerprint) || strings.Contains(out, "Repin") {
+		t.Fatal("witness accept of the spare's version 4:", err, out)
+	}
+
 	// fleet root use: an unpinned or unprotected key is refused.
 	unprotected := generateKey(t, "ed25519", "")
 	before = read(t, statePath(admin))
@@ -259,6 +300,14 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		t.Fatal("lagging node did not repin")
 	}
 
+	// fleet apply on the admin node authorizes desk's key before the removal.
+	deskKey := strings.TrimSuffix(otherPublicKey, " other@example")
+	write(t, authorizedKeys(admin), "ssh-ed25519 AAAAbreakglass me\n")
+	apply, applied := applyOptions(t, admin, true)
+	if err := app.ApplyFleet(ctx, apply); err != nil || !strings.Contains(string(read(t, authorizedKeys(admin))), deskKey) {
+		t.Fatal("apply before removal:", err, applied)
+	}
+
 	// fleet remove: this node and unknown nodes are refused.
 	before = read(t, statePath(admin))
 	for _, target := range []string{"laptop", load(t, admin).Node.ID, "absent"} {
@@ -276,6 +325,35 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 	if out, err := acceptExport(t, member, exportFleet(t, admin), false); err != nil || !strings.Contains(out, "removed: desk") {
 		t.Fatal("member accept of version 7:", err, out)
 	}
+	// fleet apply on another node then removes desk's key.
+	apply, applied = applyOptions(t, admin, true)
+	if err := app.ApplyFleet(ctx, apply); err != nil || strings.Contains(string(read(t, authorizedKeys(admin))), deskKey) {
+		t.Fatal("apply after removal:", err, applied)
+	}
+}
+
+func TestFleetRootAddRefusesANinthRoot(t *testing.T) {
+	ctx := context.Background()
+	admin := tempHome(t)
+	adminNode(t, admin)
+	runner := newKeygenRunner(t, always("fleet-pass-1"))
+	options, out, _ := fleetOptions(admin, runner, true)
+	if err := app.InitFleet(ctx, options); err != nil {
+		t.Fatal(err, out)
+	}
+	for range roster.MaxRoots - 1 {
+		if out, err := edit(t, app.AddRoot, admin, runner, generateKey(t, "ed25519", "")+".pub", true, false); err != nil {
+			t.Fatal(err, out)
+		}
+	}
+	if roots := load(t, admin).Fleet.Roots; len(roots) != roster.MaxRoots {
+		t.Fatalf("%d roots pinned", len(roots))
+	}
+	before := read(t, statePath(admin))
+	if out, err := edit(t, app.AddRoot, admin, runner, generateKey(t, "ed25519", "")+".pub", true, false); err == nil || !strings.Contains(err.Error(), "retire one first") {
+		t.Fatal("a ninth root:", err, out)
+	}
+	unchanged(t, admin, before, "a refused ninth root")
 }
 
 func TestFleetAcceptRequiresTheSigningRootInRoots(t *testing.T) {

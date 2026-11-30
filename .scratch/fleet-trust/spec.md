@@ -125,3 +125,23 @@ deferred.
   needs no prompt.
 - **`fleet root add`** accepts a `.pub` file with a comment and drops it;
   a file holding a private key is refused without showing it.
+
+## Review amendments (2026-11-30)
+
+- Standards review: `signingRoot` and `pinnedRoot` are renamed
+  `acceptedSigner` and `ownSigningRoot`. The pin lookup, the fingerprint
+  list and the "Unpins root" text are shared, and a `pinMode` (kept, first,
+  repin) replaces the two booleans. The errors from following the root set
+  end with "; nothing was saved".
+- Kept as is: `FleetOptions.Target` carries the one argument of
+  `fleet remove` and `fleet root add|retire|use`, as `Dir` does for
+  `fleet add` and `fleet accept`. Root sets stay `[]string`, because the
+  roster stores them as lines; a dedicated type would need converting at
+  every boundary.
+- Spec review: tests now cover the ninth-root refusal, a node that syncs
+  the version listing a new root, recovery on another node (`fleet root use`
+  and then `fleet sign`, accepted by a node without repinning), and
+  `fleet apply` on another node removing a removed node's key.
+- Not changed: `fleet root use` checks the `.pub` file, not that the private
+  key matches it. A mismatched key fails when the next signature is verified,
+  and nothing is saved. `fleet init` behaves the same.

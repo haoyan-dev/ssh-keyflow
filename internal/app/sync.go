@@ -191,7 +191,7 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 			return nil, err
 		}
 		// Repin is off, so an unpinned signing root is already rejected.
-		if plan.firstPin {
+		if plan.pin == pinFirst {
 			return nil, errors.New("fleet sync never pins a root")
 		}
 		return syncPlan{plan}, nil

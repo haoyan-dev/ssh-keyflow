@@ -234,7 +234,7 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 		return err
 	}
 	fleet := signed.Fleet
-	root, err := signingRoot(*fleet)
+	root, err := acceptedSigner(*fleet)
 	if err != nil {
 		return err
 	}

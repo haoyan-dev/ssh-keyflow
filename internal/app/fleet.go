@@ -277,8 +277,8 @@ func describeRosterNode(text *strings.Builder, prefix string, node roster.Node) 
 	}
 }
 
-// pinnedRoot returns the pinned root the admin's root key belongs to.
-func pinnedRoot(fleet state.Fleet) (state.Root, error) {
+// ownSigningRoot is the pinned root of this node's signing key (root_key).
+func ownSigningRoot(fleet state.Fleet) (state.Root, error) {
 	for _, root := range fleet.Roots {
 		if fleet.RootKey != nil && root.Fingerprint == fleet.RootKey.Fingerprint {
 			return root, nil
@@ -310,7 +310,7 @@ func checkRootKey(fleet state.Fleet) error {
 // the passphrase on the inherited terminal.
 func sign(ctx context.Context, options FleetOptions, k keygen, store *state.LockedStore, document *state.State, next roster.Roster) error {
 	fleet := document.Fleet
-	root, err := pinnedRoot(*fleet)
+	root, err := ownSigningRoot(*fleet)
 	if err != nil {
 		return err
 	}
@@ -662,7 +662,7 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	if err != nil {
 		return roster.Roster{}, fmt.Errorf("accepted roster: %w", err)
 	}
-	signing, err := pinnedRoot(*fleet)
+	signing, err := ownSigningRoot(*fleet)
 	if err != nil {
 		return roster.Roster{}, err
 	}
