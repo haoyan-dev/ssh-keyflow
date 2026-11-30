@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`, and joining with a code is unreleased phase 3.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
@@ -77,6 +77,26 @@ ssh-keyflow fleet show
 The first time, the root public key fingerprint and fleet ID are shown. Check that they match `fleet show` on the admin node, then enter `yes`. This pins the root, and after that only rosters signed by the pinned root are accepted.
 
 `roster.json` is handled as the signed bytes. If Git line-ending conversion or an editor changes it, it is rejected as a non-canonical roster.
+
+## Instead of 3 and 4: join with a code (unreleased)
+
+This step is unreleased phase 3 on `main` and is not in v0.12.0. It replaces copying files in steps 3 and 4 with one connection on the same network. After `node set` (step 1) on the new machine, run this on the admin node:
+
+```sh
+ssh-keyflow fleet approve
+```
+
+It shows the listening port (default 7422), this machine's addresses and a 12-digit join code such as `4821-9067-3315`. Allow connections to the port in your firewall. On the new machine, run the command with one of the shown addresses and type the code:
+
+```sh
+ssh-keyflow fleet join 192.0.2.10
+```
+
+The admin node shows the same plan as `fleet add`. Compare the name, roles and fingerprints with `node show` on the new machine, then enter `yes` and the passphrase. The new machine then shows the root fingerprint and fleet ID; compare them with `fleet show` on the admin node before entering `yes`.
+
+- A code serves one connection. After a typo or a timeout (default 10 minutes, `--timeout`), run `fleet approve` again for a new code. Someone without the code who connects ends that one attempt.
+- The code is typed on the terminal, never passed as an argument, so it stays out of shell history.
+- A machine that already pins a fleet cannot join; after changing its name or keys, update it with steps 3 and 4.
 
 ## 5. Apply the roster to SSH files (unreleased)
 

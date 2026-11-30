@@ -29,6 +29,13 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "apply", "extra"},
 		{"fleet", "apply", "--max-age", "0"},
 		{"fleet", "apply", "--bogus"},
+		{"fleet", "approve", "--timeout", "30s"},
+		{"fleet", "approve", "--timeout", "2h"},
+		{"fleet", "approve", "extra"},
+		{"fleet", "join"},
+		{"fleet", "join", "bad host"},
+		{"fleet", "join", "a:b:c"},
+		{"fleet", "join", "admin.lan", "extra"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -40,7 +47,7 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 }
 
 func TestFleetChangesNeedATerminal(test *testing.T) {
-	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}} {
+	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}, {"fleet", "approve"}, {"fleet", "join", "admin.lan"}} {
 		home := test.TempDir()
 		code, _, diagnostics := run(test, home, arguments...)
 		if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {
