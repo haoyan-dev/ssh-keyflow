@@ -26,6 +26,9 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "show", "--max-age", "x"},
 		{"fleet", "show", "--max-age", "36501"},
 		{"fleet", "show", "--max-age", "200000"},
+		{"fleet", "apply", "extra"},
+		{"fleet", "apply", "--max-age", "0"},
+		{"fleet", "apply", "--bogus"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -45,6 +48,22 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 		}
 		assertEmptyHome(test, home)
 	}
+}
+
+func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {
+	for _, arguments := range [][]string{{"fleet", "apply"}, {"fleet", "apply", "--dry-run"}} {
+		home := test.TempDir()
+		code, _, diagnostics := run(test, home, arguments...)
+		if code != 1 || !strings.Contains(diagnostics, "no accepted roster") || strings.Contains(diagnostics, "Usage:") {
+			test.Fatalf("%v: exit=%d stderr=%s", arguments, code, diagnostics)
+		}
+		assertEmptyHome(test, home)
+	}
+	home := test.TempDir()
+	if code, output, diagnostics := run(test, home, "fleet", "apply", "--remove", "--dry-run"); code != 0 || !strings.Contains(output, "nothing to remove") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
+	assertEmptyHome(test, home)
 }
 
 func TestFleetDryRunWithoutNodeStopsBeforeProbing(test *testing.T) {

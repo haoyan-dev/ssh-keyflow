@@ -24,7 +24,7 @@ func fleetCommand(options Options) *cobra.Command {
 	}
 	fleet.AddCommand(fleetInitCommand(options), fleetSignCommand(options), fleetAddCommand(options), fleetShowCommand(options),
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
-		fleetAcceptCommand(options))
+		fleetAcceptCommand(options), fleetApplyCommand(options))
 	return fleet
 }
 
@@ -101,6 +101,26 @@ func fleetAcceptCommand(options Options) *cobra.Command {
 		}
 		return checkDir(command, arguments)
 	}
+	return command
+}
+
+func fleetApplyCommand(options Options) *cobra.Command {
+	request := &app.FleetOptions{}
+	command := &cobra.Command{
+		Use: "apply", Short: "Write the accepted roster to this node's authorized_keys, fleet_known_hosts, fleet_config and ~/.ssh/config Include", Args: cobra.NoArgs,
+	}
+	readMaxAge := maxAgeFlag(command)
+	command.PreRunE = func(*cobra.Command, []string) (err error) {
+		request.MaxAge, err = readMaxAge()
+		return err
+	}
+	command.RunE = fleetChange(options, request, confirmationTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
+		return app.ApplyFleet(command.Context(), fleet)
+	})
+	command.Flags().BoolVar(&request.Remove, "remove", false, "Remove every fleet entry fleet apply wrote")
+	command.Flags().BoolVar(&request.OverwriteEdited, "overwrite-edited", false, "Replace or remove a managed block or file that was edited by hand")
+	command.Flags().BoolVar(&request.NoBreakGlass, "no-break-glass", false, "Write the managed block even when no key is left outside it")
+	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the diff without asking or writing")
 	return command
 }
 

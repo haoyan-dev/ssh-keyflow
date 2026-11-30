@@ -4,9 +4,9 @@
 
 [文档索引](../README.md)
 
-> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。
+> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5 是 `main` 上尚未发布的第 2 阶段。
 
-机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config。术语请参阅[术语表](../reference/glossary.md)。
+机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config，应用到这些文件由步骤 5 的 `fleet apply` 完成。术语请参阅[术语表](../reference/glossary.md)。
 
 ## 前提
 
@@ -78,6 +78,27 @@ ssh-keyflow fleet show
 
 `roster.json` 要按签名时的字节原样处理。如果经过 Git 的换行转换或用编辑器修改，会因不是规范形式的名册而被拒绝。
 
+## 5. 将名册应用到 SSH 文件（未发布）
+
+此步骤属于 `main` 上尚未发布的第 2 阶段，v0.12.0 中没有。请在每个已接受名册的节点上运行。
+
+```sh
+ssh-keyflow fleet apply --dry-run
+ssh-keyflow fleet apply
+```
+
+按名册中本节点的角色写入。
+
+- 连接目标（`remote`）：在登录账户的 `~/.ssh/authorized_keys` 中写入列出其他连接源密钥的受管块（从 `# BEGIN ssh-keyflow fleet …` 到 `# END …`）。不更改块外的行。请以登录账户运行。
+- 连接源（`client`）：写入 `~/.ssh/ssh-keyflow/fleet_known_hosts` 和 `fleet_config`，并在 `~/.ssh/config` 开头加入两行带标记的 `Include`。之后即可用 `ssh <节点名>` 以已固定的主机密钥连接。
+
+请确认差异后再输入 `yes`。被改写文件的原内容保存在 `<文件>.ssh-keyflow.bak`。接受名册的新版本后，请再次运行 `fleet apply`；没有变化时不会询问。
+
+- 不写入在受管块之外没有任何密钥的 `authorized_keys`。请先手动放置一个备用（break-glass）密钥，以便块出问题时仍能登录。若明知风险仍要写入，请加 `--no-break-glass`。
+- 在 Windows 上，Administrators 组账户由 sshd 读取 `%ProgramData%\ssh\administrators_authorized_keys`。请从以管理员身份运行的终端应用。
+- 如果手动编辑过受管块或专用文件，应用会拒绝。要用名册的内容替换时，请加 `--overwrite-edited`。
+- `ssh-keyflow fleet apply --remove` 删除 `fleet apply` 写入的块、文件和 `Include`。
+
 ## 拒绝与警告
 
 以下情况下，`fleet accept` 不做任何更改，并以退出码 1 结束。
@@ -88,4 +109,4 @@ ssh-keyflow fleet show
 
 再次接受同一名册不会做任何更改。名册比 `--max-age`（默认 30 天）更旧，或创建时间超前 5 分钟以上时，会在标准错误中警告并继续处理。在管理节点上运行 `fleet sign` 会更新创建时间。
 
-准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。
+准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段未发布)。

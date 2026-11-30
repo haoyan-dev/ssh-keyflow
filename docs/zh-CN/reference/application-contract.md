@@ -28,6 +28,7 @@
 - SSH KeyFlow 是专注于管理本机 SSH 密钥对的 CLI。提供 Ed25519 密钥的创建、现有密钥对的导入、中断创建的恢复、从管理中移除、列表，以及可供复制的公钥显示。根据 ADR 0007，连接目标（`hosts`）与关联、手动设置指南、片段和 ssh-agent 步骤、主机密钥固定、终端 UI 以及仅导入公钥的功能已在 v0.11.0 中废弃。这是有意的不兼容变更，不追溯适用于 v0.10.0 及以前的二进制文件。分发、安装程序和发布流程保持不变。
 - 应用不运行 SSH 进程、远程认证或探测、远程注册，也不生成脚本。不读取、编辑、重新生成或删除 `~/.ssh/config`、`~/.ssh/known_hosts`、Include 和过去的专用 config。v0.10.0 及以前创建的 `<Home>/.ssh/ssh-keyflow/known_hosts`（主机密钥固定文件）以及用户从指南追加的 SSH config 行也原样保留。将公钥部署到连接目标是用户的手动操作，复制 `keys public` 的输出来使用。
 - v0.12.0 加入了 ADR 0008 的机群同步第 1 阶段（`node` / `fleet` 命令、状态模式 v4）。其范围和规则见[机群同步第 1 阶段](#机群同步第-1-阶段v0120-起)，不适用于 v0.11.0 及更早版本。第 1 阶段同样不进行 SSH 连接或远程注册，也不写入 SSH 文件。
+- `main` 上尚未发布的[机群同步第 2 阶段](#机群同步第-2-阶段未发布)加入 `fleet apply`，在确认后只写入 `authorized_keys` 中的受管块、`~/.ssh/ssh-keyflow/` 中的 `fleet_known_hosts` 和 `fleet_config`，以及 `~/.ssh/config` 中带标记的 `Include`。上述不编辑 SSH 文件的规则对其他所有行和文件仍然适用。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
@@ -136,6 +137,20 @@
 - 机群根密钥的私钥无法重新创建，一旦丢失，就无法为同一机群的下一个版本签名。请在管理节点上将 `~/.ssh/ssh-keyflow/fleet/` 与状态一起保存到受访问限制的位置。第 1 阶段没有备用根密钥和根轮换。
 
 正本：[状態スキーマv4](../../application-contract.md#状態スキーマv4)（日语）
+
+## 机群同步第 2 阶段（未发布）
+
+- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“適用”（日语）。第 2 阶段把已接受的名册应用到本节点的 SSH 文件。仅就机群数据而言，它改变了 ADR 0001 和 ADR 0007 中“不编辑 SSH 文件”的规则；机群之外的密钥仍由用户手动放置 `keys public` 的输出。不包括加入、同步、吊销、密钥轮换、`AuthorizedKeysCommand` 和 `sshd_config` 的更改，状态模式仍为 v4。
+- `fleet apply`（可选 `--remove`、`--dry-run`、`--overwrite-edited`、`--no-break-glass`、`--max-age <天数>`）按已接受名册中本节点的角色执行，而不是本地节点描述：有 `remote` 时写入 `authorized_keys` 中的受管块，有 `client` 时写入专用文件和 `Include`，并清理本节点不再持有的角色的文件。名册中没有本节点时失败，并提示在管理节点上 `fleet add`。不写入本节点自身的条目。`--remove` 不需要名册，删除 `fleet apply` 写入的全部内容。`fleet accept` 从不写入 SSH 文件。
+- 按文件显示差异，并在真实终端中要求一次完全一致的 `yes`。没有变化时不确认，也不需要终端；`--dry-run` 显示同样的差异，不写入任何内容。退出码为 0、1（失败、取消或拒绝；拒绝在确认前判断且不做任何更改；写入途中失败时列出已写入的文件）和 2（用法错误）。没有 JSON 输出。
+- 受管块：`# BEGIN ssh-keyflow fleet <机群ID> roster <版本> sha256:<hex> (managed; do not edit)`，其他每个 `client` 节点的每个连接源密钥一行 `<type> <base64> ssh-keyflow:<节点名>`，然后是 `# END ssh-keyflow fleet <机群ID>`。`<hex>` 是每行后加 LF 的正文的 SHA-256。文件使用 CRLF 时块也用 CRLF。新块追加到末尾，已有的块原位替换。块外的行逐字节保留，唯一例外是在没有换行的最后一行后追加块时补上换行，并在差异中显示。被编辑的正文需要 `--overwrite-edited`；损坏的标记和重复的块被拒绝；存在其他机群的块时不写入，`--remove` 删除任何机群的块。
+- `~/.ssh/ssh-keyflow/` 中的连接源文件：`fleet_known_hosts`（`<节点ID> <type> <base64>`）和 `fleet_config`（每个其他连接目标：`Host <节点名>`、取第一个地址的 `HostName`、`Port`、`User`、`HostKeyAlias <节点ID>`、`UserKnownHostsFile ~/.ssh/ssh-keyflow/fleet_known_hosts`、`StrictHostKeyChecking yes`、每个连接源密钥的 `IdentityFile`、`IdentitiesOnly yes`）；名册中本节点的连接源密钥没有一个是本机受管密钥时失败。两者都以 `# ssh-keyflow fleet <机群ID> roster <版本> sha256:<hex> (managed; do not edit)` 开头。没有此标题的同名文件被拒绝（`--remove` 时注明并保留），被编辑的文件需要 `--overwrite-edited`，属于其他机群的文件不写入（清理时注明并保留），`--remove` 会删除它。不读取也不沿用 v0.10.0 的 `known_hosts` 和 `config`。
+- `Include`：有 `client` 角色时，在 `~/.ssh/config`（不存在则创建）开头插入 `# ssh-keyflow: fleet aliases (fleet apply --remove deletes these two lines)` 和 `Include ~/.ssh/ssh-keyflow/fleet_config` 两行，不重复插入。已有未标记的同一文件 `Include` 时沿用并注明。`--remove` 或失去该角色时只删除带标记的两行。
+- 写入：每个文件经同一目录中的临时文件原子替换，保留其模式（Windows 上为 DACL 及其保护标志）；新文件的模式为 0600。替换前的内容保存在 `<文件>.ssh-keyflow.bak`，每次应用时替换。拒绝链接和非普通文件；显示计划后文件发生变化时停止写入。连接源文件先于 `Include` 写入，删除时 `Include` 先于它们删除，`authorized_keys` 最后处理。
+- 连接目标的对象：登录账户的 `~/.ssh/authorized_keys`；当前用户不是该账户时，作为连接目标的应用失败（Windows 上去掉域部分，不区分大小写）。在 Windows 上，Administrators 组成员的对象是 `%ProgramData%\ssh\administrators_authorized_keys`，只从提升权限的进程写入，所有者为 Administrators，受保护的 DACL 只授予 Administrators 和 SYSTEM 完全控制。未提升权限时停止且不做任何更改；不作为连接目标写入时（`--remove`，或名册中没有 `remote` 角色）注明并跳过该文件，残留的块需在提升权限的终端中重新运行来删除。不进行自我提升。
+- 应急密钥（break-glass）：连接目标文件在受管块之外没有任何密钥行时，除非指定 `--no-break-glass`，否则拒绝应用。`--remove` 后不再剩下密钥时会注明。
+
+正本：[フリート同期フェーズ2（未リリース）](../../application-contract.md#フリート同期フェーズ2未リリース)（日语）
 
 ## 本地密钥的安全条件与保存
 
