@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -31,10 +32,14 @@ func serve(t *testing.T, handler http.Handler) (string, *http.Client, *atomic.In
 
 // serveDir serves dir at /fleet/.
 func serveDir(t *testing.T, dir string) (string, *http.Client, *atomic.Int64) {
+	t.Helper()
 	return serve(t, http.StripPrefix("/fleet/", http.FileServer(http.Dir(dir))))
 }
 
+// syncOptions syncs home from url with client; it fails the test if sync
+// prompts or asks for a terminal.
 func syncOptions(t *testing.T, home, url string, client *http.Client) (app.SyncOptions, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
 	options, out, errs := acceptOptions(t, home, "", false)
 	options.Confirm = noPrompt(t)
 	options.RequireTerminal = func() error { t.Error("fleet sync asked for a terminal"); return errors.New("no terminal") }
@@ -99,11 +104,38 @@ func TestFleetSyncAcceptsANewerVersionWithoutAPrompt(t *testing.T) {
 	if err := app.SyncFleet(context.Background(), options); err != nil || load(t, home).Fleet.Accepted.Version != 7 {
 		t.Fatal(err, out)
 	}
+
+	// Exactly maxRedirects (5) hops are followed; one more is refused.
+	hops := http.NewServeMux()
+	hops.HandleFunc("/hop/", func(writer http.ResponseWriter, request *http.Request) {
+		var left int
+		var name string
+		if _, err := fmt.Sscanf(strings.Replace(strings.TrimPrefix(request.URL.Path, "/hop/"), "/", " ", 1), "%d %s", &left, &name); err != nil {
+			http.NotFound(writer, request)
+			return
+		}
+		target := fmt.Sprintf("/hop/%d/%s", left-1, name)
+		if left == 1 {
+			target = "/fleet/" + name
+		}
+		http.Redirect(writer, request, target, http.StatusFound)
+	})
+	hops.Handle("/fleet/", http.StripPrefix("/fleet/", http.FileServer(http.Dir(rosterDir(t, signer, testRoster(t, 8, now()))))))
+	url, client, _ = serve(t, hops)
+	options, out, _ = syncOptions(t, home, strings.Replace(url, "/fleet/", "/hop/6/", 1), client)
+	if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "more than 5 redirects") {
+		t.Fatal(err, out)
+	}
+	options, out, _ = syncOptions(t, home, strings.Replace(url, "/fleet/", "/hop/5/", 1), client)
+	if err := app.SyncFleet(context.Background(), options); err != nil || load(t, home).Fleet.Accepted.Version != 8 {
+		t.Fatal(err, out)
+	}
 }
 
 func TestFleetSyncRejectsAndChangesNothing(t *testing.T) {
 	signer, other := newSigner(t), newSigner(t)
 	home := syncedHome(t, signer)
+	otherFleet := bytes.Replace(testRoster(t, 6, now()), []byte(testFleetID), []byte("fleet-"+strings.Repeat("ab", 16)), 1)
 	tampered := func(t *testing.T) string {
 		dir := rosterDir(t, signer, testRoster(t, 6, now()))
 		write(t, filepath.Join(dir, "roster.json"), strings.Replace(string(testRoster(t, 6, now())), "laptop", "laptoq", 1))
@@ -125,12 +157,19 @@ func TestFleetSyncRejectsAndChangesNothing(t *testing.T) {
 		"unknown root": {func(t *testing.T) http.Handler {
 			return http.FileServer(http.Dir(rosterDir(t, other, testRoster(t, 6, now()))))
 		}, "is not a pinned root"},
+		"bad signature": {func(t *testing.T) http.Handler {
+			return http.FileServer(http.Dir(rosterDir(t, other, testRoster(t, 6, now()), signer.key.Text+"\n")))
+		}, "is not a valid signature by root"},
 		"modified roster": {func(t *testing.T) http.Handler { return http.FileServer(http.Dir(tampered(t))) }, "does not match its signature"},
+		"same version, other bytes": {func(t *testing.T) http.Handler {
+			return http.FileServer(http.Dir(rosterDir(t, signer, testRoster(t, 5, "2026-01-02T00:00:00Z"))))
+		}, "differs from the accepted roster of the same version"},
+		"other fleet": {func(t *testing.T) http.Handler { return http.FileServer(http.Dir(rosterDir(t, signer, otherFleet))) }, "is for fleet"},
 		"rollback": {func(t *testing.T) http.Handler {
 			return http.FileServer(http.Dir(rosterDir(t, signer, testRoster(t, 4, now()))))
 		}, "older than the accepted version 5"},
 		"not found": {func(*testing.T) http.Handler { return http.NotFoundHandler() }, "404 Not Found"},
-		"oversized": {func(*testing.T) http.Handler { return oversized("roster.json") }, "byte limit"},
+		"oversized": {func(*testing.T) http.Handler { return oversized("roster.json") }, "exceeds"},
 		"redirect to http": {func(*testing.T) http.Handler {
 			return http.RedirectHandler("http://keys.invalid/fleet/roster.json", http.StatusFound)
 		}, "is not https://"},
@@ -156,14 +195,17 @@ func TestFleetSyncRejectsAndChangesNothing(t *testing.T) {
 		})
 	}
 
-	// A server that does not answer in time.
+	// A server that stops sending the body hits the per-file time limit.
+	app.SetFetchTimeout(t, 200*time.Millisecond)
 	url, client, _ := serve(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Length", "100")
+		writer.WriteHeader(http.StatusOK)
+		writer.(http.Flusher).Flush()
 		select {
 		case <-request.Context().Done():
 		case <-time.After(10 * time.Second):
 		}
 	}))
-	client.Timeout = 200 * time.Millisecond
 	options, _, _ := syncOptions(t, home, url, client)
 	if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatal(err)
@@ -188,7 +230,9 @@ func TestFleetSyncRefusesUnpinnedAndAdminNodes(t *testing.T) {
 	if requests.Load() != 0 || !bytes.Equal(before, read(t, statePath(admin))) {
 		t.Fatal("a refused sync made a request or changed state", requests.Load())
 	}
+}
 
+func TestCheckSyncURL(t *testing.T) {
 	for _, bad := range []string{"", "http://keys.example/", "keys.example/fleet", "https:///fleet", "https://u@keys.example/", "https://keys.example/?a", "https://keys.example/?", "https://keys.example/#x"} {
 		if err := app.CheckSyncURL(bad); !errors.Is(err, app.ErrInvalidInput) {
 			t.Errorf("%q: %v", bad, err)

@@ -325,8 +325,8 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
-	if options.MaxAge <= 0 {
-		return fmt.Errorf("MaxAge is required")
+	if err := options.requireMaxAge(); err != nil {
+		return err
 	}
 	address, err := joinAddress(options.Address)
 	if err != nil {

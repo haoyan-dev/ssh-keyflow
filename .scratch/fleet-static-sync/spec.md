@@ -91,3 +91,24 @@ any other failure (nothing saved); 2 usage.
 ## Dependencies
 
 01 sync (fetch + command) → 02 docs and ADR. Branch `feat/fleet-sync`.
+
+## Amendments after review (2026-11-30)
+
+- Redirect limit: the first version followed only 4 redirects (`len(via) >=
+  5`). It now follows exactly 5 and refuses the 6th; a test serves a chain
+  of 5 and 6 hops.
+- Output: a successful sync also prints `fleet sync accepts verified roster
+  version N without a prompt.` before saving, so a scheduler's log records
+  why no prompt appeared. Kept; the contract's "ends with `Run fleet apply
+  …`" is unchanged.
+- Guides: added the `.gitattributes` `* -text` advice to back "publish byte
+  for byte". The Windows example uses `Register-ScheduledTask` with the
+  absolute path from `Get-Command`, and the cron line uses an absolute path,
+  matching the PATH note.
+- Tests: criterion 2 now covers bad signature, same version with other
+  bytes and other fleet; criterion 4's timeout test shortens the per-file
+  limit (`SetFetchTimeout`) and stalls the body, not the client timeout.
+- Standards: one table of the three files and limits (`rosterFileLimits`)
+  shared by `fleet accept` and sync; one `requireMaxAge` check; the CLI's
+  `noTerminal` need wires no confirmation; size errors use "exceeds N
+  bytes"; GLOSSARY (3 locales) records that ADR 0009 drops the relay.

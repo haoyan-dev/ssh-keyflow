@@ -65,7 +65,7 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 	}
 }
 
-// fleet sync runs unattended: without a pinned fleet it fails on the state,
+// fleet sync needs no terminal: without a pinned fleet it fails on the state,
 // not on the terminal, and makes no request.
 func TestFleetSyncNeedsNoTerminal(test *testing.T) {
 	home := test.TempDir()

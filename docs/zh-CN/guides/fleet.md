@@ -137,12 +137,12 @@ ssh-keyflow fleet export --out ./fleet-publish
 ssh-keyflow fleet sync https://keys.example.net/fleet/
 ```
 
-有新版本时，经过与 `fleet accept` 相同的检查后不经确认即接受。它不写入 SSH 文件，之后请用 `fleet apply` 查看差异并应用。没有变化时什么也不做。要定期运行，请设置以下之一。计划任务的 `PATH` 很短，请包含 `ssh-keyflow` 和 `ssh-keygen` 所在的位置。
+有新版本时，经过与 `fleet accept` 相同的检查后不经确认即接受。它不写入 SSH 文件，之后请用 `fleet apply` 查看差异并应用。没有变化时什么也不做。要定期运行，请设置以下之一。计划任务可能不继承 shell 的 `PATH`，因此请用绝对路径指定 `ssh-keyflow`，并设置能找到 `ssh-keygen` 的 `PATH`。在 Windows 上用 `Get-Command` 求出绝对路径。
 
 - Linux（cron，`crontab -e`）：
 
   ```sh
-  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin ssh-keyflow fleet sync https://keys.example.net/fleet/
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/ssh-keyflow fleet sync https://keys.example.net/fleet/
   ```
 
 - macOS（launchd）：保存为 `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist`，再用 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` 加载。
@@ -169,7 +169,9 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 - Windows（任务计划程序，PowerShell）：
 
   ```powershell
-  schtasks /Create /SC HOURLY /TN "ssh-keyflow fleet sync" /TR "ssh-keyflow fleet sync https://keys.example.net/fleet/"
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet sync https://keys.example.net/fleet/'
+  $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet sync' -Action $action -Trigger $trigger
   ```
 
 名册更新最多延迟这一间隔。获取失败或被拒绝时退出码为 1，不保存任何内容。名册比 `--max-age`（默认 30 天）旧时，由于发布可能已停止，会在 stderr 输出警告。

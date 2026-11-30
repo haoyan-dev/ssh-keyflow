@@ -138,9 +138,9 @@ const (
 	// fleet join read the code, a yes and (approve) the passphrase there, and
 	// have no --dry-run.
 	sessionTerminal
-	// unattended needs no terminal: fleet sync runs from a schedule and
-	// never prompts.
-	unattended
+	// noTerminal needs no terminal and wires no confirmation: fleet sync
+	// runs from a schedule and never prompts.
+	noTerminal
 )
 
 // fleetChange runs a fleet command that changes state; a terminal is
@@ -159,7 +159,9 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 		}
 		fleet := *request
 		fleet.Home, fleet.Input, fleet.Output, fleet.Error, fleet.Runner = home, options.Input, options.Output, options.Error, options.Runner
-		fleet.Confirm = func(string) (bool, error) { return app.ReadConfirmation(options.Input) }
+		if need != noTerminal {
+			fleet.Confirm = func(string) (bool, error) { return app.ReadConfirmation(options.Input) }
+		}
 		if need == confirmationTerminal {
 			fleet.RequireTerminal = func() error {
 				if !terminal(options.Input) {
@@ -290,7 +292,7 @@ func fleetSyncCommand(options Options) *cobra.Command {
 		}
 		return app.CheckSyncURL(arguments[0])
 	}
-	command.RunE = fleetChange(options, &request.FleetOptions, unattended, func(command *cobra.Command, fleet app.FleetOptions) error {
+	command.RunE = fleetChange(options, &request.FleetOptions, noTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
 		sync := *request
 		sync.FleetOptions, sync.URL = fleet, command.Flags().Arg(0)
 		return app.SyncFleet(command.Context(), sync)

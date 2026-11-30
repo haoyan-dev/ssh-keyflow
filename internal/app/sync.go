@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
 )
 
-// HTTP limits of fleet sync (fleet static sync spec).
-const (
-	fetchTimeout = 30 * time.Second
-	maxRedirects = 5
-)
+// maxRedirects is the most redirects fleet sync follows for one file.
+const maxRedirects = 5
+
+// fetchTimeout bounds each file's request and body (fleet static sync
+// spec); tests shorten it.
+var fetchTimeout = 30 * time.Second
 
 // SyncOptions runs `fleet sync`.
 type SyncOptions struct {
@@ -68,7 +68,8 @@ func syncClient(client *http.Client) *http.Client {
 		copied = *client
 	}
 	copied.CheckRedirect = func(request *http.Request, via []*http.Request) error {
-		if len(via) >= maxRedirects {
+		// via holds the original request and each redirect so far.
+		if len(via) > maxRedirects {
 			return fmt.Errorf("more than %d redirects", maxRedirects)
 		}
 		if request.URL.Scheme != "https" {
@@ -97,14 +98,14 @@ func fetch(ctx context.Context, client *http.Client, base *url.URL, name string,
 		return nil, fmt.Errorf("GET %s: %s", target.Redacted(), response.Status)
 	}
 	if response.ContentLength > limit {
-		return nil, fmt.Errorf("GET %s: %d bytes is over the %d byte limit", target.Redacted(), response.ContentLength, limit)
+		return nil, fmt.Errorf("GET %s: %d bytes exceeds %d bytes", target.Redacted(), response.ContentLength, limit)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", target.Redacted(), err)
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("GET %s: over the %d byte limit", target.Redacted(), limit)
+		return nil, fmt.Errorf("GET %s: exceeds %d bytes", target.Redacted(), limit)
 	}
 	return data, nil
 }
@@ -147,8 +148,8 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
-	if options.MaxAge <= 0 {
-		return fmt.Errorf("MaxAge is required")
+	if err := options.requireMaxAge(); err != nil {
+		return err
 	}
 	base, err := syncURL(options.URL)
 	if err != nil {
@@ -168,10 +169,7 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 	}
 	defer os.RemoveAll(workspace)
 	client := syncClient(options.Client)
-	for _, file := range []struct {
-		name  string
-		limit int64
-	}{{rosterFile, roster.MaxBytes}, {signatureFile, roster.MaxSignatureBytes}, {rootFile, maxRootFileBytes}} {
+	for _, file := range rosterFileLimits {
 		data, err := fetch(ctx, client, base, file.name, file.limit)
 		if err != nil {
 			return fmt.Errorf("%w; nothing was changed", err)

@@ -137,12 +137,12 @@ On each node, run it with the directory URL.
 ssh-keyflow fleet sync https://keys.example.net/fleet/
 ```
 
-A newer version is accepted without a prompt after the same checks as `fleet accept`. No SSH file is written, so review and apply it with `fleet apply` afterwards. With no change it does nothing. To run it on a schedule, set up one of the following. Schedulers start with a short `PATH`, so include the locations of `ssh-keyflow` and `ssh-keygen`.
+A newer version is accepted without a prompt after the same checks as `fleet accept`. No SSH file is written, so review and apply it with `fleet apply` afterwards. With no change it does nothing. To run it on a schedule, set up one of the following. Schedulers may not inherit your shell's `PATH`, so give `ssh-keyflow` as an absolute path and set a `PATH` that finds `ssh-keygen`. On Windows, `Get-Command` finds the absolute path.
 
 - Linux (cron, `crontab -e`):
 
   ```sh
-  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin ssh-keyflow fleet sync https://keys.example.net/fleet/
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/ssh-keyflow fleet sync https://keys.example.net/fleet/
   ```
 
 - macOS (launchd): save as `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` and load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist`.
@@ -169,7 +169,9 @@ A newer version is accepted without a prompt after the same checks as `fleet acc
 - Windows (Task Scheduler, PowerShell):
 
   ```powershell
-  schtasks /Create /SC HOURLY /TN "ssh-keyflow fleet sync" /TR "ssh-keyflow fleet sync https://keys.example.net/fleet/"
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet sync https://keys.example.net/fleet/'
+  $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet sync' -Action $action -Trigger $trigger
   ```
 
 Roster updates arrive with a delay of up to this interval. A failed fetch or a rejection exits 1 and saves nothing. A roster older than `--max-age` (default 30 days) gives a warning on stderr, because publishing may have stopped.

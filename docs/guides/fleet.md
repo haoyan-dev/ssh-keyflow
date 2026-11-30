@@ -137,12 +137,12 @@ ssh-keyflow fleet export --out ./fleet-publish
 ssh-keyflow fleet sync https://keys.example.net/fleet/
 ```
 
-新しい版があれば、`fleet accept` と同じ検証の後に確認なしで受け入れます。SSHファイルは書かないため、その後 `fleet apply` で差分を確認して適用してください。変更がなければ何もしません。定期的に実行するには、次のどれかを設定します。スケジューラーの環境では `PATH` が短いため、`ssh-keyflow` と `ssh-keygen` の場所を含めてください。
+新しい版があれば、`fleet accept` と同じ検証の後に確認なしで受け入れます。SSHファイルは書かないため、その後 `fleet apply` で差分を確認して適用してください。変更がなければ何もしません。定期的に実行するには、次のどれかを設定します。スケジューラーはシェルの `PATH` を引き継がないことがあるため、`ssh-keyflow` は絶対パスで指定し、`ssh-keygen` が見つかる `PATH` を設定してください。Windowsでは `Get-Command` で絶対パスを求めます。
 
 - Linux（cron、`crontab -e`）:
 
   ```sh
-  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin ssh-keyflow fleet sync https://keys.example.net/fleet/
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/ssh-keyflow fleet sync https://keys.example.net/fleet/
   ```
 
 - macOS（launchd）: `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` に保存し、`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` で読み込みます。
@@ -169,7 +169,9 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 - Windows（タスクスケジューラー、PowerShell）:
 
   ```powershell
-  schtasks /Create /SC HOURLY /TN "ssh-keyflow fleet sync" /TR "ssh-keyflow fleet sync https://keys.example.net/fleet/"
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet sync https://keys.example.net/fleet/'
+  $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet sync' -Action $action -Trigger $trigger
   ```
 
 名簿の更新が届くまでの遅れは、最大でこの間隔です。取得の失敗や拒否は終了コード1になり、何も保存しません。名簿が `--max-age`（既定30日）より古い場合は、配信が止まっている可能性があるため標準エラーに警告します。

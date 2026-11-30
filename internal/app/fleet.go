@@ -61,6 +61,14 @@ type FleetOptions struct {
 	System *ApplySystem
 }
 
+// requireMaxAge rejects a missing MaxAge (fleet accept, join and sync).
+func (options FleetOptions) requireMaxAge() error {
+	if options.MaxAge <= 0 {
+		return fmt.Errorf("MaxAge is required")
+	}
+	return nil
+}
+
 func (options *FleetOptions) defaults() error {
 	if options.Home == "" {
 		return fmt.Errorf("Home is required")
