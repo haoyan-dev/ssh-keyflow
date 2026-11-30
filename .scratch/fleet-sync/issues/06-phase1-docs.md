@@ -1,6 +1,6 @@
 # 06 — Phase-1 contract and ja/en/zh-CN docs
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 05
 
 Criterion 8 (docs half). Document what tickets 03–05 built on `main`: the

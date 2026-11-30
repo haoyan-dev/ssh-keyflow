@@ -1,6 +1,6 @@
 # Fleet sync, phase 2: apply the roster to SSH files
 
-Status: ready-for-agent
+Status: ready-for-human
 Decision: ADR 0008 phase 2 (`docs/adr/0008-signed-fleet-roster.md`); design in
 `.scratch/fleet-sync/design.md` §4.3, §6 and §7.
 Base: `origin/main` c576b10 (v0.12.0 plus its publication audit).

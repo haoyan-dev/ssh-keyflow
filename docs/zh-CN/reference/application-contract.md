@@ -28,9 +28,9 @@
 - SSH KeyFlow 是专注于管理本机 SSH 密钥对的 CLI。提供 Ed25519 密钥的创建、现有密钥对的导入、中断创建的恢复、从管理中移除、列表，以及可供复制的公钥显示。根据 ADR 0007，连接目标（`hosts`）与关联、手动设置指南、片段和 ssh-agent 步骤、主机密钥固定、终端 UI 以及仅导入公钥的功能已在 v0.11.0 中废弃。这是有意的不兼容变更，不追溯适用于 v0.10.0 及以前的二进制文件。分发、安装程序和发布流程保持不变。
 - 应用不运行 SSH 进程、远程认证或探测、远程注册，也不生成脚本。不读取、编辑、重新生成或删除 `~/.ssh/config`、`~/.ssh/known_hosts`、Include 和过去的专用 config。v0.10.0 及以前创建的 `<Home>/.ssh/ssh-keyflow/known_hosts`（主机密钥固定文件）以及用户从指南追加的 SSH config 行也原样保留。将公钥部署到连接目标是用户的手动操作，复制 `keys public` 的输出来使用。
 - v0.12.0 加入了 ADR 0008 的机群同步第 1 阶段（`node` / `fleet` 命令、状态模式 v4）。其范围和规则见[机群同步第 1 阶段](#机群同步第-1-阶段v0120-起)，不适用于 v0.11.0 及更早版本。第 1 阶段同样不进行 SSH 连接或远程注册，也不写入 SSH 文件。
-- `main` 上尚未发布的[机群同步第 2 阶段](#机群同步第-2-阶段未发布)加入 `fleet apply`，在确认后只写入 `authorized_keys` 中的受管块、`~/.ssh/ssh-keyflow/` 中的 `fleet_known_hosts` 和 `fleet_config`，以及 `~/.ssh/config` 中带标记的 `Include`。上述不编辑 SSH 文件的规则对其他所有行和文件仍然适用。
-- `main` 上尚未发布的[机群同步第 3 阶段](#机群同步第-3-阶段未发布)加入 `fleet approve`（只在运行期间打开 TCP 端口）和 `fleet join`（连接到该端口，并通过加入口令认证的通道接收名册）。尚未发布的[机群同步第 4 阶段](#机群同步第-4-阶段未发布)加入 `fleet sync`，从指定的 `https://` URL 获取名册。应用不进行其他网络连接。
-- 尚未发布的[机群同步第 5 阶段](#机群同步第-5-阶段未发布)加入 `fleet remove`（签署不含某节点的版本）、`fleet root add` / `fleet root retire`（签署增加或移除一个根的版本）、`fleet root use`（切换节点用于签名的根密钥）以及 `fleet accept --repin`（接受由未固定的根签名的名册）。不增加网络连接或 SSH 文件写入。
+- v0.13.0 起的[机群同步第 2 阶段](#机群同步第-2-阶段v0130-起)加入 `fleet apply`，在确认后只写入 `authorized_keys` 中的受管块、`~/.ssh/ssh-keyflow/` 中的 `fleet_known_hosts` 和 `fleet_config`，以及 `~/.ssh/config` 中带标记的 `Include`。上述不编辑 SSH 文件的规则对其他所有行和文件仍然适用。
+- v0.13.0 起的[机群同步第 3 阶段](#机群同步第-3-阶段v0130-起)加入 `fleet approve`（只在运行期间打开 TCP 端口）和 `fleet join`（连接到该端口，并通过加入口令认证的通道接收名册）。v0.13.0 起的[机群同步第 4 阶段](#机群同步第-4-阶段v0130-起)加入 `fleet sync`，从指定的 `https://` URL 获取名册。应用不进行其他网络连接。
+- v0.13.0 起的[机群同步第 5 阶段](#机群同步第-5-阶段v0130-起)加入 `fleet remove`（签署不含某节点的版本）、`fleet root add` / `fleet root retire`（签署增加或移除一个根的版本）、`fleet root use`（切换节点用于签名的根密钥）以及 `fleet accept --repin`（接受由未固定的根签名的名册）。不增加网络连接或 SSH 文件写入。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
@@ -95,8 +95,8 @@
 
 ### 名册与文件
 
-- 名册是包含 `format`（`ssh-keyflow-roster`）、`schema`（1；尚未发布的第 5 阶段也使用 2）、`fleet_id`、`version`（每次签名加 1）、`created_at`（秒精度、带 `Z` 的 UTC）、共同的 `login_account` 以及按 `id` 排序的 `nodes`（1 至 1000 个）的 JSON 文档。公钥为不含注释的 `<type> <base64>`。
-- 签名针对名册的字节本身，只接受规范形式：UTF-8（无 BOM）、LF 换行、末尾一个换行、无制表符、2 空格缩进、每行一个成员（`"name": value`）、上述字段顺序，且不超过 1 MiB。省略的可选字段不输出，而不是写为 `null`。字符串数组按字节顺序排列（`roles` 按 `client`、`remote` 的顺序）。应用不做规范化，因此 CRLF 或重新格式化会被拒绝。未知、重复或仅大小写不同的字段也会被拒绝。v0.12.0 会拒绝 `schema` 为 2 或更高的名册，尚未发布的第 5 阶段会拒绝 3 或更高的名册，并提示更新应用（模式 2 的 `roots` 见[第 5 阶段](#机群同步第-5-阶段未发布)）。
+- 名册是包含 `format`（`ssh-keyflow-roster`）、`schema`（1；v0.13.0 起的第 5 阶段也使用 2）、`fleet_id`、`version`（每次签名加 1）、`created_at`（秒精度、带 `Z` 的 UTC）、共同的 `login_account` 以及按 `id` 排序的 `nodes`（1 至 1000 个）的 JSON 文档。公钥为不含注释的 `<type> <base64>`。
+- 签名针对名册的字节本身，只接受规范形式：UTF-8（无 BOM）、LF 换行、末尾一个换行、无制表符、2 空格缩进、每行一个成员（`"name": value`）、上述字段顺序，且不超过 1 MiB。省略的可选字段不输出，而不是写为 `null`。字符串数组按字节顺序排列（`roles` 按 `client`、`remote` 的顺序）。应用不做规范化，因此 CRLF 或重新格式化会被拒绝。未知、重复或仅大小写不同的字段也会被拒绝。v0.12.0 会拒绝 `schema` 为 2 或更高的名册，v0.13.0 起（第 5 阶段）会拒绝 3 或更高的名册，并提示更新应用（模式 2 的 `roots` 见[第 5 阶段](#机群同步第-5-阶段v0130-起)）。
 - `fleet export` 写出 `roster.json`、`roster.json.sig`（命名空间为 `ssh-keyflow-roster` 的 `ssh-keygen -Y sign` 签名）和 `fleet-root.pub`（不含注释的一行 `ssh-ed25519 <base64>`）。`node export` 写出未签名的 `node.json`（`format` 为 `ssh-keyflow-node`，`schema` 1，`node` 1 个）。
 
 正本：[名簿とファイル](../../application-contract.md#名簿とファイル)（日语）
@@ -121,13 +121,13 @@
 
 - 向 stdout 输出以换行结尾的单个对象，警告不包含在 JSON 中。
 - `node show --json` 为 `{"node": <节点>, "is_admin": <bool>}`。节点的字段名与名册中的节点相同，`client_keys` 输出连接源密钥的公钥。`node set` 之前为 `{"node":null,"is_admin":false}`。
-- `fleet show --json` 为 `{"fleet": {"roots": [{"fingerprint": "SHA256:…"}], "sha256": "<名册字节的 SHA-256，十六进制>", "roster": <名册对象>}}`。`fleet_id`、`version` 和 `created_at` 从 `roster` 读取。第 1 阶段的 `roots` 始终只有 1 个元素；尚未发布的第 5 阶段列出所有已固定的根（1 至 8 个）。接受之前为 `{"fleet":null}`。
+- `fleet show --json` 为 `{"fleet": {"roots": [{"fingerprint": "SHA256:…"}], "sha256": "<名册字节的 SHA-256，十六进制>", "roster": <名册对象>}}`。`fleet_id`、`version` 和 `created_at` 从 `roster` 读取。第 1 阶段的 `roots` 始终只有 1 个元素；v0.13.0 起（第 5 阶段）列出所有已固定的根（1 至 8 个）。接受之前为 `{"fleet":null}`。
 
 正本：[自動処理向けJSON](../../application-contract.md#自動処理向けjson)（日语）
 
 ### OpenSSH 要求
 
-- 签名和验证需要 OpenSSH 8.4 或更高版本，用 PATH 上第一个 `ssh-keygen` 所在目录中的 `ssh -V` 确认版本，不满足时失败。一个命令中始终使用同一个 `ssh-keygen`，并在 `--dry-run` 输出以及签名或验证错误中显示其路径和版本。此要求只适用于 `fleet init`、`fleet sign`、`fleet add` 和 `fleet accept`，密钥管理命令的要求不变。
+- 签名和验证需要 OpenSSH 8.4 或更高版本，用 PATH 上第一个 `ssh-keygen` 所在目录中的 `ssh -V` 确认版本，不满足时失败。一个命令中始终使用同一个 `ssh-keygen`，并在 `--dry-run` 输出以及签名或验证错误中显示其路径和版本。此要求适用于 `fleet init`、`fleet sign`、`fleet add`、`fleet accept`（包括 `--repin`）、`fleet approve`、`fleet join`、`fleet sync`、`fleet remove`、`fleet root add`、`fleet root retire` 和 `fleet root use`（用于确认密码短语；所指定的密钥已是签名密钥时除外）。`fleet apply`、`fleet show`、`fleet export` 和 `node` 命令不需要它。密钥管理命令的要求不变。
 
 正本：[OpenSSHの要件](../../application-contract.md#opensshの要件)（日语）
 
@@ -140,9 +140,9 @@
 
 正本：[状態スキーマv4](../../application-contract.md#状態スキーマv4)（日语）
 
-## 机群同步第 2 阶段（未发布）
+## 机群同步第 2 阶段（v0.13.0 起）
 
-- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“適用”（日语）。第 2 阶段把已接受的名册应用到本节点的 SSH 文件。仅就机群数据而言，它改变了 ADR 0001 和 ADR 0007 中“不编辑 SSH 文件”的规则；机群之外的密钥仍由用户手动放置 `keys public` 的输出。不包括加入、同步、吊销、密钥轮换、`AuthorizedKeysCommand` 和 `sshd_config` 的更改，状态模式仍为 v4。
+- 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“適用”（日语）。第 2 阶段把已接受的名册应用到本节点的 SSH 文件。仅就机群数据而言，它改变了 ADR 0001 和 ADR 0007 中“不编辑 SSH 文件”的规则；机群之外的密钥仍由用户手动放置 `keys public` 的输出。不包括加入、同步、吊销、密钥轮换、`AuthorizedKeysCommand` 和 `sshd_config` 的更改，状态模式仍为 v4。
 - `fleet apply`（可选 `--remove`、`--dry-run`、`--overwrite-edited`、`--no-break-glass`、`--max-age <天数>`）按已接受名册中本节点的角色执行，而不是本地节点描述：有 `remote` 时写入 `authorized_keys` 中的受管块，有 `client` 时写入专用文件和 `Include`，并清理本节点不再持有的角色的文件。名册中没有本节点时失败，并提示在管理节点上 `fleet add`。不写入本节点自身的条目。`--remove` 不需要名册，删除 `fleet apply` 写入的全部内容。`fleet accept` 从不写入 SSH 文件。
 - 按文件显示差异，并在真实终端中要求一次完全一致的 `yes`。没有变化时不确认，也不需要终端；`--dry-run` 显示同样的差异，不写入任何内容。退出码为 0、1（失败、取消或拒绝；拒绝在确认前判断且不做任何更改；写入途中失败时列出已写入的文件）和 2（用法错误）。没有 JSON 输出。
 - 受管块：`# BEGIN ssh-keyflow fleet <机群ID> roster <版本> sha256:<hex> (managed; do not edit)`，其他每个 `client` 节点的每个连接源密钥一行 `<type> <base64> ssh-keyflow:<节点名>`，然后是 `# END ssh-keyflow fleet <机群ID>`。`<hex>` 是每行后加 LF 的正文的 SHA-256。文件使用 CRLF 时块也用 CRLF。新块追加到末尾，已有的块原位替换。块外的行逐字节保留，唯一例外是在没有换行的最后一行后追加块时补上换行，并在差异中显示。被编辑的正文需要 `--overwrite-edited`；损坏的标记和重复的块被拒绝；存在其他机群的块时不写入，`--remove` 删除任何机群的块。
@@ -152,11 +152,11 @@
 - 连接目标的对象：登录账户的 `~/.ssh/authorized_keys`；当前用户不是该账户时，作为连接目标的应用失败（Windows 上去掉域部分，不区分大小写）。在 Windows 上，Administrators 组成员的对象是 `%ProgramData%\ssh\administrators_authorized_keys`，只从提升权限的进程写入，所有者为 Administrators，受保护的 DACL 只授予 Administrators 和 SYSTEM 完全控制。未提升权限时停止且不做任何更改；不作为连接目标写入时（`--remove`，或名册中没有 `remote` 角色）注明并跳过该文件，残留的块需在提升权限的终端中重新运行来删除。不进行自我提升。
 - 应急密钥（break-glass）：连接目标文件在受管块之外没有任何密钥行时，除非指定 `--no-break-glass`，否则拒绝应用。`--remove` 后不再剩下密钥时会注明。
 
-正本：[フリート同期フェーズ2（未リリース）](../../application-contract.md#フリート同期フェーズ2未リリース)（日语）
+正本：[フリート同期フェーズ2（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ2v0130以降)（日语）
 
-## 机群同步第 3 阶段（未发布）
+## 机群同步第 3 阶段（v0.13.0 起）
 
-- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“参加”（日语）。第 3 阶段让新节点无需手动搬运文件即可加入机群：管理节点在 TCP 上监听并显示加入口令，新节点输入该口令（由监听的一方显示口令）。不包括中继服务器、同步、吊销和密钥轮换，状态模式仍为 v4。
+- 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“参加”（日语）。第 3 阶段让新节点无需手动搬运文件即可加入机群：管理节点在 TCP 上监听并显示加入口令，新节点输入该口令（由监听的一方显示口令）。不包括中继服务器、同步、吊销和密钥轮换，状态模式仍为 v4。
 - `fleet approve`（仅限完成 `fleet init` 的管理节点；可选 `--listen <host:port>`，默认 `:7422`，以及 `--timeout <时长>`，1m 到 1h，默认 10m）显示端口、本机除回环和链路本地以外的地址和形如 `4821-9067-3315` 的 12 位加入口令，在超时前只接受第一个连接，之后无论结果如何都会退出。它以 `fleet add` 的计划显示收到的节点，在 `yes` 和密码短语之后为下一版本签名，并发送名册、签名和根公钥。
 - `fleet join <host[:port]>`（端口默认 7422；需已 `node set` 且尚未固定机群）从终端读取口令，从不接受参数传入，忽略空格和 `-`。它发送本节点的 `node.json`，以 `fleet accept` 的计划显示收到的名册，在 `yes` 之后固定根并接受，最后显示 `Run fleet apply to write the roster to this node's SSH files.`。它不写 SSH 文件。已固定机群的节点会被引导使用 `node export`、`fleet add`、`fleet export` 和 `fleet accept`。
 - `fleet add` 的所有拒绝和 `fleet accept` 的所有检查都照常适用；加入还要求收到的名册包含本节点。管理节点上的拒绝或谢绝会连同原因发送给新节点。
@@ -165,11 +165,11 @@
 - 认证使用 RFC 9382 `SPAKE2-P256-SHA256-HKDF-HMAC`（身份 `ssh-keyflow join` 和 `ssh-keyflow approve`，AAD `ssh-keyflow join v1`），`w` = scrypt(口令数字, N=32768, r=8, p=1, 盐 `ssh-keyflow fleet join v1`, 40 字节) 对群阶取模。密钥确认后，每个方向使用由 HKDF-SHA256 导出密钥的 AES-256-GCM。协议版本 1：双方先发送 `ssh-keyflow-join 1` 行，再交换由 4 字节大端长度和最多 1 MiB 内容组成的帧。读取在 2 分钟后超时，等待对方用户的两次读取为 15 分钟。超时、连接关闭、过大的帧或认证失败都会结束会话，尚未签名的更改不会保存。
 - 新节点会报告是否已接受，仅用于显示；管理节点不会撤回已签名的版本。管理节点在 `yes` 之后签名的版本，即使之后发送失败、新节点谢绝或接受失败，也会保持已保存状态；只有发送失败时管理节点的退出码为 1。新节点之后可以通过 `fleet export` 和 `fleet accept` 接受。
 
-正本：[フリート同期フェーズ3（未リリース）](../../application-contract.md#フリート同期フェーズ3未リリース)（日语）
+正本：[フリート同期フェーズ3（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ3v0130以降)（日语）
 
-## 机群同步第 4 阶段（未发布）
+## 机群同步第 4 阶段（v0.13.0 起）
 
-- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0009](../../adr/0009-static-roster-distribution.md)（日语），它更新了 ADR 0008 中的分发方式。管理节点把 `fleet export` 的 3 个文件放到任何通过 HTTPS 提供的位置，各节点用 `fleet sync` 获取并接受新版本。不包括中继服务器、自动应用、计划任务注册、吊销和密钥轮换，状态模式仍为 v4。
+- 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0009](../../adr/0009-static-roster-distribution.md)（日语），它更新了 ADR 0008 中的分发方式。管理节点把 `fleet export` 的 3 个文件放到任何通过 HTTPS 提供的位置，各节点用 `fleet sync` 获取并接受新版本。不包括中继服务器、自动应用、计划任务注册、吊销和密钥轮换，状态模式仍为 v4。
 - `fleet sync <https-url>`（可选 `--max-age <天数>`，默认 30，以及 `--dry-run`）从该目录 URL 获取 `roster.json`、`roster.json.sig` 和 `fleet-root.pub`。只接受绝对的 `https://` URL，缺少末尾的 `/` 时自动补上。其他协议、用户信息、查询或片段都是用法错误。URL 不保存到状态中。
 - 仅限已固定机群并接受过名册的节点。同步从不固定根：获取的根必须是已固定的根。未固定的节点（请先使用 `fleet join` 或 `fleet accept`）和持有根密钥的管理节点会在任何请求之前被拒绝。
 - `fleet accept` 的所有检查都照常适用（已固定根的签名、规范形式、同一机群、拒绝回滚、同一版本同一字节、过旧警告）。新版本不经确认、不需终端即保存，并以 `Run fleet apply to write the roster to this node's SSH files.` 结束。再次获取已接受的版本时不写入并成功。`--dry-run` 只获取和验证。不写入任何 SSH 文件。
@@ -177,11 +177,11 @@
 - 每个文件用 GET 获取，必须返回状态 200。最多 5 次重定向，且都必须指向 `https://`。每个文件限时 30 秒，大小上限与 `fleet accept` 相同（名册 1 MiB）。代理遵循标准环境变量。获取的文件写入系统临时目录下的新目录，结束时删除。
 - 提供文件的一方无法伪造名册，但可以阻止更新（由 `--max-age` 警告检测），并能读取其内容（节点名、地址、公钥）。请逐字节提供 `fleet export` 的输出；经过转换或重新格式化的名册会被拒绝。
 
-正本：[フリート同期フェーズ4（未リリース）](../../application-contract.md#フリート同期フェーズ4未リリース)（日语）
+正本：[フリート同期フェーズ4（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ4v0130以降)（日语）
 
-## 机群同步第 5 阶段（未发布）
+## 机群同步第 5 阶段（v0.13.0 起）
 
-- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的第 5 阶段（日语）。名册携带机群的根公钥列表，各节点的固定随所接受的名册而变。由此支持移除节点、登记备用根密钥、根密钥轮换以及失去管理节点后的恢复。不包括吊销列表、OpenSSH 证书与 KRL、自动应用和节点密钥轮换（已可用 `node set` 加 `fleet add` 完成），不增加网络连接或 SSH 文件写入，状态模式仍为 v4。ADR 0008 第 5 阶段中带签名的安装程序校验和已暂缓（2026-11-30）。
+- 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的第 5 阶段（日语）。名册携带机群的根公钥列表，各节点的固定随所接受的名册而变。由此支持移除节点、登记备用根密钥、根密钥轮换以及失去管理节点后的恢复。不包括吊销列表、OpenSSH 证书与 KRL、自动应用和节点密钥轮换（已可用 `node set` 加 `fleet add` 完成），不增加网络连接或 SSH 文件写入，状态模式仍为 v4。ADR 0008 第 5 阶段中带签名的安装程序校验和已暂缓（2026-11-30）。
 - 管理节点上的命令，均在 `yes` 和原生 `ssh-keygen` 的密码短语输入之后为下一个版本签名（除 `--dry-run` 外都需要真实终端；`--dry-run` 只做计划）：
   - `fleet remove <节点名或 ID>` 签署不含该节点的版本。拒绝本管理节点和名册中不存在的节点。其他节点接受该版本并运行 `fleet apply` 后，会删除该节点的密钥和主机条目；被移除的节点本身不做更改。重新加入使用普通的 `fleet add`。没有吊销列表。
   - `fleet root add <公钥文件>` 添加一个根，例如在另一台机器上用 `ssh-keygen -t ed25519` 创建的离线备用密钥。只读取一行 `ssh-ed25519` 公钥（去掉注释）；私钥文件会在不显示内容的情况下被拒绝。拒绝已是根的密钥、非 Ed25519 密钥和第 9 个根。
@@ -195,7 +195,7 @@
 - 退出码：0（成功或无需操作）、1（失败、拒绝或谢绝；不保存任何内容）、2（用法：错误的标志、格式错误的指纹、缺少参数）。
 - 回退限制：节点接受模式 2 的名册后，v0.12.0 无法读取其 `state.json`（会拒绝已接受的名册）。升级管理节点前请备份 `state.json`；降级需要该备份。只要机群只有一个根，各节点的状态仍可被 v0.12.0 读取。
 
-正本：[フリート同期フェーズ5（未リリース）](../../application-contract.md#フリート同期フェーズ5未リリース)（日语）
+正本：[フリート同期フェーズ5（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ5v0130以降)（日语）
 
 ## 本地密钥的安全条件与保存
 

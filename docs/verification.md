@@ -2612,3 +2612,119 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     target.
   - This audit changes records only. It needs no new version and does not move
     the immutable tag.
+
+## 2026-11-30: v0.13.0 release preparation
+
+- Proposed version: **v0.13.0**. The previous highest published stable release
+  is **v0.12.0** (tag `v0.12.0`,
+  `cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version; `releases/latest` returns v0.12.0.
+  - v0.13.0 was unreserved locally and remotely.
+- Version rationale: since v0.12.0 the release adds fleet sync phases 2 to 5
+  (ADR 0008 and ADR 0009, PRs #51, #52, #55 and #54; #55 replaced #53, which
+  GitHub closed when its base branch was deleted).
+  - New commands: `fleet apply` (phase 2), `fleet approve` and `fleet join`
+    (phase 3), `fleet sync` (phase 4), and `fleet remove`,
+    `fleet root add|retire|use` and `fleet accept --repin` (phase 5).
+  - Roster schema 2 adds an optional `roots` list. The admin writes it only
+    once a second root is added; v0.12.0 refuses it, and v0.12.0 cannot read
+    a node's state after that node accepts one. Single-root fleets keep
+    writing schema 1.
+  - No existing command, flag, exit code, JSON field or state schema changed
+    (`git diff v0.12.0 b19ac3e` touches no JSON tag, `internal/state` code or
+    removed flag).
+  - New dependencies `filippo.io/nistec` v0.0.4 and `golang.org/x/crypto`
+    v0.59.0; `golang.org/x/sys` v0.47.0 → v0.50.0, with
+    `THIRD_PARTY_NOTICES.txt` updated in PR #52.
+
+  In 0.x development a compatible feature increments MINOR and resets PATCH.
+  This is not a 1.0.0 readiness decision. The v0.12.0 audit record (PR #50)
+  is included as well.
+- Full tested source: `b19ac3ec5f805b86dcc076dc0ca3de11afdc03ee`, the
+  integrated `main` after PR #54.
+  - The checks ran on a clean checkout of that commit, before the preparation
+    files existed.
+  - This preparation adds the release tracker and notes, this record, and
+    tracker status fixes, and changes user documentation only:
+    - the phase 2 to 5 "unreleased" notices become "v0.13.0 and later" in
+      Japanese, English and Simplified Chinese, with the renamed headings and
+      their anchors;
+    - the READMEs list the new commands and the schema 2 rollback limit;
+    - the data and recovery guides gain an "upgrading from v0.12.0" section;
+    - the ADR 0008 and 0009 status lines name the releases;
+    - the OpenSSH requirement now lists every fleet command that uses
+      `ssh-keygen`; it had named only the phase 1 commands.
+
+    No code, test, script, workflow, dependency or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.13.0/release-notes.md](../.scratch/release-v0.13.0/release-notes.md).
+    They cover changes since v0.12.0, the one-way schema 2 roster, migration,
+    downgrade, the root key backup, installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.13,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (298 tests in 8 packages, including the real
+    `ssh-keygen -Y` sign and verify tests, the loopback join sessions and the
+    local TLS sync server), `go vet ./...`, and `go vet` with `GOOS=linux`
+    and `GOOS=darwin`;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (17),
+    `scripts/test_installers.py` (50) and
+    `scripts/test_installer_profiles.py` (30);
+  - `scripts/test_docs.py` (26) and `scripts/check_docs.py` (54 pages, 26
+    complete translations, 0 stale);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory; nothing was
+    published.
+
+  `test_release.py` and `test_installer_profiles.py` import sibling scripts,
+  so they were run with `python -s -E` rather than `-I`.
+- Because the preparation changes documentation, `scripts/test_docs.py` and
+  `scripts/check_docs.py` were rerun on the preparation tree and exited 0
+  (26 tests; 54 pages, 13 page sets, 26 complete translations, 0 stale, 0
+  Japanese fallbacks). No "unreleased" notice about phases 2 to 5 remains in the
+  three locales.
+- Since v0.12.0:
+  - `install.sh`, `install.ps1`, `.github/`, `scripts/` and the installer and
+    release tests are unchanged.
+  - `go.mod`, `go.sum` and `THIRD_PARTY_NOTICES.txt` changed for the new
+    dependencies, as above.
+
+  The tag workflow builds its own six-target matrix, so it is not duplicated
+  beyond the local packaging check.
+- Required CI on the tested source passed: the `main` push run `46390227583`
+  on `b19ac3e` (test on ubuntu-latest, windows-latest and macos-latest,
+  crossbuild and docs). PR #54's runs `46376902338` and `46376970858` on
+  `b1c23a2` passed as well; merging `b1c23a2` into the `main` before #54
+  produced the tree `fe44714`, which is the tree of `b19ac3e`.
+- Reviews of the release content: each phase's PR had separate standards and
+  spec reviews before merging, with their resolved findings recorded in the
+  phase specs (`.scratch/fleet-apply`, `.scratch/fleet-join`,
+  `.scratch/fleet-static-sync`, `.scratch/fleet-trust`).
+- Standards and spec reviews of this preparation (on `3d55632`, separate
+  contexts): no hard violations, no scope creep and no factual errors in the
+  notes against `b19ac3e`. Fixed findings: the English and Chinese READMEs
+  now use the glossary term for the join code, the missing real-user-state
+  limit is added here and to the notes, and the notes state the `fleet root
+  use` OpenSSH exception.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag
+  (created with `--cleanup=verbatim`), the published notes and the audit.
+- Limits:
+  - Confirmation prompts were covered by tests with scripted input, not a live
+    terminal.
+  - `fleet approve` / `fleet join` ran over loopback in one test process, not
+    between two machines. `fleet sync` ran against a local TLS test server,
+    not a public HTTPS host. `fleet apply` wrote temporary files, never a
+    running sshd's files or a real `~/.ssh`; the elevated Windows
+    `administrators_authorized_keys` path runs only where the test process
+    is elevated (Windows CI).
+  - Nothing ran against real user state: the schema 2 roster, `--repin` and
+    root-pin changes were tested on temporary `state.json` files only.
+  - No native runs were done on macOS, Linux or arm64. CI ran the tests on
+    three OSes, and cross-builds are not native runs.
+  - The English and Simplified Chinese documentation was written by a model
+    from the Japanese source.
+  - Published-asset checks follow publication in a separate audit PR.
