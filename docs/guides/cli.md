@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-`main` の未リリースのフェーズ2では、`fleet apply` が受け入れた名簿を `authorized_keys`・専用のknown_hosts・SSH configへ適用します（`--dry-run`、`--remove`）。未リリースのフェーズ3では、`fleet approve` と `fleet join <host[:port]>` が合言葉で認証した1回の接続で新しいノードを加えます。
+`main` の未リリースのフェーズ2では、`fleet apply` が受け入れた名簿を `authorized_keys`・専用のknown_hosts・SSH configへ適用します（`--dry-run`、`--remove`）。未リリースのフェーズ3では、`fleet approve` と `fleet join <host[:port]>` が合言葉で認証した1回の接続で新しいノードを加えます。未リリースのフェーズ4では、`fleet sync <https-url>` がHTTPSで配信された名簿の新しい版を確認なしで受け入れます。
 
 手順は[フリートの名簿を作成・受け入れる](fleet.md)を参照してください。
 

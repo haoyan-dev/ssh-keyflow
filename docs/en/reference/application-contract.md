@@ -26,7 +26,7 @@ Authoritative section (English): [Portable release](../../application-contract.m
 - The app runs no SSH processes, remote authentication or probes, remote registration or script generation. It does not read, edit, regenerate or delete `~/.ssh/config`, `~/.ssh/known_hosts`, Include files or the past dedicated config. The `<Home>/.ssh/ssh-keyflow/known_hosts` (host key pin file) created by v0.10.0 and earlier, and SSH config lines the user appended from the guide, are also left as they are. Deploying a public key to a destination is manual work for the user, who copies the output of `keys public`.
 - v0.12.0 added ADR 0008 fleet sync phase 1 (`node` / `fleet` commands, state schema v4). Its scope and rules are in [Fleet sync phase 1 (v0.12.0 and later)](#fleet-sync-phase-1-v0120-and-later) and do not apply to v0.11.0 and earlier. Phase 1 also makes no SSH connections or remote registrations and writes no SSH files.
 - Unreleased on `main`, [fleet sync phase 2](#fleet-sync-phase-2-unreleased) adds `fleet apply`, which after confirmation writes only the managed block in `authorized_keys`, `fleet_known_hosts` and `fleet_config` in `~/.ssh/ssh-keyflow/`, and the marked `Include` in `~/.ssh/config`. The no-edit rule above still holds for every other line and file.
-- Unreleased on `main`, [fleet sync phase 3](#fleet-sync-phase-3-unreleased) adds `fleet approve`, which opens a TCP port only while it runs, and `fleet join`, which connects to it and receives the roster over a channel authenticated by a join code. The app makes no other network connection.
+- Unreleased on `main`, [fleet sync phase 3](#fleet-sync-phase-3-unreleased) adds `fleet approve`, which opens a TCP port only while it runs, and `fleet join`, which connects to it and receives the roster over a channel authenticated by a join code. Unreleased [fleet sync phase 4](#fleet-sync-phase-4-unreleased) adds `fleet sync`, which fetches the roster from a given `https://` URL. The app makes no other network connection.
 
 Authoritative section: [現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降) (Japanese).
 
@@ -175,6 +175,18 @@ Authoritative section: [フリート同期フェーズ2（未リリース）](..
 - The new node reports whether it accepted, for display only; the admin never withdraws the signed version. A version the admin signed after `yes` stays saved even if sending it fails or the new node declines or fails to accept it; the admin exits 1 only when sending fails. The new node can accept it later with `fleet export` and `fleet accept`.
 
 Authoritative section: [フリート同期フェーズ3（未リリース）](../../application-contract.md#フリート同期フェーズ3未リリース) (Japanese).
+
+## Fleet sync phase 4 (unreleased)
+
+- This section describes unreleased behaviour on `main` and is not part of v0.12.0 or earlier; the release that ships it removes this note. The design decision is [ADR 0009](../../adr/0009-static-roster-distribution.md) (Japanese), which updates distribution in ADR 0008. The admin node places the three `fleet export` files anywhere served over HTTPS, and each node fetches and accepts newer versions with `fleet sync`. It has no relay, automatic apply, scheduler registration, revocation or key rotation, and keeps state schema v4.
+- `fleet sync <https-url>` (optional `--max-age <days>`, default 30, and `--dry-run`) fetches `roster.json`, `roster.json.sig` and `fleet-root.pub` from the directory URL. Only absolute `https://` URLs are accepted, and a missing trailing `/` is added. Another scheme, user info, a query or a fragment is a usage error. The URL is not saved in state.
+- Only for a node that pins a fleet and has accepted a roster. Sync never pins: the fetched root must be a pinned root. An unpinned node (use `fleet join` or `fleet accept` first) and the admin node, which holds the root key, are refused before any request.
+- Every `fleet accept` check applies (signature by a pinned root, canonical form, same fleet, no rollback, same version same bytes, age warning). A newer version is saved without a prompt or a terminal and ends with `Run fleet apply to write the roster to this node's SSH files.` The accepted version again succeeds without writing. `--dry-run` fetches and verifies only. No SSH file is written.
+- Exit codes: 0 (accepted, unchanged or dry run), 1 (fetch failure, rejection or any other failure; nothing is saved), 2 (usage). Age warnings go to stderr and do not change the exit code.
+- Each file is fetched with GET and must return status 200. At most 5 redirects, all to `https://`. Each file has a 30-second limit and the size limits of `fleet accept` (roster 1 MiB). Proxies follow the standard environment variables. Fetched files go to a new directory in the system temporary directory and are deleted at the end.
+- The host serving the files cannot forge the roster but can withhold updates (detected by the `--max-age` warning), and can read its contents (node names, addresses, public keys). Serve the `fleet export` output byte for byte; a converted or reformatted roster is rejected.
+
+Authoritative section: [フリート同期フェーズ4（未リリース）](../../application-contract.md#フリート同期フェーズ4未リリース) (Japanese).
 
 ## Local key safety conditions and storage
 

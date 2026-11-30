@@ -24,7 +24,7 @@ func fleetCommand(options Options) *cobra.Command {
 	}
 	fleet.AddCommand(fleetInitCommand(options), fleetSignCommand(options), fleetAddCommand(options), fleetShowCommand(options),
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
-		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options))
+		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options))
 	return fleet
 }
 
@@ -138,6 +138,9 @@ const (
 	// fleet join read the code, a yes and (approve) the passphrase there, and
 	// have no --dry-run.
 	sessionTerminal
+	// unattended needs no terminal: fleet sync runs from a schedule and
+	// never prompts.
+	unattended
 )
 
 // fleetChange runs a fleet command that changes state; a terminal is
@@ -273,4 +276,25 @@ func fleetJoinCommand(options Options) *cobra.Command {
 			return app.JoinFleet(command.Context(), join)
 		}),
 	}
+}
+
+func fleetSyncCommand(options Options) *cobra.Command {
+	request := &app.SyncOptions{}
+	command := &cobra.Command{
+		Use: "sync <https-url>", Short: "Fetch the fleet export files from an https:// URL and accept a newer verified roster version without a prompt", Args: cobra.ExactArgs(1),
+	}
+	readMaxAge := maxAgeFlag(command)
+	command.PreRunE = func(_ *cobra.Command, arguments []string) (err error) {
+		if request.MaxAge, err = readMaxAge(); err != nil {
+			return err
+		}
+		return app.CheckSyncURL(arguments[0])
+	}
+	command.RunE = fleetChange(options, &request.FleetOptions, unattended, func(command *cobra.Command, fleet app.FleetOptions) error {
+		sync := *request
+		sync.FleetOptions, sync.URL = fleet, command.Flags().Arg(0)
+		return app.SyncFleet(command.Context(), sync)
+	})
+	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Fetch and verify without saving")
+	return command
 }

@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`, and joining with a code is unreleased phase 3.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`, joining with a code is unreleased phase 3, and step 6 is unreleased phase 4.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
@@ -119,6 +119,61 @@ Check the diff, then enter `yes`. The previous content of each rewritten file is
 - If you edited the managed block or the app-owned files by hand, apply refuses. To replace them with the roster's content, add `--overwrite-edited`.
 - `ssh-keyflow fleet apply --remove` deletes the block, files and `Include` that `fleet apply` wrote.
 
+## 6. Sync the roster on a schedule (unreleased)
+
+This step is unreleased phase 4 on `main` and is not in v0.12.0. It replaces copying the files in step 4 with a scheduled fetch over HTTPS. Use it on a node that has accepted a roster once (through step 4 or joining with a code).
+
+Each time you sign the roster on the admin node, put the three exported files somewhere served over HTTPS (S3, GitHub Pages, a web server).
+
+```sh
+ssh-keyflow fleet export --out ./fleet-publish
+```
+
+Upload the files byte for byte. If you distribute them through Git, put `* -text` in `.gitattributes` so line endings are not converted. The roster is signed, so you need not trust the host serving it, but node names, addresses and public keys can be read there.
+
+On each node, run it with the directory URL.
+
+```sh
+ssh-keyflow fleet sync https://keys.example.net/fleet/
+```
+
+A newer version is accepted without a prompt after the same checks as `fleet accept`. No SSH file is written, so review and apply it with `fleet apply` afterwards. With no change it does nothing. To run it on a schedule, set up one of the following. Schedulers start with a short `PATH`, so include the locations of `ssh-keyflow` and `ssh-keygen`.
+
+- Linux (cron, `crontab -e`):
+
+  ```sh
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin ssh-keyflow fleet sync https://keys.example.net/fleet/
+  ```
+
+- macOS (launchd): save as `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` and load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist`.
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-sync</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>sync</string>
+      <string>https://keys.example.net/fleet/</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
+    <key>StartInterval</key><integer>3600</integer>
+  </dict>
+  </plist>
+  ```
+
+- Windows (Task Scheduler, PowerShell):
+
+  ```powershell
+  schtasks /Create /SC HOURLY /TN "ssh-keyflow fleet sync" /TR "ssh-keyflow fleet sync https://keys.example.net/fleet/"
+  ```
+
+Roster updates arrive with a delay of up to this interval. A failed fetch or a rejection exits 1 and saves nothing. A roster older than `--max-age` (default 30 days) gives a warning on stderr, because publishing may have stopped.
+
 ## Rejections and warnings
 
 In the following cases, `fleet accept` changes nothing and exits with code 1.
@@ -129,4 +184,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-unreleased).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-unreleased); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-unreleased); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-unreleased).

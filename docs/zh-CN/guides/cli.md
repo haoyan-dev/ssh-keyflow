@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-`main` 上尚未发布的第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。尚未发布的第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点。
+`main` 上尚未发布的第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。尚未发布的第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点。尚未发布的第 4 阶段加入 `fleet sync <https-url>`，不经确认即接受通过 HTTPS 提供的名册新版本。
 
 步骤请参阅[创建和接受机群名册](fleet.md)。
 

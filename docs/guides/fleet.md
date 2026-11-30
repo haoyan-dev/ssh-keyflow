@@ -4,7 +4,7 @@
 
 [ドキュメント一覧](../README.md)
 
-> このページはv0.12.0で加わったフリート同期フェーズ1を説明します。v0.11.0以前の版にはありません。手順5は `main` の未リリースのフェーズ2、合言葉による参加は未リリースのフェーズ3です。
+> このページはv0.12.0で加わったフリート同期フェーズ1を説明します。v0.11.0以前の版にはありません。手順5は `main` の未リリースのフェーズ2、合言葉による参加は未リリースのフェーズ3、手順6は未リリースのフェーズ4です。
 
 フリートは、同じフリートルート鍵を信頼の起点として固定した、自分の端末（ノード）の集まりです。管理ノードが名簿（ノードと公開鍵の一覧）に署名し、ほかのノードはファイルで受け取った名簿を、固定したルート公開鍵で検証してから受け入れます。フェーズ1は名簿を作って配るところまでで、`authorized_keys`・known_hosts・SSH configは書き込みません。それらへの適用は手順5の `fleet apply` が行います。用語は[用語集](../../GLOSSARY.md)を参照してください。
 
@@ -119,6 +119,61 @@ ssh-keyflow fleet apply
 - 管理ブロックや専用ファイルを手で編集した場合は拒否します。名簿の内容で置き換えるときは `--overwrite-edited` を付けます。
 - `ssh-keyflow fleet apply --remove` は、`fleet apply` が書いたブロック・ファイル・Includeを削除します。
 
+## 6. 名簿を定期的に同期する（未リリース）
+
+この手順は `main` の未リリースのフェーズ4で、v0.12.0にはありません。手順4のファイルのコピーを、HTTPSでの定期的な取得に置き換えます。名簿を一度受け入れた（手順4か合言葉での参加を済ませた）ノードで使えます。
+
+管理ノードで名簿に署名するたびに、書き出した3ファイルをHTTPSで配信される場所（S3、GitHub Pages、Webサーバーなど）へ置きます。
+
+```sh
+ssh-keyflow fleet export --out ./fleet-publish
+```
+
+ファイルはバイト列のまま置いてください。Gitで配る場合は `.gitattributes` に `* -text` を書き、改行を変換させないでください。名簿は署名されているため配信する場所を信頼する必要はありませんが、ノード名・アドレス・公開鍵は読まれます。
+
+各ノードで、ディレクトリのURLを指定して実行します。
+
+```sh
+ssh-keyflow fleet sync https://keys.example.net/fleet/
+```
+
+新しい版があれば、`fleet accept` と同じ検証の後に確認なしで受け入れます。SSHファイルは書かないため、その後 `fleet apply` で差分を確認して適用してください。変更がなければ何もしません。定期的に実行するには、次のどれかを設定します。スケジューラーの環境では `PATH` が短いため、`ssh-keyflow` と `ssh-keygen` の場所を含めてください。
+
+- Linux（cron、`crontab -e`）:
+
+  ```sh
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin ssh-keyflow fleet sync https://keys.example.net/fleet/
+  ```
+
+- macOS（launchd）: `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` に保存し、`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` で読み込みます。
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-sync</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>sync</string>
+      <string>https://keys.example.net/fleet/</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
+    <key>StartInterval</key><integer>3600</integer>
+  </dict>
+  </plist>
+  ```
+
+- Windows（タスクスケジューラー、PowerShell）:
+
+  ```powershell
+  schtasks /Create /SC HOURLY /TN "ssh-keyflow fleet sync" /TR "ssh-keyflow fleet sync https://keys.example.net/fleet/"
+  ```
+
+名簿の更新が届くまでの遅れは、最大でこの間隔です。取得の失敗や拒否は終了コード1になり、何も保存しません。名簿が `--max-age`（既定30日）より古い場合は、配信が止まっている可能性があるため標準エラーに警告します。
+
 ## 拒否と警告
 
 次の場合、`fleet accept` は何も変更せず終了コード1で終了します。
@@ -129,4 +184,4 @@ ssh-keyflow fleet apply
 
 同じ名簿を再び受け入れても何も変更しません。名簿が `--max-age`（既定30日）より古い場合や作成時刻が5分を超えて未来の場合は、標準エラーに警告して処理を続けます。管理ノードで `fleet sign` を実行すると作成時刻が更新されます。
 
-正確な規則・JSON・状態の形式は[アプリケーション契約](../application-contract.md#フリート同期フェーズ1v0120以降)を、適用の規則は[フェーズ2の節](../application-contract.md#フリート同期フェーズ2未リリース)を、参加の規則は[フェーズ3の節](../application-contract.md#フリート同期フェーズ3未リリース)を参照してください。
+正確な規則・JSON・状態の形式は[アプリケーション契約](../application-contract.md#フリート同期フェーズ1v0120以降)を、適用の規則は[フェーズ2の節](../application-contract.md#フリート同期フェーズ2未リリース)を、参加の規則は[フェーズ3の節](../application-contract.md#フリート同期フェーズ3未リリース)を、同期の規則は[フェーズ4の節](../application-contract.md#フリート同期フェーズ4未リリース)を参照してください。
