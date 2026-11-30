@@ -1,0 +1,387 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"ssh-keyflow/internal/roster"
+	"ssh-keyflow/internal/state"
+)
+
+// Fleet sync phase 5: the roster carries the fleet roots, pins follow each
+// accepted or signed roster, and the admin node adds and retires roots and
+// removes nodes.
+
+// signingRoot is the pinned root that signed the accepted roster, read from
+// the stored signature (export and join send it as fleet-root.pub).
+func signingRoot(fleet state.Fleet) (state.Root, error) {
+	if fleet.Accepted == nil {
+		return state.Root{}, fmt.Errorf("no accepted roster")
+	}
+	key, err := roster.SignatureKey(fleet.Accepted.Signature)
+	if err == nil {
+		for _, root := range fleet.Roots {
+			if root.PublicKey == key {
+				return root, nil
+			}
+		}
+	}
+	return state.Root{}, fmt.Errorf("requires review: the accepted roster's signature names no pinned root")
+}
+
+// pinnedKeys are the public keys of the pinned roots.
+func pinnedKeys(fleet state.Fleet) []string {
+	keys := make([]string, 0, len(fleet.Roots))
+	for _, root := range fleet.Roots {
+		keys = append(keys, root.PublicKey)
+	}
+	return keys
+}
+
+// rootChange is how a root set differs from the pins.
+type rootChange struct {
+	added, removed []roster.PublicKey
+	// retiresKey is set when this node's signing key is not in the set.
+	retiresKey bool
+}
+
+func (change rootChange) any() bool {
+	return len(change.added) > 0 || len(change.removed) > 0
+}
+
+// compareRoots compares set with the pins of fleet (nil: no pins yet).
+func compareRoots(fleet *state.Fleet, set []string) (rootChange, error) {
+	var change rootChange
+	var pins []state.Root
+	if fleet != nil {
+		pins = fleet.Roots
+	}
+	for _, line := range set {
+		if !slices.ContainsFunc(pins, func(pin state.Root) bool { return pin.PublicKey == line }) {
+			key, err := roster.ParsePublicKey(line, false)
+			if err != nil {
+				return rootChange{}, err
+			}
+			change.added = append(change.added, key)
+		}
+	}
+	for _, pin := range pins {
+		if !slices.Contains(set, pin.PublicKey) {
+			change.removed = append(change.removed, roster.PublicKey{Text: pin.PublicKey, Fingerprint: pin.Fingerprint, Type: "ssh-ed25519"})
+			if fleet.RootKey != nil && fleet.RootKey.Fingerprint == pin.Fingerprint {
+				change.retiresKey = true
+			}
+		}
+	}
+	return change, nil
+}
+
+func describeRootChange(text *strings.Builder, change rootChange) {
+	for _, key := range change.added {
+		fmt.Fprintf(text, "Pins root %s, listed by the roster.\n", key.Fingerprint)
+	}
+	for _, key := range change.removed {
+		fmt.Fprintf(text, "Unpins root %s, no longer listed by the roster.\n", key.Fingerprint)
+	}
+	if change.retiresKey {
+		text.WriteString("This node's signing key is retired: this node stops signing (run fleet root use with a listed root to sign again).\n")
+	}
+}
+
+// followRoots sets the pins of fleet to set, keeping pinned_at of existing
+// pins, and drops the signing key when its root is no longer pinned.
+func followRoots(fleet *state.Fleet, set []string, now string) error {
+	roots := make([]state.Root, 0, len(set))
+	for _, line := range set {
+		if index := slices.IndexFunc(fleet.Roots, func(pin state.Root) bool { return pin.PublicKey == line }); index >= 0 {
+			roots = append(roots, fleet.Roots[index])
+			continue
+		}
+		key, err := roster.ParsePublicKey(line, false)
+		if err != nil {
+			return err
+		}
+		roots = append(roots, state.Root{PublicKey: key.Text, Fingerprint: key.Fingerprint, PinnedAt: now})
+	}
+	fleet.Roots = roots
+	if key := fleet.RootKey; key != nil && !slices.ContainsFunc(roots, func(pin state.Root) bool { return pin.Fingerprint == key.Fingerprint }) {
+		fleet.RootKey = nil
+	}
+	return nil
+}
+
+// rosterEdit is the next roster `fleet remove`, `fleet root add` or
+// `fleet root retire` signs.
+type rosterEdit struct {
+	next   roster.Roster
+	keygen keygen
+	// text describes the change; action completes the prompt.
+	text, action string
+}
+
+// editChange plans a roster edit from the admin's current roster and the
+// root this node signs with.
+type editChange func(document state.State, current roster.Roster, signing state.Root) (rosterEdit, error)
+
+// planEdit applies change to the admin's current roster and checks the next
+// version.
+func (options FleetOptions) planEdit(ctx context.Context, document state.State, change editChange) (rosterEdit, error) {
+	current, err := adminRoster(document)
+	if err != nil {
+		return rosterEdit{}, err
+	}
+	signing, err := pinnedRoot(*document.Fleet)
+	if err != nil {
+		return rosterEdit{}, err
+	}
+	edit, err := change(document, current, signing)
+	if err != nil {
+		return rosterEdit{}, err
+	}
+	edit.next.Version = current.Version + 1
+	edit.next.CreatedAt = time.Now().UTC().Format(roster.TimeLayout)
+	if err := edit.next.Validate(); err != nil {
+		return rosterEdit{}, fmt.Errorf("roster version %d: %w", edit.next.Version, err)
+	}
+	if edit.keygen, err = resolveKeygen(ctx, options.Runner); err != nil {
+		return rosterEdit{}, err
+	}
+	return edit, nil
+}
+
+func (edit rosterEdit) describe(output io.Writer) error {
+	// A schema 1 roster has one root: the signing root.
+	roots := max(len(edit.next.Roots), 1)
+	_, err := fmt.Fprintf(output, "Sign roster version %d of fleet %s (%d nodes, %d roots)\nssh-keygen: %s\n%sNo SSH file is written.\n",
+		edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots, edit.keygen, edit.text)
+	return err
+}
+
+func (edit rosterEdit) label() string {
+	return fmt.Sprintf("Type yes to %s and sign roster version %d:", edit.action, edit.next.Version)
+}
+
+func (edit rosterEdit) apply(ctx context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
+	return sign(ctx, options, edit.keygen, store, document, edit.next)
+}
+
+// runEdit runs a roster edit on the admin node.
+func runEdit(ctx context.Context, options FleetOptions, change editChange) error {
+	if err := options.defaults(); err != nil {
+		return err
+	}
+	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+		edit, err := options.planEdit(ctx, document, change)
+		return edit, err
+	})(ctx)
+}
+
+// RemoveNode is `fleet remove <node>`: it signs the next roster version
+// without the node named or identified by Target, after a terminal yes.
+func RemoveNode(ctx context.Context, options FleetOptions) error {
+	return runEdit(ctx, options, func(document state.State, current roster.Roster, _ state.Root) (rosterEdit, error) {
+		index := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return node.ID == options.Target || node.Name == options.Target })
+		if index < 0 {
+			return rosterEdit{}, fmt.Errorf("roster version %d has no node named or identified %q; check fleet show", current.Version, options.Target)
+		}
+		node := current.Nodes[index]
+		if document.Node != nil && node.ID == document.Node.ID {
+			return rosterEdit{}, fmt.Errorf("node %s is this admin node, which every roster it signs lists; it cannot remove itself", node.Name)
+		}
+		next := current
+		next.Nodes = slices.Delete(slices.Clone(current.Nodes), index, index+1)
+		var text strings.Builder
+		text.WriteString("Removes node:\n")
+		describeRosterNode(&text, "  ", node)
+		text.WriteString("Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use fleet add.\n")
+		return rosterEdit{next: next, text: text.String(), action: "remove node " + node.Name}, nil
+	})
+}
+
+// AddRoot is `fleet root add <public-key-file>`: it signs the next roster
+// version listing one more root, after a terminal yes. Only a public key is
+// read.
+func AddRoot(ctx context.Context, options FleetOptions) error {
+	return runEdit(ctx, options, func(_ state.State, current roster.Roster, signing state.Root) (rosterEdit, error) {
+		key, err := readPublicKeyFile(expandPath(options.Home, options.Target))
+		if err != nil {
+			return rosterEdit{}, err
+		}
+		set := current.RootSet(signing.PublicKey)
+		switch {
+		case slices.Contains(set, key.Text):
+			return rosterEdit{}, fmt.Errorf("root %s is already a root of fleet %s", key.Fingerprint, current.FleetID)
+		case len(set) >= roster.MaxRoots:
+			return rosterEdit{}, fmt.Errorf("fleet %s already has %d roots, the most a roster lists; retire one first", current.FleetID, roster.MaxRoots)
+		}
+		text := fmt.Sprintf("Adds root %s. Every node that accepts this version pins it; this node keeps signing with root %s.\n"+
+			"Compare the fingerprint with ssh-keygen -lf on the machine that holds its private key before typing yes.\n", key.Fingerprint, signing.Fingerprint)
+		return rosterEdit{next: current.WithRoots(append(set, key.Text), signing.PublicKey), text: text, action: "add root " + key.Fingerprint}, nil
+	})
+}
+
+// RetireRoot is `fleet root retire <fingerprint>`: it signs the next roster
+// version without the root, after a terminal yes.
+func RetireRoot(ctx context.Context, options FleetOptions) error {
+	return runEdit(ctx, options, func(_ state.State, current roster.Roster, signing state.Root) (rosterEdit, error) {
+		set := current.RootSet(signing.PublicKey)
+		index := slices.IndexFunc(set, func(line string) bool {
+			key, err := roster.ParsePublicKey(line, false)
+			return err == nil && key.Fingerprint == options.Target
+		})
+		switch {
+		case index < 0:
+			return rosterEdit{}, fmt.Errorf("root %s is not a root of fleet %s; check fleet show", options.Target, current.FleetID)
+		case options.Target == signing.Fingerprint:
+			return rosterEdit{}, fmt.Errorf("root %s signs on this node; run fleet root use with another root's private key first", signing.Fingerprint)
+		}
+		text := fmt.Sprintf("Retires root %s. Every node that accepts this version unpins it; a roster it signs is then rejected.\n", options.Target)
+		return rosterEdit{next: current.WithRoots(slices.Delete(set, index, index+1), signing.PublicKey), text: text, action: "retire root " + options.Target}, nil
+	})
+}
+
+// readPublicKeyFile reads one Ed25519 public key line; a comment is allowed
+// and dropped. A private key is refused without being shown.
+func readPublicKeyFile(path string) (roster.PublicKey, error) {
+	data, err := readRegular(path, maxRootFileBytes)
+	if err != nil {
+		return roster.PublicKey{}, err
+	}
+	if bytes.Contains(data, []byte("PRIVATE KEY")) {
+		return roster.PublicKey{}, fmt.Errorf("%s is a private key; pass its .pub file", path)
+	}
+	key, err := roster.ParsePublicKey(strings.TrimSpace(string(data)), false)
+	if err != nil || key.Type != "ssh-ed25519" {
+		return roster.PublicKey{}, fmt.Errorf("%s must hold one ssh-ed25519 public key line", path)
+	}
+	return key, nil
+}
+
+var fingerprintPattern = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`)
+
+// CheckFingerprint rejects a malformed `fleet root retire` fingerprint as a
+// usage error.
+func CheckFingerprint(text string) error {
+	if !fingerprintPattern.MatchString(text) {
+		return fmt.Errorf("%w: %q is not a SHA256:<base64> key fingerprint, as fleet show prints it", ErrInvalidInput, text)
+	}
+	return nil
+}
+
+// errUnprotected is the probe result of a key that opens with an empty
+// passphrase.
+var errUnprotected = errors.New("an empty passphrase is refused: the fleet root key must be passphrase-protected")
+
+// probeProtected confirms the private key at path is passphrase-protected:
+// opening it with an empty passphrase must fail with the wrong-passphrase
+// error. The key is never read by this process.
+func (k keygen) probeProtected(ctx context.Context, path string) error {
+	var probe bytes.Buffer
+	if err := k.run(ctx, Command{Args: []string{"-y", "-P", "", "-f", path}, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &probe}); err == nil {
+		return errUnprotected
+	} else if !strings.Contains(probe.String(), "incorrect passphrase") {
+		return fmt.Errorf("could not confirm %s is passphrase-protected: %w (%s)", path, err, strings.TrimSpace(probe.String()))
+	}
+	return nil
+}
+
+// rootUsePlan makes a pinned root's private key this node's signing key.
+type rootUsePlan struct {
+	fleetID string
+	key     state.RootKey
+	// previous is the signing key it replaces, if any.
+	previous *state.RootKey
+	same     bool
+	keygen   keygen
+}
+
+func (options FleetOptions) planRootUse(ctx context.Context, document state.State) (rootUsePlan, error) {
+	fleet := document.Fleet
+	if fleet == nil || fleet.Accepted == nil {
+		return rootUsePlan{}, fmt.Errorf("this node has accepted no fleet roster; run fleet join or fleet accept first")
+	}
+	private, err := filepath.Abs(expandPath(options.Home, options.Target))
+	if err != nil {
+		return rootUsePlan{}, err
+	}
+	public := private + ".pub"
+	key, err := readPublicKeyFile(public)
+	if err != nil {
+		return rootUsePlan{}, err
+	}
+	if !slices.ContainsFunc(fleet.Roots, func(pin state.Root) bool { return pin.PublicKey == key.Text }) {
+		return rootUsePlan{}, fmt.Errorf("%s is root %s, which is not a pinned root of fleet %s; add it with fleet root add on the admin node first", public, key.Fingerprint, fleet.ID)
+	}
+	if info, err := os.Lstat(private); err != nil || !info.Mode().IsRegular() {
+		return rootUsePlan{}, fmt.Errorf("private key missing or not a regular file at %s", private)
+	}
+	plan := rootUsePlan{fleetID: fleet.ID, key: state.RootKey{Fingerprint: key.Fingerprint, PublicPath: public, PrivatePath: private}, previous: fleet.RootKey}
+	if plan.previous != nil && *plan.previous == plan.key {
+		plan.same = true
+		return plan, nil
+	}
+	if plan.keygen, err = resolveKeygen(ctx, options.Runner); err != nil {
+		return rootUsePlan{}, err
+	}
+	if err := plan.keygen.probeProtected(ctx, private); err != nil {
+		return rootUsePlan{}, fmt.Errorf("%s: %w; nothing was saved", plan.keygen, err)
+	}
+	return plan, nil
+}
+
+func (plan rootUsePlan) settled() bool { return plan.same }
+
+func (plan rootUsePlan) describe(output io.Writer) error {
+	var text strings.Builder
+	if plan.same {
+		fmt.Fprintf(&text, "This node already signs fleet %s with root %s at %s; nothing to do.\n", plan.fleetID, plan.key.Fingerprint, plan.key.PrivatePath)
+		_, err := io.WriteString(output, text.String())
+		return err
+	}
+	fmt.Fprintf(&text, "Sign fleet %s with root %s on this node\nPrivate key: %s (+ .pub), used in place; state keeps only its path and fingerprint\nssh-keygen: %s\n",
+		plan.fleetID, plan.key.Fingerprint, plan.key.PrivatePath, plan.keygen)
+	if plan.previous != nil {
+		fmt.Fprintf(&text, "Replaces the signing key %s (%s); that root stays pinned until fleet root retire.\n", plan.previous.Fingerprint, plan.previous.PrivatePath)
+	} else {
+		text.WriteString("This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key, and fleet sync refuses it.\n")
+	}
+	text.WriteString("Nothing is signed now; the next signing command asks for this key's passphrase. Only state.json changes; no SSH file is written.\n")
+	_, err := io.WriteString(output, text.String())
+	return err
+}
+
+func (plan rootUsePlan) label() string {
+	return fmt.Sprintf("Type yes to sign with root %s on this node:", plan.key.Fingerprint)
+}
+
+func (plan rootUsePlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
+	key := plan.key
+	document.Fleet.RootKey = &key
+	if err := store.Save(*document); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(options.Output, "This node signs fleet %s with root %s.\n", plan.fleetID, key.Fingerprint)
+	return err
+}
+
+// UseRoot is `fleet root use <private-key-file>`: after a terminal yes, it
+// makes the private key of a pinned root this node's signing key. It changes
+// state only.
+func UseRoot(ctx context.Context, options FleetOptions) error {
+	if err := options.defaults(); err != nil {
+		return err
+	}
+	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+		plan, err := options.planRootUse(ctx, document)
+		return plan, err
+	})(ctx)
+}

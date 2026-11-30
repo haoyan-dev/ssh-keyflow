@@ -24,8 +24,40 @@ func fleetCommand(options Options) *cobra.Command {
 	}
 	fleet.AddCommand(fleetInitCommand(options), fleetSignCommand(options), fleetAddCommand(options), fleetShowCommand(options),
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
-		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options))
+		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options),
+		targetCommand(options, signingTerminal, "remove <node-name-or-id>", "Sign the next roster version without the node (admin node)", nil, app.RemoveNode),
+		fleetRootCommand(options))
 	return fleet
+}
+
+func fleetRootCommand(options Options) *cobra.Command {
+	root := &cobra.Command{
+		Use: "root", Short: "Add, retire or sign with fleet root keys", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
+	}
+	root.AddCommand(
+		targetCommand(options, signingTerminal, "add <public-key-file>", "Sign the next roster version listing one more root, such as an offline backup key (admin node)", nil, app.AddRoot),
+		targetCommand(options, signingTerminal, "retire <fingerprint>", "Sign the next roster version without the root (admin node)", app.CheckFingerprint, app.RetireRoot),
+		targetCommand(options, confirmationTerminal, "use <private-key-file>", "Sign with the private key of a pinned root on this node", nil, app.UseRoot))
+	return root
+}
+
+// targetCommand is a fleet change with one argument, FleetOptions.Target;
+// check, if set, rejects a malformed argument as a usage error.
+func targetCommand(options Options, need terminalNeed, use, short string, check func(string) error, run func(context.Context, app.FleetOptions) error) *cobra.Command {
+	request := &app.FleetOptions{}
+	command := &cobra.Command{
+		Use: use, Short: short, Args: cobra.ExactArgs(1),
+		RunE: fleetChange(options, request, need, func(command *cobra.Command, fleet app.FleetOptions) error {
+			fleet.Target = command.Flags().Arg(0)
+			return run(command.Context(), fleet)
+		}),
+	}
+	if check != nil {
+		command.PreRunE = func(_ *cobra.Command, arguments []string) error { return check(arguments[0]) }
+	}
+	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	return command
 }
 
 // maxAgeFlag adds --max-age and returns a check that converts it; a value
@@ -94,6 +126,7 @@ func fleetAddCommand(options Options) *cobra.Command {
 func fleetAcceptCommand(options Options) *cobra.Command {
 	request := &app.FleetOptions{}
 	command := directoryCommand(options, request, confirmationTerminal, "accept <dir>", "Verify and accept the roster exported to <dir>", app.AcceptFleet)
+	command.Flags().BoolVar(&request.Repin, "repin", false, "Accept a roster signed by a root this node does not pin, after a yes, and pin its roots")
 	readMaxAge, checkDir := maxAgeFlag(command), command.PreRunE
 	command.PreRunE = func(command *cobra.Command, arguments []string) (err error) {
 		if request.MaxAge, err = readMaxAge(); err != nil {

@@ -234,8 +234,12 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 		return err
 	}
 	fleet := signed.Fleet
+	root, err := signingRoot(*fleet)
+	if err != nil {
+		return err
+	}
 	if err := sendJSON(channel, joinDecision{Roster: base64.StdEncoding.EncodeToString([]byte(fleet.Accepted.Roster)),
-		Signature: base64.StdEncoding.EncodeToString([]byte(fleet.Accepted.Signature)), Root: fleet.Roots[0].PublicKey}); err != nil {
+		Signature: base64.StdEncoding.EncodeToString([]byte(fleet.Accepted.Signature)), Root: root.PublicKey}); err != nil {
 		return fmt.Errorf("roster version %d is signed, but sending it failed: %w; give the node fleet export output and run fleet accept there", fleet.Accepted.Version, err)
 	}
 	var result joinResult

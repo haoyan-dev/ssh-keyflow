@@ -23,7 +23,7 @@ For the exact wording of each term, see the authoritative [GLOSSARY.md](../../..
 
 ## Fleet sync terms (ADR 0008)
 
-These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1 and unreleased phases 2 to 4 on `main`.
+These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1 and unreleased phases 2 to 5 on `main`.
 
 | English term | Canonical term (GLOSSARY.md) | Meaning | Terms to avoid |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanes
 | Client | 接続元（Client） | The role of a machine you SSH from. The public key of a managed key, created or imported, is listed in the roster. | Host (in OpenSSH, `Host`, host keys and `known_hosts` refer to the destination) |
 | Remote | 接続先（Remote） | The role of a machine that accepts SSH through sshd. Its existing host public keys are listed in the roster, and client public keys are accepted through the managed block in `authorized_keys`. | Confusing it with the destination records retired in v0.11.0 |
 | Fleet root key | フリートルート鍵（Fleet root key） | The passphrase-protected key on an admin node that signs the roster. Every node pins only this public key and any registered backup root public keys as trust anchors. | |
-| Pin | 固定（Pin） | Saving the fleet root public key and fleet ID in the state as the trust anchor after the user confirms the fingerprint. The first roster acceptance pins them; later rosters are accepted only when signed by a pinned key. | |
+| Pin | 固定（Pin） | Saving the fleet root public key and fleet ID in the state as the trust anchor after the user confirms the fingerprint. The first roster acceptance pins them; later rosters are accepted only when signed by a pinned key. In unreleased phase 5, the pins follow the roots of each accepted roster. | |
 | Node description | ノード記述（Node description） | This machine's name, roles, keys and remote details as a node, saved in the state by `node set`. | |
 | Node description file | ノード記述ファイル（Node description file） | The unsigned `node.json` written to hand a node description to the admin node. The admin compares its fingerprints with `node show` before adding it to the roster. | |
 | Roster | 名簿（Roster） | A versioned document, signed by the fleet root key, listing the nodes with their public keys, host public keys, roles and login accounts. | |
@@ -43,3 +43,8 @@ These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanes
 | Break-glass key | 予備の鍵（Break-glass key） | A key in `authorized_keys` that the user keeps outside the managed block so login still works if the block breaks. Without one, `fleet apply` refuses to write as a remote. | |
 | Join code | 合言葉（Join code） | The 12 one-time digits that `fleet approve` shows and the new node types into `fleet join`. SPAKE2 authenticates both sides with it, and it serves one connection. | |
 | Relay | 中継サーバー（Relay） | An untrusted server that ADR 0008 made the default for passing signed rosters and the join code exchange. [ADR 0009](../../adr/0009-static-roster-distribution.md) (Japanese) drops it: the app provides none, and `fleet sync` fetches the roster from any place served over HTTPS. Whoever serves it can withhold updates but cannot forge keys. | |
+| Roster roots | 名簿のルート（Roster roots） | The fleet root public keys a roster lists (1 to 8); for a roster without `roots` (schema 1), the signing root alone. Each node's pins follow this list (unreleased phase 5 on `main`). | |
+| Backup root key | 予備ルート鍵（Backup root key） | A fleet root key whose private key is kept away from the admin node (for example offline) and that `fleet root add` added to the roster's roots. Every node pins it, so after losing the admin node another node can keep signing with `fleet root use`. | Break-glass key (予備の鍵, a key in `authorized_keys`) |
+| Root rotation | ルート鍵の更新（Root rotation） | The procedure of adding a new root with `fleet root add`, switching signing with `fleet root use`, waiting until every node has accepted a version signed by the new root, then removing the old root with `fleet root retire`. There is no dedicated command. | |
+| Repin | 再固定（Repin） | Accepting a roster signed by an unpinned root with `fleet accept --repin`, after the user checks the fingerprints, and setting the pins to the roster's roots. Used on a node that missed the version adding a new root. `fleet sync` never repins. | |
+| Node removal | ノードの除外（Node removal） | Signing the next roster version without a node with `fleet remove`. There is no revoked list; other nodes drop its keys when they accept the version and run `fleet apply`. | Removal from management (管理からの削除, removing a key from management) |

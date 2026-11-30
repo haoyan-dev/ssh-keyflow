@@ -121,7 +121,7 @@ var testSignature = "-----BEGIN SSH SIGNATURE-----\n" + base64.StdEncoding.Encod
 
 func testRoster(t *testing.T, version int64) string {
 	t.Helper()
-	data, err := (roster.Roster{Format: roster.Format, Schema: roster.Schema, FleetID: testFleetID, Version: version, CreatedAt: stamp, LoginAccount: "admin",
+	data, err := (roster.Roster{Format: roster.Format, Schema: roster.PlainSchema, FleetID: testFleetID, Version: version, CreatedAt: stamp, LoginAccount: "admin",
 		Nodes: []roster.Node{{ID: "node-" + strings.Repeat("ab", 16), Name: "laptop", Roles: []string{"client"}, ClientKeys: []string{ed25519Key(3)}}}}).Marshal()
 	if err != nil {
 		t.Fatal(err)

@@ -15,7 +15,7 @@ func key(seed byte) string {
 }
 
 func sample() Roster {
-	return Roster{Format: Format, Schema: Schema, FleetID: "fleet-" + strings.Repeat("cd", 16), Version: 3, CreatedAt: "2026-11-28T00:00:00Z", LoginAccount: "admin",
+	return Roster{Format: Format, Schema: PlainSchema, FleetID: "fleet-" + strings.Repeat("cd", 16), Version: 3, CreatedAt: "2026-11-28T00:00:00Z", LoginAccount: "admin",
 		Nodes: []Node{
 			{ID: "node-" + strings.Repeat("aa", 16), Name: "server", Roles: []string{RoleClient, RoleRemote}, LoginAccount: "deploy",
 				Addresses: []string{"192.0.2.10", "server.lan"}, Port: 2222, ClientKeys: []string{key(1)}, HostKeys: []string{key(2)}},
@@ -80,8 +80,56 @@ func TestParseNeverNormalizes(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Parse([]byte(strings.Replace(text, `"schema": 1`, `"schema": 2`, 1))); !errors.Is(err, ErrNewerSchema) {
-		t.Fatal("schema 2 should ask for an upgrade, got", err)
+	if _, err := Parse([]byte(strings.Replace(text, `"schema": 1`, `"schema": 3`, 1))); !errors.Is(err, ErrNewerSchema) {
+		t.Fatal("schema 3 should ask for an upgrade, got", err)
+	}
+}
+
+func TestRootsNeedSchema2(t *testing.T) {
+	with := sample().WithRoots([]string{key(9), key(8)}, key(8))
+	if with.Schema != Schema || with.Roots[0] != key(8) {
+		t.Fatalf("WithRoots: %+v", with)
+	}
+	data, err := with.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("\"login_account\": \"admin\",\n  \"roots\": [\n    \""+key(8))) {
+		t.Fatalf("roots are not between login_account and nodes:\n%s", data)
+	}
+	parsed, err := Parse(data)
+	if err != nil || len(parsed.RootSet(key(9))) != 2 {
+		t.Fatal(err, parsed.Roots)
+	}
+	if plain := with.WithRoots([]string{key(8)}, key(8)); plain.Schema != PlainSchema || plain.Roots != nil {
+		t.Fatalf("a single signing root should be schema 1: %+v", plain)
+	}
+	if set := sample().RootSet(key(7)); len(set) != 1 || set[0] != key(7) {
+		t.Fatal("schema 1 root set is the signing root", set)
+	}
+	rsa := "ssh-rsa " + wire([]byte("ssh-rsa"), []byte{1, 0, 1}, bytes.Repeat([]byte{1}, 256))
+	many := make([]string, MaxRoots+1)
+	for index := range many {
+		many[index] = key(byte(index + 20))
+	}
+	for name, change := range map[string]func(*Roster){
+		"schema 1 with roots":    func(r *Roster) { r.Roots = []string{key(8)} },
+		"schema 2 without roots": func(r *Roster) { r.Schema = Schema },
+		"schema 2 empty roots":   func(r *Roster) { r.Schema, r.Roots = Schema, []string{} },
+		"unsorted roots":         func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(9), key(8)} },
+		"duplicate roots":        func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(8), key(8)} },
+		"root with comment":      func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(8) + " c"} },
+		"non-ed25519 root":       func(r *Roster) { r.Schema, r.Roots = Schema, []string{rsa} },
+		"too many roots":         func(r *Roster) { r.Schema, r.Roots = Schema, many },
+		"schema 0":               func(r *Roster) { r.Schema = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			broken := sample()
+			change(&broken)
+			if _, err := broken.Marshal(); err == nil {
+				t.Fatal("invalid roster marshalled")
+			}
+		})
 	}
 }
 

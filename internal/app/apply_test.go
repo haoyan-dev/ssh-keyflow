@@ -73,7 +73,7 @@ func acceptRoster(t *testing.T, home string, version int64, selfRoles ...string)
 		self,
 		{ID: serverID, Name: "server", Roles: []string{"remote"}, LoginAccount: "ops", Addresses: []string{"10.0.0.5"}, Port: 2222, HostKeys: []string{edKey(8)}},
 	}
-	data, err := roster.Roster{Format: roster.Format, Schema: roster.Schema, FleetID: testFleetID, Version: version, CreatedAt: now(), LoginAccount: "admin", Nodes: nodes}.Marshal()
+	data, err := roster.Roster{Format: roster.Format, Schema: roster.PlainSchema, FleetID: testFleetID, Version: version, CreatedAt: now(), LoginAccount: "admin", Nodes: nodes}.Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
