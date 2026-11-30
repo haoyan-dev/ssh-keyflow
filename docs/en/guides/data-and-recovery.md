@@ -46,4 +46,8 @@ To return to v0.11.0, exit the app, back up the current `~/.ssh/ssh-keyflow/` to
 
 The admin node's fleet root key (`~/.ssh/ssh-keyflow/fleet/root_ed25519`) cannot be recreated; if it is lost, rosters for the same fleet can no longer be signed. Keep it together with the state in a separate, access-restricted location. For the steps, see [Creating and accepting a fleet roster](fleet.md).
 
+## Upgrading from v0.12.0 (schema 2 roster)
+
+In v0.13.0 and later, once a node accepts a roster with two or more roots (schema 2), v0.12.0 and earlier cannot read its `state.json`. Before upgrading the admin node, copy `state.json` elsewhere. Going back to v0.12.0 needs that copy, and acceptances and signatures after the copy are not in the restored state. While the fleet has a single root, the roster and every node's state stay readable by v0.12.0 nodes.
+
 For past verification results, see the [verification records](../../verification.md) (Japanese); for the current specification, see the [application contract](../reference/application-contract.md) (overview) or the [authoritative contract](../../application-contract.md) (Japanese).

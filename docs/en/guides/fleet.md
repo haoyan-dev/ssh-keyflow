@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 is unreleased phase 2 on `main`, joining with a code is unreleased phase 3, step 6 is unreleased phase 4, and step 7 is unreleased phase 5.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 (phase 2), joining with a code (phase 3), step 6 (phase 4) and step 7 (phase 5) were added in v0.13.0 and are not in v0.12.0 or earlier.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
@@ -78,9 +78,9 @@ The first time, the root public key fingerprint and fleet ID are shown. Check th
 
 `roster.json` is handled as the signed bytes. If Git line-ending conversion or an editor changes it, it is rejected as a non-canonical roster.
 
-## Instead of 3 and 4: join with a code (unreleased)
+## Instead of 3 and 4: join with a code (v0.13.0 and later)
 
-This step is unreleased phase 3 on `main` and is not in v0.12.0. It replaces copying files in steps 3 and 4 with one connection on the same network. After `node set` (step 1) on the new machine, run this on the admin node:
+This step is phase 3, added in v0.13.0, and is not in v0.12.0 or earlier. It replaces copying files in steps 3 and 4 with one connection on the same network. After `node set` (step 1) on the new machine, run this on the admin node:
 
 ```sh
 ssh-keyflow fleet approve
@@ -98,9 +98,9 @@ The admin node shows the same plan as `fleet add`. Compare the name, roles and f
 - The code is typed on the terminal, never passed as an argument, so it stays out of shell history.
 - A machine that already pins a fleet cannot join; after changing its name or keys, update it with steps 3 and 4.
 
-## 5. Apply the roster to SSH files (unreleased)
+## 5. Apply the roster to SSH files (v0.13.0 and later)
 
-This step is unreleased phase 2 on `main` and is not in v0.12.0. Run it on each node that accepted the roster.
+This step is phase 2, added in v0.13.0, and is not in v0.12.0 or earlier. Run it on each node that accepted the roster.
 
 ```sh
 ssh-keyflow fleet apply --dry-run
@@ -119,9 +119,9 @@ Check the diff, then enter `yes`. The previous content of each rewritten file is
 - If you edited the managed block or the app-owned files by hand, apply refuses. To replace them with the roster's content, add `--overwrite-edited`.
 - `ssh-keyflow fleet apply --remove` deletes the block, files and `Include` that `fleet apply` wrote.
 
-## 6. Sync the roster on a schedule (unreleased)
+## 6. Sync the roster on a schedule (v0.13.0 and later)
 
-This step is unreleased phase 4 on `main` and is not in v0.12.0. It replaces copying the files in step 4 with a scheduled fetch over HTTPS. Use it on a node that has accepted a roster once (through step 4 or joining with a code).
+This step is phase 4, added in v0.13.0, and is not in v0.12.0 or earlier. It replaces copying the files in step 4 with a scheduled fetch over HTTPS. Use it on a node that has accepted a roster once (through step 4 or joining with a code).
 
 Each time you sign the roster on the admin node, put the three exported files somewhere served over HTTPS (S3, GitHub Pages, a web server).
 
@@ -176,9 +176,9 @@ A newer version is accepted without a prompt after the same checks as `fleet acc
 
 Roster updates arrive with a delay of up to this interval. A failed fetch or a rejection exits 1 and saves nothing. A roster older than `--max-age` (default 30 days) gives a warning on stderr, because publishing may have stopped.
 
-## 7. Back up and rotate the root key, and remove nodes (unreleased)
+## 7. Back up and rotate the root key, and remove nodes (v0.13.0 and later)
 
-This step is unreleased phase 5 on `main` and is not in v0.12.0. Run the signing commands below on the admin node; like `fleet sign`, they ask for `yes` and the passphrase. `--dry-run` shows the plan only. Distribute each signed version as before with `fleet export`, and each node accepts it with `fleet accept` or `fleet sync`.
+This step is phase 5, added in v0.13.0, and is not in v0.12.0 or earlier. Run the signing commands below on the admin node; like `fleet sign`, they ask for `yes` and the passphrase. `--dry-run` shows the plan only. Distribute each signed version as before with `fleet export`, and each node accepts it with `fleet accept` or `fleet sync`.
 
 > **Back up before you upgrade**: once a node accepts a roster with two or more roots (schema 2), v0.12.0 cannot read its `state.json`. Before upgrading the admin node, copy `~/.ssh/ssh-keyflow/state.json` elsewhere; going back to v0.12.0 needs that copy. While the fleet has a single root, the roster and every node's state stay readable by v0.12.0 nodes. Upgrade every node before adding a backup root.
 
@@ -245,4 +245,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-unreleased); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-unreleased); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-unreleased); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-unreleased).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-v0130-and-later); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-v0130-and-later); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-v0130-and-later); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-v0130-and-later).

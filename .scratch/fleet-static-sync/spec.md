@@ -1,6 +1,6 @@
 # Fleet sync, phase 4: static HTTPS distribution and `fleet sync`
 
-Status: ready-for-agent
+Status: ready-for-human
 Decision: ADR 0008 phase 4 (中継サーバー、静的配置、定期的な `sync`), narrowed
 by ADR 0009 (`docs/adr/0009-static-roster-distribution.md`).
 Base: `feat/fleet-join` (phase 3, PR #52), stacked so the contract sections
