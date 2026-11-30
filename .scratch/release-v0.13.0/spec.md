@@ -1,6 +1,8 @@
 # Release v0.13.0
 
-Status: ready-for-agent
+Status: ready-for-human
+Published: v0.13.0 at `3f942e7a25b2e85894c764e76ae370543c4ac0f7`; audit PR
+pending
 Previous release: v0.12.0 (tag `v0.12.0`,
 `cd57baa11f7a573d9b3d1485c21c8bf3eeb03a02`)
 Tested source: `b19ac3ec5f805b86dcc076dc0ca3de11afdc03ee`
