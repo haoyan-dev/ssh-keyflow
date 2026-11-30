@@ -36,6 +36,14 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "join", "bad host"},
 		{"fleet", "join", "a:b:c"},
 		{"fleet", "join", "admin.lan", "extra"},
+		{"fleet", "sync"},
+		{"fleet", "sync", "http://keys.example/fleet/"},
+		{"fleet", "sync", "keys.example/fleet"},
+		{"fleet", "sync", "https://user:pw@keys.example/fleet/"},
+		{"fleet", "sync", "https://keys.example/fleet/?v=1"},
+		{"fleet", "sync", "https://keys.example/fleet/#top"},
+		{"fleet", "sync", "https://keys.example/", "--max-age", "0"},
+		{"fleet", "sync", "https://keys.example/", "extra"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -55,6 +63,17 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 		}
 		assertEmptyHome(test, home)
 	}
+}
+
+// fleet sync needs no terminal: without a pinned fleet it fails on the state,
+// not on the terminal, and makes no request.
+func TestFleetSyncNeedsNoTerminal(test *testing.T) {
+	home := test.TempDir()
+	code, _, diagnostics := run(test, home, "fleet", "sync", "https://keys.invalid/fleet/")
+	if code != 1 || !strings.Contains(diagnostics, "pins no fleet") || strings.Contains(diagnostics, "terminal") {
+		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
+	}
+	assertEmptyHome(test, home)
 }
 
 func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {

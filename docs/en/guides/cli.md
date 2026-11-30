@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-Unreleased on `main`, phase 2 adds `fleet apply`, which applies the accepted roster to `authorized_keys` and app-owned known_hosts and SSH config (`--dry-run`, `--remove`). Unreleased phase 3 adds `fleet approve` and `fleet join <host[:port]>`, which add a new node over one connection authenticated by a join code.
+Unreleased on `main`, phase 2 adds `fleet apply`, which applies the accepted roster to `authorized_keys` and app-owned known_hosts and SSH config (`--dry-run`, `--remove`). Unreleased phase 3 adds `fleet approve` and `fleet join <host[:port]>`, which add a new node over one connection authenticated by a join code. Unreleased phase 4 adds `fleet sync <https-url>`, which accepts a newer roster version served over HTTPS without a prompt.
 
 For the steps, see [Creating and accepting a fleet roster](fleet.md).
 

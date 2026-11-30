@@ -21,7 +21,7 @@ SSH KeyFlow 是一款 CLI，用于管理本机的 SSH 密钥对，并以可复�
 
 ## 机群同步术语（ADR 0008）
 
-以下术语来自 [ADR 0008](../../adr/0008-signed-fleet-roster.md)（日语，已采纳），用于 v0.12.0 的机群同步第 1 阶段以及 `main` 上尚未发布的第 2、3 阶段。
+以下术语来自 [ADR 0008](../../adr/0008-signed-fleet-roster.md)（日语，已采纳），用于 v0.12.0 的机群同步第 1 阶段以及 `main` 上尚未发布的第 2 至 4 阶段。
 
 | 中文术语 | 正本术语 | 含义 | 避免使用 |
 | --- | --- | --- | --- |
@@ -40,4 +40,4 @@ SSH KeyFlow 是一款 CLI，用于管理本机的 SSH 密钥对，并以可复�
 | 带标记的 Include | 印付きInclude（Marked Include） | `fleet apply` 在 `~/.ssh/config` 开头加入的标记注释行和 `Include ~/.ssh/ssh-keyflow/fleet_config` 两行。`fleet apply --remove` 只删除这两行，保留用户自己写的未标记 Include。 | — |
 | 应急密钥 | 予備の鍵（Break-glass key） | 用户放在受管块之外的 `authorized_keys` 密钥，用于在块损坏时仍能登录。没有它时，`fleet apply` 拒绝作为连接目标写入。 | — |
 | 加入口令 | 合言葉（Join code） | `fleet approve` 显示、新节点在 `fleet join` 中输入的 12 位一次性数字。SPAKE2 用它认证双方，只用于一次连接。 | — |
-| 中继服务器 | 中継サーバー（Relay） | 在节点之间传递已签名名册和加入时口令交换的不受信任服务器。它能阻止更新，但不能伪造密钥。 | — |
+| 中继服务器 | 中継サーバー（Relay） | ADR 0008 中作为默认方式、传递已签名名册和加入时口令交换的不受信任服务器。[ADR 0009](../../adr/0009-static-roster-distribution.md)（日语）放弃了它：应用不提供中继服务器，`fleet sync` 从任何通过 HTTPS 提供的位置获取名册。提供方能阻止更新，但不能伪造密钥。 | — |

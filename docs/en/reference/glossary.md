@@ -23,7 +23,7 @@ For the exact wording of each term, see the authoritative [GLOSSARY.md](../../..
 
 ## Fleet sync terms (ADR 0008)
 
-These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1 and unreleased phases 2 and 3 on `main`.
+These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanese, accepted) and are used by v0.12.0 fleet sync phase 1 and unreleased phases 2 to 4 on `main`.
 
 | English term | Canonical term (GLOSSARY.md) | Meaning | Terms to avoid |
 | --- | --- | --- | --- |
@@ -42,4 +42,4 @@ These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanes
 | Marked Include | 印付きInclude（Marked Include） | The marker comment and `Include ~/.ssh/ssh-keyflow/fleet_config` that `fleet apply` adds at the top of `~/.ssh/config`. `fleet apply --remove` deletes only these two lines and keeps an unmarked Include the user wrote. | |
 | Break-glass key | 予備の鍵（Break-glass key） | A key in `authorized_keys` that the user keeps outside the managed block so login still works if the block breaks. Without one, `fleet apply` refuses to write as a remote. | |
 | Join code | 合言葉（Join code） | The 12 one-time digits that `fleet approve` shows and the new node types into `fleet join`. SPAKE2 authenticates both sides with it, and it serves one connection. | |
-| Relay | 中継サーバー（Relay） | An untrusted server that passes signed rosters and the enrollment code exchange between nodes. It can withhold updates but cannot forge keys. | |
+| Relay | 中継サーバー（Relay） | An untrusted server that ADR 0008 made the default for passing signed rosters and the join code exchange. [ADR 0009](../../adr/0009-static-roster-distribution.md) (Japanese) drops it: the app provides none, and `fleet sync` fetches the roster from any place served over HTTPS. Whoever serves it can withhold updates but cannot forge keys. | |

@@ -264,6 +264,15 @@ func (options FleetOptions) planAdd(ctx context.Context, document state.State, d
 	return options.planNext(ctx, current, node, true)
 }
 
+// rosterFileLimit is one file of roster-format 1.1 with its size limit.
+type rosterFileLimit struct {
+	name  string
+	limit int64
+}
+
+// rosterFileLimits are the three files of roster-format 1.1 in reading order.
+var rosterFileLimits = []rosterFileLimit{{rosterFile, roster.MaxBytes}, {signatureFile, roster.MaxSignatureBytes}, {rootFile, maxRootFileBytes}}
+
 // rosterFiles are the three files of roster-format 1.1.
 type rosterFiles struct {
 	roster, signature, root []byte
@@ -284,12 +293,9 @@ func readRosterFiles(directory string) (rosterFiles, error) {
 		return rosterFiles{}, fmt.Errorf("%s must hold exactly %s; found %s", directory, strings.Join(want, ", "), strings.Join(names, ", "))
 	}
 	var files rosterFiles
-	for _, file := range []struct {
-		name   string
-		limit  int64
-		target *[]byte
-	}{{rosterFile, roster.MaxBytes, &files.roster}, {signatureFile, roster.MaxSignatureBytes, &files.signature}, {rootFile, maxRootFileBytes, &files.root}} {
-		if *file.target, err = readRegular(filepath.Join(directory, file.name), file.limit); err != nil {
+	targets := []*[]byte{&files.roster, &files.signature, &files.root}
+	for i, file := range rosterFileLimits {
+		if *targets[i], err = readRegular(filepath.Join(directory, file.name), file.limit); err != nil {
 			return rosterFiles{}, err
 		}
 	}
@@ -487,8 +493,8 @@ func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *sta
 // keys (or, on first acceptance, the root the user confirms) and saves it
 // after a terminal yes. Any failure changes nothing.
 func AcceptFleet(ctx context.Context, options FleetOptions) error {
-	if options.MaxAge <= 0 {
-		return fmt.Errorf("MaxAge is required")
+	if err := options.requireMaxAge(); err != nil {
+		return err
 	}
 	return runDirectoryChange(ctx, options, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAccept(ctx, document, directory)

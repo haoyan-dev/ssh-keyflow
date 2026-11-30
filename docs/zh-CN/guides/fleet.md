@@ -4,7 +4,7 @@
 
 [文档索引](../README.md)
 
-> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5 是 `main` 上尚未发布的第 2 阶段，用口令加入是尚未发布的第 3 阶段。
+> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5 是 `main` 上尚未发布的第 2 阶段，用口令加入是尚未发布的第 3 阶段，步骤 6 是尚未发布的第 4 阶段。
 
 机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config，应用到这些文件由步骤 5 的 `fleet apply` 完成。术语请参阅[术语表](../reference/glossary.md)。
 
@@ -119,6 +119,63 @@ ssh-keyflow fleet apply
 - 如果手动编辑过受管块或专用文件，应用会拒绝。要用名册的内容替换时，请加 `--overwrite-edited`。
 - `ssh-keyflow fleet apply --remove` 删除 `fleet apply` 写入的块、文件和 `Include`。
 
+## 6. 定期同步名册（未发布）
+
+此步骤是 `main` 上尚未发布的第 4 阶段，v0.12.0 中没有。它用通过 HTTPS 的定期获取代替步骤 4 中的文件复制。适用于已经接受过一次名册的节点（通过步骤 4 或用口令加入）。
+
+每次在管理节点上为名册签名后，把导出的 3 个文件放到通过 HTTPS 提供的位置（S3、GitHub Pages、Web 服务器等）。
+
+```sh
+ssh-keyflow fleet export --out ./fleet-publish
+```
+
+请逐字节上传这些文件。如果通过 Git 分发，请在 `.gitattributes` 中写入 `* -text`，避免换行被转换。名册已签名，因此无需信任提供它的位置，但节点名、地址和公钥会被读取。
+
+在每个节点上，指定目录 URL 运行：
+
+```sh
+ssh-keyflow fleet sync https://keys.example.net/fleet/
+```
+
+有新版本时，经过与 `fleet accept` 相同的检查后不经确认即接受。它不写入 SSH 文件，之后请用 `fleet apply` 查看差异并应用。没有变化时什么也不做。要定期运行，请设置以下之一。计划任务可能不继承 shell 的 `PATH`，因此请用绝对路径指定 `ssh-keyflow`，并设置能找到 `ssh-keygen` 的 `PATH`。在 Windows 上用 `Get-Command` 求出绝对路径。
+
+- Linux（cron，`crontab -e`）：
+
+  ```sh
+  17 * * * * PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/ssh-keyflow fleet sync https://keys.example.net/fleet/
+  ```
+
+- macOS（launchd）：保存为 `~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist`，再用 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-sync.plist` 加载。
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-sync</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>sync</string>
+      <string>https://keys.example.net/fleet/</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
+    <key>StartInterval</key><integer>3600</integer>
+  </dict>
+  </plist>
+  ```
+
+- Windows（任务计划程序，PowerShell）：
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet sync https://keys.example.net/fleet/'
+  $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet sync' -Action $action -Trigger $trigger
+  ```
+
+名册更新最多延迟这一间隔。获取失败或被拒绝时退出码为 1，不保存任何内容。名册比 `--max-age`（默认 30 天）旧时，由于发布可能已停止，会在 stderr 输出警告。
+
 ## 拒绝与警告
 
 以下情况下，`fleet accept` 不做任何更改，并以退出码 1 结束。
@@ -129,4 +186,4 @@ ssh-keyflow fleet apply
 
 再次接受同一名册不会做任何更改。名册比 `--max-age`（默认 30 天）更旧，或创建时间超前 5 分钟以上时，会在标准错误中警告并继续处理。在管理节点上运行 `fleet sign` 会更新创建时间。
 
-准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段未发布)。
+准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段未发布)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段未发布)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段未发布)。
