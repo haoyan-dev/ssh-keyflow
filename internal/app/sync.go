@@ -181,6 +181,7 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 	fleet := options.FleetOptions
 	fleet.RequireTerminal = nil
 	fleet.Confirm = func(string) (bool, error) { return true, nil }
+	fleet.Repin = false
 	return runFleetChange(fleet, func(document state.State) (fleetChange, error) {
 		if err := syncable(document); err != nil {
 			return nil, err
@@ -189,7 +190,8 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 		if err != nil {
 			return nil, err
 		}
-		if plan.firstPin {
+		// Repin is off, so an unpinned signing root is already rejected.
+		if plan.pin == pinFirst {
 			return nil, errors.New("fleet sync never pins a root")
 		}
 		return syncPlan{plan}, nil

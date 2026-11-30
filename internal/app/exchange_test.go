@@ -61,7 +61,7 @@ const testFleetID = "fleet-0f3c9a7e5b2d4c1f8e6a0b9d7c5e3f21"
 
 func testRoster(t *testing.T, version int64, created string) []byte {
 	t.Helper()
-	data, err := roster.Roster{Format: roster.Format, Schema: roster.Schema, FleetID: testFleetID, Version: version, CreatedAt: created, LoginAccount: "admin",
+	data, err := roster.Roster{Format: roster.Format, Schema: roster.PlainSchema, FleetID: testFleetID, Version: version, CreatedAt: created, LoginAccount: "admin",
 		Nodes: []roster.Node{{ID: "node-5a1e0c3b7d9f4e2a8b6c1d0e9f7a3b5c", Name: "laptop", Roles: []string{"client"}, ClientKeys: []string{strings.TrimSuffix(otherPublicKey, " other@example")}}}}.Marshal()
 	if err != nil {
 		t.Fatal(err)

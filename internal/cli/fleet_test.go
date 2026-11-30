@@ -44,6 +44,14 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "sync", "https://keys.example/fleet/#top"},
 		{"fleet", "sync", "https://keys.example/", "--max-age", "0"},
 		{"fleet", "sync", "https://keys.example/", "extra"},
+		{"fleet", "remove"},
+		{"fleet", "remove", "a", "b"},
+		{"fleet", "root", "add"},
+		{"fleet", "root", "retire", "SHA256:short"},
+		{"fleet", "root", "retire", "laptop", "--dry-run"},
+		{"fleet", "root", "use"},
+		{"fleet", "root", "use", "a", "b"},
+		{"fleet", "accept", "--repin"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -55,7 +63,8 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 }
 
 func TestFleetChangesNeedATerminal(test *testing.T) {
-	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}, {"fleet", "approve"}, {"fleet", "join", "admin.lan"}} {
+	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}, {"fleet", "approve"}, {"fleet", "join", "admin.lan"},
+		{"fleet", "remove", "desk"}, {"fleet", "root", "add", "backup.pub"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43)}} {
 		home := test.TempDir()
 		code, _, diagnostics := run(test, home, arguments...)
 		if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {
@@ -133,13 +142,20 @@ func acceptedFleet(test *testing.T) (home, text string) {
 		test.Fatal(err)
 	}
 	fleetID := "fleet-" + strings.Repeat("cd", 16)
-	data, err := (roster.Roster{Format: roster.Format, Schema: roster.Schema, FleetID: fleetID, Version: 7, CreatedAt: "2026-01-01T00:00:00Z", LoginAccount: "admin",
+	data, err := (roster.Roster{Format: roster.Format, Schema: roster.PlainSchema, FleetID: fleetID, Version: 7, CreatedAt: "2026-01-01T00:00:00Z", LoginAccount: "admin",
 		Nodes: []roster.Node{{ID: "node-" + strings.Repeat("ab", 16), Name: "laptop", Roles: []string{"client"}, ClientKeys: []string{key(1)}}}}).Marshal()
 	if err != nil {
 		test.Fatal(err)
 	}
 	digest := sha256.Sum256(data)
-	signature := "-----BEGIN SSH SIGNATURE-----\n" + base64.StdEncoding.EncodeToString([]byte("SSHSIG\x00\x00\x00\x01")) + "\n-----END SSH SIGNATURE-----\n"
+	// An SSHSIG blob naming root as its signer; its signature is not checked here.
+	sshsig := []byte("SSHSIG\x00\x00\x00\x01")
+	rootBlob, _ := base64.StdEncoding.DecodeString(strings.Fields(root)[1])
+	for _, part := range [][]byte{rootBlob, []byte(roster.Namespace), nil, []byte("sha512"), []byte("signature")} {
+		sshsig = append(sshsig, 0, 0, byte(len(part)>>8), byte(len(part)))
+		sshsig = append(sshsig, part...)
+	}
+	signature := "-----BEGIN SSH SIGNATURE-----\n" + base64.StdEncoding.EncodeToString(sshsig) + "\n-----END SSH SIGNATURE-----\n"
 	document := state.State{Version: state.Version, Keys: []state.Key{}, Fleet: &state.Fleet{ID: fleetID,
 		Roots:    []state.Root{{PublicKey: root, Fingerprint: parsed.Fingerprint, PinnedAt: "2026-01-01T00:00:00Z"}},
 		Accepted: &state.Accepted{Version: 7, SHA256: hex.EncodeToString(digest[:]), Roster: string(data), Signature: signature, AcceptedAt: "2026-01-01T00:00:00Z"}}}

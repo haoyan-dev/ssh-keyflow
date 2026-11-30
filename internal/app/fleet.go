@@ -54,6 +54,13 @@ type FleetOptions struct {
 	// MaxAge is the `fleet accept --max-age` limit, and the age warning of
 	// `fleet apply`.
 	MaxAge time.Duration
+	// Repin is `fleet accept --repin`: accept a roster signed by a root this
+	// node does not pin, after a yes, and pin the roster's roots.
+	Repin bool
+	// Target is the argument of `fleet remove` (node name or id), `fleet root
+	// add` (public key file), `fleet root retire` (fingerprint) and `fleet
+	// root use` (private key file).
+	Target string
 	DryRun bool
 	// Remove, OverwriteEdited and NoBreakGlass are the `fleet apply` flags.
 	Remove, OverwriteEdited, NoBreakGlass bool
@@ -270,8 +277,8 @@ func describeRosterNode(text *strings.Builder, prefix string, node roster.Node) 
 	}
 }
 
-// pinnedRoot returns the pinned root the admin's root key belongs to.
-func pinnedRoot(fleet state.Fleet) (state.Root, error) {
+// ownSigningRoot is the pinned root of this node's signing key (root_key).
+func ownSigningRoot(fleet state.Fleet) (state.Root, error) {
 	for _, root := range fleet.Roots {
 		if fleet.RootKey != nil && root.Fingerprint == fleet.RootKey.Fingerprint {
 			return root, nil
@@ -303,7 +310,7 @@ func checkRootKey(fleet state.Fleet) error {
 // the passphrase on the inherited terminal.
 func sign(ctx context.Context, options FleetOptions, k keygen, store *state.LockedStore, document *state.State, next roster.Roster) error {
 	fleet := document.Fleet
-	root, err := pinnedRoot(*fleet)
+	root, err := ownSigningRoot(*fleet)
 	if err != nil {
 		return err
 	}
@@ -342,8 +349,12 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if output, err := k.verify(ctx, workspace, root.PublicKey, data, signature); err != nil {
 		return fmt.Errorf("%s did not verify the new signature against the pinned root %s: %w (%s); nothing was saved", k, root.Fingerprint, err, output)
 	}
-	fleet.Accepted = &state.Accepted{Version: next.Version, SHA256: rosterDigest(data), Roster: string(data), Signature: signature,
-		AcceptedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	// The pins follow the signed roster; its root set holds the signing root.
+	if err := followRoots(fleet, next.RootSet(root.PublicKey), now); err != nil {
+		return err
+	}
+	fleet.Accepted = &state.Accepted{Version: next.Version, SHA256: rosterDigest(data), Roster: string(data), Signature: signature, AcceptedAt: now}
 	if err := store.Save(*document); err != nil {
 		return err
 	}
@@ -501,7 +512,7 @@ func (options FleetOptions) planInit(ctx context.Context, document state.State) 
 	} else if fleetID, err = newID("fleet"); err != nil {
 		return initPlan{}, err
 	}
-	plan.version1 = roster.Roster{Format: roster.Format, Schema: roster.Schema, FleetID: fleetID, Version: 1,
+	plan.version1 = roster.Roster{Format: roster.Format, Schema: roster.PlainSchema, FleetID: fleetID, Version: 1,
 		CreatedAt: time.Now().UTC().Format(roster.TimeLayout), LoginAccount: options.LoginAccount, Nodes: []roster.Node{node}}
 	if err := plan.version1.Validate(); err != nil {
 		return initPlan{}, fmt.Errorf("roster version 1: %w", err)
@@ -585,13 +596,8 @@ func createRoot(ctx context.Context, options FleetOptions, plan initPlan, store 
 		Stdin: options.Input, Stdout: options.Output, Stderr: options.Output, Interactive: true}); err != nil {
 		return fmt.Errorf("%s did not create the fleet root key: %w; nothing was saved", k, err)
 	}
-	// With an empty passphrase this succeeds: the key is unprotected. Any other
-	// failure than the wrong-passphrase error leaves protection unconfirmed.
-	var probe bytes.Buffer
-	if err := k.run(ctx, Command{Args: []string{"-y", "-P", "", "-f", generated}, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: &probe}); err == nil {
-		return fmt.Errorf("%s: an empty passphrase is refused: the fleet root key must be passphrase-protected; the key was discarded and nothing was saved", k)
-	} else if !strings.Contains(probe.String(), "incorrect passphrase") {
-		return fmt.Errorf("%s could not confirm the new fleet root key is passphrase-protected: %w (%s); the key was discarded and nothing was saved", k, err, strings.TrimSpace(probe.String()))
+	if err := k.probeProtected(ctx, generated); err != nil {
+		return fmt.Errorf("%s: %w; the key was discarded and nothing was saved", k, err)
 	}
 	data, err := os.ReadFile(generated + ".pub")
 	if err != nil {
@@ -656,7 +662,13 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	if err != nil {
 		return roster.Roster{}, fmt.Errorf("accepted roster: %w", err)
 	}
-	return current, nil
+	signing, err := ownSigningRoot(*fleet)
+	if err != nil {
+		return roster.Roster{}, err
+	}
+	// The pins follow the accepted roster; the next one lists them, as
+	// schema 1 while the signing root is the only one.
+	return current.WithRoots(pinnedKeys(*fleet), signing.PublicKey), nil
 }
 
 // planNext adds or replaces node (by id) in current and checks version + 1.

@@ -14,7 +14,13 @@ import (
 
 const (
 	Format = "ssh-keyflow-roster"
-	Schema = 1
+	// Schema is the newest roster schema this binary reads. Schema 2 adds
+	// roots (fleet sync phase 5); a roster without roots stays schema 1.
+	Schema = 2
+	// PlainSchema is a roster without roots: its signing root is the only root.
+	PlainSchema = 1
+	// MaxRoots bounds the roots of a schema 2 roster.
+	MaxRoots = 8
 	// Namespace is the ssh-keygen -Y namespace every roster signature uses.
 	Namespace = "ssh-keyflow-roster"
 	MaxNodes  = 1000
@@ -54,7 +60,9 @@ type Roster struct {
 	Version      int64  `json:"version"`
 	CreatedAt    string `json:"created_at"`
 	LoginAccount string `json:"login_account"`
-	Nodes        []Node `json:"nodes"`
+	// Roots are the fleet root public keys (schema 2 only).
+	Roots []string `json:"roots,omitempty"`
+	Nodes []Node   `json:"nodes"`
 }
 
 // ValidID reports whether value is prefix + "-" + 32 lowercase hex digits.
@@ -81,8 +89,16 @@ func (roster Roster) Validate() error {
 	if roster.Schema > Schema {
 		return ErrNewerSchema
 	}
-	if roster.Schema != Schema {
-		return fmt.Errorf("schema must be %d", Schema)
+	switch {
+	case roster.Schema == PlainSchema && roster.Roots == nil:
+	case roster.Schema == Schema:
+		if err := validRoots(roster.Roots); err != nil {
+			return err
+		}
+	case roster.Schema == PlainSchema:
+		return fmt.Errorf("roots need schema %d", Schema)
+	default:
+		return fmt.Errorf("schema must be %d or %d", PlainSchema, Schema)
 	}
 	if !ValidID("fleet", roster.FleetID) {
 		return fmt.Errorf("invalid fleet_id")
@@ -119,6 +135,40 @@ func (roster Roster) Validate() error {
 		}
 	}
 	return nil
+}
+
+// validRoots checks the roots of a schema 2 roster: 1 to MaxRoots unique
+// `ssh-ed25519 <base64>` lines without a comment, in byte order.
+func validRoots(roots []string) error {
+	if len(roots) == 0 || len(roots) > MaxRoots || !sortedUnique(roots) {
+		return fmt.Errorf("roots: 1 to %d unique keys in byte order", MaxRoots)
+	}
+	for _, line := range roots {
+		if key, err := ParsePublicKey(line, false); err != nil || key.Text != line || key.Type != "ssh-ed25519" {
+			return fmt.Errorf("roots: each is one ssh-ed25519 key without a comment")
+		}
+	}
+	return nil
+}
+
+// RootSet is the roster's fleet roots, sorted: Roots, or signing (the root
+// that signed it) alone when Roots is omitted.
+func (roster Roster) RootSet(signing string) []string {
+	if roster.Roots == nil {
+		return []string{signing}
+	}
+	return slices.Clone(roster.Roots)
+}
+
+// WithRoots sets the roster's roots to set: schema 1 without roots when set
+// is signing alone, otherwise schema 2 with set sorted.
+func (roster Roster) WithRoots(set []string, signing string) Roster {
+	if len(set) == 1 && set[0] == signing {
+		roster.Schema, roster.Roots = PlainSchema, nil
+		return roster
+	}
+	roster.Schema, roster.Roots = Schema, slices.Sorted(slices.Values(set))
+	return roster
 }
 
 func (node Node) validate(common string) error {
@@ -305,6 +355,31 @@ func ValidSignature(text string) bool {
 	}
 	blob, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(body, "\n", ""))
 	return err == nil && bytes.HasPrefix(blob, []byte("SSHSIG"))
+}
+
+// SignatureKey returns the `<type> <base64>` public key an armored SSH
+// signature (SSHSIG) names as its signer. It does not verify the signature.
+func SignatureKey(text string) (string, error) {
+	if !ValidSignature(text) {
+		return "", fmt.Errorf("not an SSH signature")
+	}
+	const begin, end = "-----BEGIN SSH SIGNATURE-----\n", "-----END SSH SIGNATURE-----\n"
+	body := strings.TrimSuffix(strings.TrimPrefix(text, begin), end)
+	blob, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(body, "\n", ""))
+	// "SSHSIG", uint32 version, then publickey, namespace, reserved,
+	// hash_algorithm and signature as SSH strings.
+	if len(blob) < 10 {
+		return "", fmt.Errorf("truncated SSH signature")
+	}
+	parts, err := wireStrings(blob[10:])
+	if err != nil || len(parts) != 5 {
+		return "", fmt.Errorf("unreadable SSH signature")
+	}
+	key, err := wireStrings(parts[0])
+	if err != nil || len(key) == 0 {
+		return "", fmt.Errorf("unreadable SSH signature key")
+	}
+	return string(key[0]) + " " + base64.StdEncoding.EncodeToString(parts[0]), nil
 }
 
 // AgeWarning returns a warning when created_at is older than maxAge or more

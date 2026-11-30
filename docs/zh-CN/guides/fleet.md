@@ -4,7 +4,7 @@
 
 [文档索引](../README.md)
 
-> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5 是 `main` 上尚未发布的第 2 阶段，用口令加入是尚未发布的第 3 阶段，步骤 6 是尚未发布的第 4 阶段。
+> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5 是 `main` 上尚未发布的第 2 阶段，用口令加入是尚未发布的第 3 阶段，步骤 6 是尚未发布的第 4 阶段，步骤 7 是尚未发布的第 5 阶段。
 
 机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config，应用到这些文件由步骤 5 的 `fleet apply` 完成。术语请参阅[术语表](../reference/glossary.md)。
 
@@ -176,6 +176,65 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 
 名册更新最多延迟这一间隔。获取失败或被拒绝时退出码为 1，不保存任何内容。名册比 `--max-age`（默认 30 天）旧时，由于发布可能已停止，会在 stderr 输出警告。
 
+## 7. 备份和轮换根密钥，移除节点（未发布）
+
+此步骤是 `main` 上尚未发布的第 5 阶段，v0.12.0 中没有。以下签名命令在管理节点上运行，与 `fleet sign` 一样要求输入 `yes` 和密码短语。`--dry-run` 只显示计划。签名后的版本照常用 `fleet export` 分发，各节点用 `fleet accept` 或 `fleet sync` 接受。
+
+> **升级前先备份**：节点一旦接受了含有两个或更多根的名册（模式 2），v0.12.0 就无法读取它的 `state.json`。升级管理节点前，请把 `~/.ssh/ssh-keyflow/state.json` 复制到其他位置；回退到 v0.12.0 需要这份副本。只要机群只有一个根，名册和各节点的状态都仍可被 v0.12.0 节点读取。添加备用根之前，请先升级所有节点。
+
+### 添加备用根密钥
+
+登记一个离线的备用根密钥，以便失去管理节点后仍能为名册签名。在管理节点以外的机器上创建受密码短语保护的密钥：
+
+```sh
+ssh-keygen -t ed25519 -f ./fleet-backup
+```
+
+只把 `fleet-backup.pub` 复制到管理节点并添加。只读取公钥，私钥文件会被拒绝。
+
+```sh
+ssh-keyflow fleet root add ./fleet-backup.pub
+```
+
+输入 `yes` 之前，请把显示的指纹与创建该密钥的机器上 `ssh-keygen -lf fleet-backup.pub` 的结果核对。接受此版本的节点会固定这两个根（可用 `fleet show` 确认）。请离线保存私钥 `fleet-backup`。一个机群最多有 8 个根。
+
+### 轮换根密钥
+
+没有专用命令，按添加、切换、退役的顺序进行。
+
+1. 创建新的根密钥（与上面一样使用 `ssh-keygen -t ed25519`），在管理节点上运行 `ssh-keyflow fleet root add ./new-root.pub`，并把该版本送达所有节点。
+2. 在持有新私钥的节点上运行 `ssh-keyflow fleet root use ./new-root`。它会确认 `./new-root.pub` 是已固定的根且私钥有密码短语，在 `yes` 之后把它设为签名密钥。密钥就地使用、不会复制，因此签名时也要把它放在该路径。此时不会签名。
+3. 用新根签署一个版本（例如 `fleet sign`），确认所有节点都已接受。
+4. 用 `ssh-keyflow fleet root retire SHA256:…` 退役旧根，指纹使用 `fleet show` 显示的形式。正在用于签名的根不能退役。只剩签名根时，名册回到模式 1。
+
+### 失去管理节点时
+
+让另一台固定了备用根的节点成为新的管理节点。该节点需要有通过 `node set`（步骤 1）设置的节点描述。
+
+```sh
+ssh-keyflow fleet root use /media/offline/fleet-backup
+ssh-keyflow fleet remove old-admin
+ssh-keyflow fleet root retire SHA256:…
+```
+
+`fleet root use` 之后，该节点成为管理节点：`fleet sign`、`fleet add`、`fleet remove` 和 `fleet root` 会要求备用密钥的密码短语并签名。该节点上不再能运行 `fleet sync`，如果为它设置过定期同步，请删除。用 `fleet remove` 移除失去的管理节点，用 `fleet root retire` 退役它的根，然后把导出的 3 个文件放到同一个 HTTPS 位置。
+
+### 移除节点
+
+```sh
+ssh-keyflow fleet remove laptop
+```
+
+用名称或节点 ID 指定。管理节点不能移除自身。各节点接受此版本并运行 `fleet apply` 后，该节点的密钥和主机条目会被删除。被移除的节点本身不做更改；如需同时清理它的文件，请在该节点上运行 `fleet apply --remove`。重新加入请使用 `fleet add`（步骤 3）。
+
+### 节点错过了含新根的版本时
+
+没有接受添加新根的版本、却收到由该根签名的版本的节点，会拒绝它并提示 `fleet accept --repin <dir>`。`fleet sync` 也不会接受它。复制管理节点的 `fleet export` 输出，把显示的指纹与管理节点上的 `fleet show` 核对后输入 `yes`。
+
+```sh
+ssh-keyflow fleet accept --repin ./roster
+```
+
 ## 拒绝与警告
 
 以下情况下，`fleet accept` 不做任何更改，并以退出码 1 结束。
@@ -186,4 +245,4 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 
 再次接受同一名册不会做任何更改。名册比 `--max-age`（默认 30 天）更旧，或创建时间超前 5 分钟以上时，会在标准错误中警告并继续处理。在管理节点上运行 `fleet sign` 会更新创建时间。
 
-准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段未发布)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段未发布)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段未发布)。
+准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段未发布)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段未发布)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段未发布)，根密钥和移除节点的规则见[第 5 阶段](../reference/application-contract.md#机群同步第-5-阶段未发布)。

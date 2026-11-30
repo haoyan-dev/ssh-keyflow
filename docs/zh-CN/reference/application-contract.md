@@ -30,6 +30,7 @@
 - v0.12.0 加入了 ADR 0008 的机群同步第 1 阶段（`node` / `fleet` 命令、状态模式 v4）。其范围和规则见[机群同步第 1 阶段](#机群同步第-1-阶段v0120-起)，不适用于 v0.11.0 及更早版本。第 1 阶段同样不进行 SSH 连接或远程注册，也不写入 SSH 文件。
 - `main` 上尚未发布的[机群同步第 2 阶段](#机群同步第-2-阶段未发布)加入 `fleet apply`，在确认后只写入 `authorized_keys` 中的受管块、`~/.ssh/ssh-keyflow/` 中的 `fleet_known_hosts` 和 `fleet_config`，以及 `~/.ssh/config` 中带标记的 `Include`。上述不编辑 SSH 文件的规则对其他所有行和文件仍然适用。
 - `main` 上尚未发布的[机群同步第 3 阶段](#机群同步第-3-阶段未发布)加入 `fleet approve`（只在运行期间打开 TCP 端口）和 `fleet join`（连接到该端口，并通过加入口令认证的通道接收名册）。尚未发布的[机群同步第 4 阶段](#机群同步第-4-阶段未发布)加入 `fleet sync`，从指定的 `https://` URL 获取名册。应用不进行其他网络连接。
+- 尚未发布的[机群同步第 5 阶段](#机群同步第-5-阶段未发布)加入 `fleet remove`（签署不含某节点的版本）、`fleet root add` / `fleet root retire`（签署增加或移除一个根的版本）、`fleet root use`（切换节点用于签名的根密钥）以及 `fleet accept --repin`（接受由未固定的根签名的名册）。不增加网络连接或 SSH 文件写入。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
@@ -94,8 +95,8 @@
 
 ### 名册与文件
 
-- 名册是包含 `format`（`ssh-keyflow-roster`）、`schema`（1）、`fleet_id`、`version`（每次签名加 1）、`created_at`（秒精度、带 `Z` 的 UTC）、共同的 `login_account` 以及按 `id` 排序的 `nodes`（1 至 1000 个）的 JSON 文档。公钥为不含注释的 `<type> <base64>`。
-- 签名针对名册的字节本身，只接受规范形式：UTF-8（无 BOM）、LF 换行、末尾一个换行、无制表符、2 空格缩进、每行一个成员（`"name": value`）、上述字段顺序，且不超过 1 MiB。省略的可选字段不输出，而不是写为 `null`。字符串数组按字节顺序排列（`roles` 按 `client`、`remote` 的顺序）。应用不做规范化，因此 CRLF 或重新格式化会被拒绝。未知、重复或仅大小写不同的字段也会被拒绝。`schema` 为 2 或更高的名册会提示更新应用并失败。
+- 名册是包含 `format`（`ssh-keyflow-roster`）、`schema`（1；尚未发布的第 5 阶段也使用 2）、`fleet_id`、`version`（每次签名加 1）、`created_at`（秒精度、带 `Z` 的 UTC）、共同的 `login_account` 以及按 `id` 排序的 `nodes`（1 至 1000 个）的 JSON 文档。公钥为不含注释的 `<type> <base64>`。
+- 签名针对名册的字节本身，只接受规范形式：UTF-8（无 BOM）、LF 换行、末尾一个换行、无制表符、2 空格缩进、每行一个成员（`"name": value`）、上述字段顺序，且不超过 1 MiB。省略的可选字段不输出，而不是写为 `null`。字符串数组按字节顺序排列（`roles` 按 `client`、`remote` 的顺序）。应用不做规范化，因此 CRLF 或重新格式化会被拒绝。未知、重复或仅大小写不同的字段也会被拒绝。v0.12.0 会拒绝 `schema` 为 2 或更高的名册，尚未发布的第 5 阶段会拒绝 3 或更高的名册，并提示更新应用（模式 2 的 `roots` 见[第 5 阶段](#机群同步第-5-阶段未发布)）。
 - `fleet export` 写出 `roster.json`、`roster.json.sig`（命名空间为 `ssh-keyflow-roster` 的 `ssh-keygen -Y sign` 签名）和 `fleet-root.pub`（不含注释的一行 `ssh-ed25519 <base64>`）。`node export` 写出未签名的 `node.json`（`format` 为 `ssh-keyflow-node`，`schema` 1，`node` 1 个）。
 
 正本：[名簿とファイル](../../application-contract.md#名簿とファイル)（日语）
@@ -120,7 +121,7 @@
 
 - 向 stdout 输出以换行结尾的单个对象，警告不包含在 JSON 中。
 - `node show --json` 为 `{"node": <节点>, "is_admin": <bool>}`。节点的字段名与名册中的节点相同，`client_keys` 输出连接源密钥的公钥。`node set` 之前为 `{"node":null,"is_admin":false}`。
-- `fleet show --json` 为 `{"fleet": {"roots": [{"fingerprint": "SHA256:…"}], "sha256": "<名册字节的 SHA-256，十六进制>", "roster": <名册对象>}}`。`fleet_id`、`version` 和 `created_at` 从 `roster` 读取。第 1 阶段的 `roots` 始终只有 1 个元素。接受之前为 `{"fleet":null}`。
+- `fleet show --json` 为 `{"fleet": {"roots": [{"fingerprint": "SHA256:…"}], "sha256": "<名册字节的 SHA-256，十六进制>", "roster": <名册对象>}}`。`fleet_id`、`version` 和 `created_at` 从 `roster` 读取。第 1 阶段的 `roots` 始终只有 1 个元素；尚未发布的第 5 阶段列出所有已固定的根（1 至 8 个）。接受之前为 `{"fleet":null}`。
 
 正本：[自動処理向けJSON](../../application-contract.md#自動処理向けjson)（日语）
 
@@ -177,6 +178,24 @@
 - 提供文件的一方无法伪造名册，但可以阻止更新（由 `--max-age` 警告检测），并能读取其内容（节点名、地址、公钥）。请逐字节提供 `fleet export` 的输出；经过转换或重新格式化的名册会被拒绝。
 
 正本：[フリート同期フェーズ4（未リリース）](../../application-contract.md#フリート同期フェーズ4未リリース)（日语）
+
+## 机群同步第 5 阶段（未发布）
+
+- 本节描述 `main` 上尚未发布的功能，不属于 v0.12.0 及更早版本；包含它的发布会去掉此说明。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的第 5 阶段（日语）。名册携带机群的根公钥列表，各节点的固定随所接受的名册而变。由此支持移除节点、登记备用根密钥、根密钥轮换以及失去管理节点后的恢复。不包括吊销列表、OpenSSH 证书与 KRL、自动应用和节点密钥轮换（已可用 `node set` 加 `fleet add` 完成），不增加网络连接或 SSH 文件写入，状态模式仍为 v4。ADR 0008 第 5 阶段中带签名的安装程序校验和已暂缓（2026-11-30）。
+- 管理节点上的命令，均在 `yes` 和原生 `ssh-keygen` 的密码短语输入之后为下一个版本签名（除 `--dry-run` 外都需要真实终端；`--dry-run` 只做计划）：
+  - `fleet remove <节点名或 ID>` 签署不含该节点的版本。拒绝本管理节点和名册中不存在的节点。其他节点接受该版本并运行 `fleet apply` 后，会删除该节点的密钥和主机条目；被移除的节点本身不做更改。重新加入使用普通的 `fleet add`。没有吊销列表。
+  - `fleet root add <公钥文件>` 添加一个根，例如在另一台机器上用 `ssh-keygen -t ed25519` 创建的离线备用密钥。只读取一行 `ssh-ed25519` 公钥（去掉注释）；私钥文件会在不显示内容的情况下被拒绝。拒绝已是根的密钥、非 Ed25519 密钥和第 9 个根。
+  - `fleet root retire <指纹>` 移除一个根。不符合 `SHA256:` 加 43 个 base64 字符形式的指纹是用法错误（2）。拒绝未知的根以及本节点用于签名的根（这也涵盖最后一个根）。只剩签名根时，名册回到模式 1。
+- `fleet root use <私钥文件>` 可在任何已固定机群并接受过名册的节点上使用，在 `yes` 之后把该密钥设为本节点的签名密钥。`<文件>.pub` 必须是已固定的根，私钥必须受密码短语保护（与 `fleet init` 相同的空密码短语探测）。密钥就地使用：只保存其路径和指纹，从不复制或读取。只更改 `state.json`，此时不签名；下一个签名命令会要求该密钥的密码短语。没有签名密钥的节点会成为管理节点，此后 `fleet sync` 会拒绝它。被替换密钥的根在 `fleet root retire` 之前仍保持固定。若该密钥已是签名密钥，则不经确认、什么也不做。
+- 名册模式 2 在 `login_account` 与 `nodes` 之间增加可选的 `roots`：1 至 8 行不含注释的 `ssh-ed25519 <base64>`，不重复，按字节顺序排列。模式 1 不得包含 `roots`，模式 2 必须包含。名册的根集合为 `roots`，省略时只有签名根（`fleet-root.pub`）；根集合不含签名根的名册在接受时被拒绝。本程序读取模式 1 和 2，遇到更新的模式时提示升级。
+- 管理节点在根集合恰好只有签名根时写入模式 1，因此没有备用根的机群仍可与 v0.12.0 节点配合使用。否则写入模式 2，v0.12.0 节点会以 `upgrade SSH KeyFlow` 拒绝。
+- 固定随名册而变：接受由已固定根签名的名册（`fleet accept`、`fleet join`、`fleet sync`）时，把固定设为该名册的根集合。已有的固定保留 `pinned_at`，计划中显示要固定和解除固定的根。签名密钥的根被移除的节点停止签名（从状态中删除 `root_key`）。管理节点的固定随其签署的每个名册而变。`fleet export` 和 `fleet approve` 把签署已接受名册的根（从签名中读取）作为 `fleet-root.pub` 发送。`fleet show --json` 列出所有已固定的根。
+- 由本节点未固定的根签名的名册（错过了列出新根的版本的节点）会被拒绝，消息中会提示 `fleet accept --repin <dir>`。使用 `--repin` 时，会像首次接受一样显示签名根以及要固定或解除固定的其他根，在 `yes` 之后把固定设为名册的根集合。机群 ID、回滚规则和终端要求与 `fleet accept` 相同。`fleet sync` 从不重新固定。
+- 操作流程（没有专用命令）：备用根是把离线密钥交给 `fleet root add`，私钥离线保存。轮换依次为 `fleet root add <新.pub>`，在所有节点接受该版本后于持有新密钥的节点上运行 `fleet root use <新密钥>`，所有节点接受由新根签名的版本，最后 `fleet root retire <旧指纹>`。失去管理节点后的恢复：在另一台持有已固定备用根私钥、并已有节点描述（`node set`）的节点上运行 `fleet root use <备用密钥>`，然后在那里运行 `fleet sign` 或 `fleet add`。移除节点：`fleet remove` 之后，各节点接受或同步并运行 `fleet apply`。
+- 退出码：0（成功或无需操作）、1（失败、拒绝或谢绝；不保存任何内容）、2（用法：错误的标志、格式错误的指纹、缺少参数）。
+- 回退限制：节点接受模式 2 的名册后，v0.12.0 无法读取其 `state.json`（会拒绝已接受的名册）。升级管理节点前请备份 `state.json`；降级需要该备份。只要机群只有一个根，各节点的状态仍可被 v0.12.0 读取。
+
+正本：[フリート同期フェーズ5（未リリース）](../../application-contract.md#フリート同期フェーズ5未リリース)（日语）
 
 ## 本地密钥的安全条件与保存
 
