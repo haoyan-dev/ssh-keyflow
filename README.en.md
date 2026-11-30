@@ -12,7 +12,7 @@ SSH KeyFlow is a CLI written in Go that creates, imports and manages the SSH key
 - Lists keys (as a table or JSON) and shows a public key as a single line for copying.
 - Removes keys from management while keeping the key files.
 - v0.12.0 and later: fleet sync that passes a signed roster as files (`node` / `fleet`, OpenSSH 8.4 or later; [guide](docs/en/guides/fleet.md)).
-- v0.13.0 and later: applying the roster to SSH files (`fleet apply`), joining with a one-time code (`fleet approve` / `fleet join`), sync over HTTPS (`fleet sync`), and node removal and backup or rotated root keys (`fleet remove` / `fleet root`).
+- v0.13.0 and later: applying the roster to SSH files (`fleet apply`), joining with a join code (`fleet approve` / `fleet join`), sync over HTTPS (`fleet sync`), and node removal and backup or rotated root keys (`fleet remove` / `fleet root`).
 
 The app does not open SSH connections, perform remote registration or edit SSH config or `authorized_keys` (except the managed block and marked `Include` that `fleet apply` writes in v0.13.0 and later). You deploy public keys yourself. Removal from management is a separate operation from deleting key files or revoking SSH access. v0.11.0 retired destinations, the manual setup guide, host key pinning, the TUI and public-only import ([migration](docs/en/guides/data-and-recovery.md#migrating-from-v0100-and-earlier)).
 

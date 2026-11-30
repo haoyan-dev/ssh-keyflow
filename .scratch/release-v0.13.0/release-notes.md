@@ -67,7 +67,8 @@ fleet that never adds a second root keeps working with v0.12.0 nodes.
   --json` lists every pinned root, as before.
 - The commands that sign, verify or probe a key with `ssh-keygen` require
   OpenSSH 8.4 or later. These are `fleet approve`, `fleet join`,
-  `fleet sync`, `fleet remove` and `fleet root`, in addition to the phase 1
+  `fleet sync`, `fleet remove` and `fleet root` (`fleet root use` only when
+  the key is not already the signing key), in addition to the phase 1
   commands. `fleet apply` does not need it.
 - New dependencies for the join protocol: `filippo.io/nistec` v0.0.4 and
   `golang.org/x/crypto` v0.59.0. `golang.org/x/sys` is updated to v0.50.0.
@@ -123,7 +124,8 @@ Confirmation prompts were covered by tests with scripted input, not a live
 terminal session. `fleet approve` / `fleet join` were tested over loopback
 within one test process, not between two machines. `fleet sync` was tested
 against a local HTTPS test server, not a public host. `fleet apply` was tested
-on temporary files, not against a running sshd. Local runs were on Windows
+on temporary files, not against a running sshd. Nothing ran against real
+user state. Local runs were on Windows
 amd64 with OpenSSH 10.2p1, including real `ssh-keygen -Y` signing and
 verifying. CI ran the tests on Linux, macOS and Windows. Cross-builds are not
 native runs on each target. Published-asset verification is recorded after

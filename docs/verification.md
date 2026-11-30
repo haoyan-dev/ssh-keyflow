@@ -2701,7 +2701,12 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   spec reviews before merging, with their resolved findings recorded in the
   phase specs (`.scratch/fleet-apply`, `.scratch/fleet-join`,
   `.scratch/fleet-static-sync`, `.scratch/fleet-trust`).
-- Standards and spec reviews of this preparation: REVIEW_RESULT.
+- Standards and spec reviews of this preparation (on `3d55632`, separate
+  contexts): no hard violations, no scope creep and no factual errors in the
+  notes against `b19ac3e`. Fixed findings: the English and Chinese READMEs
+  now use the glossary term for the join code, the missing real-user-state
+  limit is added here and to the notes, and the notes state the `fleet root
+  use` OpenSSH exception.
 - After this preparation merges, refresh `main` and compare its candidate with
   the tested source. Preparation-only records and notes may reuse unchanged
   check inputs. Rerun the documentation checks and require passing candidate
@@ -2716,6 +2721,8 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     running sshd's files or a real `~/.ssh`; the elevated Windows
     `administrators_authorized_keys` path runs only where the test process
     is elevated (Windows CI).
+  - Nothing ran against real user state: the schema 2 roster, `--repin` and
+    root-pin changes were tested on temporary `state.json` files only.
   - No native runs were done on macOS, Linux or arm64. CI ran the tests on
     three OSes, and cross-builds are not native runs.
   - The English and Simplified Chinese documentation was written by a model
