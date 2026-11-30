@@ -1,0 +1,110 @@
+{
+  "tag": "v0.13.0",
+  "candidate": "3f942e7a25b2e85894c764e76ae370543c4ac0f7",
+  "release_url": "https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.13.0",
+  "release_id": 463262822,
+  "published_at": "2026-11-30T11:15:32Z",
+  "workflow": {
+    "conclusion": "success",
+    "createdAt": "2026-11-30T11:08:01Z",
+    "databaseId": 46406427448,
+    "headBranch": "v0.13.0",
+    "headSha": "3f942e7a25b2e85894c764e76ae370543c4ac0f7",
+    "status": "completed",
+    "updatedAt": "2026-11-30T11:15:36Z"
+  },
+  "latest": "v0.13.0",
+  "assets": [
+    {
+      "digest": "sha256:699965088869ff2731254fdc87f05ec15dd85df911d71241a2d3dc13570391ed",
+      "id": 812359967,
+      "name": "SHA256SUMS",
+      "size": 630
+    },
+    {
+      "digest": "sha256:8535c9e5fb1484b2388f0531da164daedd0e069dda5e25f328488bbabae41e4e",
+      "id": 812359971,
+      "name": "ssh-keyflow_v0.13.0_darwin_amd64.tar.gz",
+      "size": 3907236
+    },
+    {
+      "digest": "sha256:9a25f58bd5534d3ff77faf696937b5b49afcaf868db1e39c09099ec0c5a6b1ac",
+      "id": 812359969,
+      "name": "ssh-keyflow_v0.13.0_darwin_arm64.tar.gz",
+      "size": 3601325
+    },
+    {
+      "digest": "sha256:b71a33521b09223c0b51f321cc3969f941f779cb7273a47079c40ba2a9d6a618",
+      "id": 812359966,
+      "name": "ssh-keyflow_v0.13.0_linux_amd64.tar.gz",
+      "size": 3860166
+    },
+    {
+      "digest": "sha256:810fc0dfb42637f49587d77f13bc8bde3b5e78a7935347e9aee6b0bdd9c66a6a",
+      "id": 812359970,
+      "name": "ssh-keyflow_v0.13.0_linux_arm64.tar.gz",
+      "size": 3484137
+    },
+    {
+      "digest": "sha256:7ace37dd23184d956be098562028a258ab0e18a947ed7531479d8fe35486fc71",
+      "id": 812359991,
+      "name": "ssh-keyflow_v0.13.0_windows_amd64.zip",
+      "size": 4010833
+    },
+    {
+      "digest": "sha256:b6f2cc732dbf9a44813d52bb7f1e7503612d2e015f4fd09fee614ca51acd15ec",
+      "id": 812360006,
+      "name": "ssh-keyflow_v0.13.0_windows_arm64.zip",
+      "size": 3574167
+    }
+  ],
+  "binaries": [
+    {
+      "target": "darwin_amd64",
+      "sha256": "f49dd2404d0588630552827c4ca58b3298523792b98197737bd30ee2430dd924",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "darwin_arm64",
+      "sha256": "209a2b6271437deb222ac4cc1f950e5dc7004ca1b94b8bc6e35ad15dcfabd838",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "linux_amd64",
+      "sha256": "c38d551e58827ed7330bd667f9227723715f39ed6c54e1c456d8a841410109d6",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "linux_arm64",
+      "sha256": "acf6bf5b06cfd26aa3a6ab8f3cd795e60da98d4c772d09d9d74d1175152188ad",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_amd64",
+      "sha256": "ab79044add3968a60761f54a32f2a4360fb1bcbdcacbd14da6f3c31f8d2a24f1",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_arm64",
+      "sha256": "14ad55a0761bca07b0197488ef7ba3cdaea7f50c31379343d606e5a008e1f620",
+      "embedded_version_tag": "v0.13.0",
+      "go_toolchain": "go1.26.0"
+    }
+  ],
+  "installer_main": "3f942e7a25b2e85894c764e76ae370543c4ac0f7",
+  "installer_sha256": {
+    "install.sh": "b5b9e46bcee1f36deb9df80e65c671afd192a9ac09817277fbaf33be896d0e2f",
+    "install.ps1": "88e76aca2e2d04dd41cb0a77fd8a896587240469386e5baac1b2c4f7a038a27f"
+  },
+  "version_evidence": "All six binaries contain the tag once; workflow injects main.version; runtime version checked on Windows amd64. Linker flags are absent from build metadata. Binary dependencies include filippo.io/nistec v0.0.4, golang.org/x/crypto v0.59.0 and golang.org/x/sys v0.50.0.",
+  "native_smoke": "Windows amd64 version, empty keys list / node show / fleet show JSON, help without arguments, fleet apply --dry-run without a roster exits 1, fleet sync / join / remove without arguments exit 2, retired hosts command exits 2, zero home writes",
+  "powershell_version": "7.6.10",
+  "installer_smoke": "PowerShell 7 production latest install with -AddToPath, exact-version install, uninstall; isolated install dir and temporary profile; installed binary/notice match the release; profile restored byte-identical; persistent user PATH unchanged; installers byte-identical to v0.12.0",
+  "limits": "No native execution on other five targets, live ssh-keygen signing with the published binary, live SSH, live interactive confirmation, live fleet approve/join between machines, live HTTPS sync host, fleet apply against a running sshd, real user state, or production POSIX installer run.",
+  "tag_object": "876eafbeab989b1488cb4b3dbf7a91ee54b066e1"
+}

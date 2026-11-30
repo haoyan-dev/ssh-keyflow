@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.13.0
@@ -23,3 +23,5 @@ v0.12.0) and the specs of `.scratch/fleet-sync`, `.scratch/fleet-apply`,
   findings (the join code glossary term in two READMEs, the missing
   real-user-state limit, the `fleet root use` OpenSSH exception) are fixed and
   recorded. The preparation PR is pending.
+- 2026-11-30: Preparation integrated by PR #56 as `3f942e7`; required CI
+  passed.
