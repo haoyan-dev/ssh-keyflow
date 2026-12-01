@@ -97,11 +97,15 @@ func validDigest(value string) bool {
 	return err == nil && len(digest) == 32 && strings.ToLower(value) == value
 }
 
+// Chained reports whether the roster belongs to a chained fleet (ADR 0010):
+// it has a publish_url, so each version names its predecessor's digest.
+func (roster Roster) Chained() bool { return roster.PublishURL != "" }
+
 // LowestSchema is the lowest schema that holds the roster's content:
 // 3 with a publish_url, 2 with roots, otherwise 1.
 func (roster Roster) LowestSchema() int {
 	switch {
-	case roster.PublishURL != "":
+	case roster.Chained():
 		return ChainSchema
 	case roster.Roots != nil:
 		return RootsSchema

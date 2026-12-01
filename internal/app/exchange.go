@@ -218,16 +218,15 @@ func readRegular(path string, limit int64) ([]byte, error) {
 // AddNode adds or replaces the node in `<dir>/node.json` on the admin node
 // and signs the next roster version, after a terminal yes.
 func AddNode(ctx context.Context, options FleetOptions) error {
-	return runDirectoryChange(ctx, options, runSigningChange, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, true, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAdd(ctx, document, directory)
 		return plan, err
 	})
 }
 
 // runDirectoryChange runs a fleet change that reads `<dir>`, after checking
-// it, with run (runSigningChange for a signing command).
-func runDirectoryChange(ctx context.Context, options FleetOptions, run func(context.Context, FleetOptions, func(state.State) (fleetChange, error)) error,
-	plan func(state.State, string) (fleetChange, error)) error {
+// it. A signing change first catches up with the published roster.
+func runDirectoryChange(ctx context.Context, options FleetOptions, signing bool, plan func(state.State, string) (fleetChange, error)) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
@@ -235,14 +234,13 @@ func runDirectoryChange(ctx context.Context, options FleetOptions, run func(cont
 	if err != nil {
 		return err
 	}
-	return run(ctx, options, func(document state.State) (fleetChange, error) {
+	planned := func(document state.State) (fleetChange, error) {
 		return plan(document, directory)
-	})
-}
-
-// runChange runs a fleet change that signs nothing.
-func runChange(ctx context.Context, options FleetOptions, plan func(state.State) (fleetChange, error)) error {
-	return runFleetChange(options, plan)(ctx)
+	}
+	if signing {
+		return runSigningChange(ctx, options, planned)
+	}
+	return runFleetChange(options, planned)(ctx)
 }
 
 func (options FleetOptions) planAdd(ctx context.Context, document state.State, directory string) (signPlan, error) {
@@ -348,9 +346,9 @@ type acceptPlan struct {
 	previous *roster.Roster
 	// same is set when the roster is the accepted one: nothing to do.
 	same bool
-	// supersede is --supersede; supersedes is set when the roster forks from
-	// the accepted one and replaces it.
-	supersede, supersedes bool
+	// allowSupersede is --supersede; superseding is set when the roster forks
+	// from the accepted one in a chained fleet and replaces it.
+	allowSupersede, superseding bool
 	// admin is set when this node signs (it has a root key).
 	admin   bool
 	warning string
@@ -371,11 +369,13 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 	return plan, nil
 }
 
-// checkVersion compares the verified roster with the accepted one, if any: an
-// older version is a rollback, the same version must be the same bytes, and
-// in a chained fleet (ADR 0010) version N+1 must name the accepted digest as
-// previous_sha256. A fork, the last two, is accepted only with --supersede
-// (plan.supersede), which sets supersedes. It sets same and previous.
+// checkVersion compares the verified roster with the accepted one, if any,
+// and sets same, previous and superseding. An older version is a rollback.
+// Two cases are forks: the same version with other bytes, and, in a chained
+// fleet (ADR 0010), a version N+1 that does not name the accepted digest as
+// previous_sha256. A fork in a chained fleet is accepted only with
+// --supersede (plan.allowSupersede); schema 1 and 2 fleets reject it as in
+// v0.14.0.
 func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 	if fleet == nil || fleet.Accepted == nil {
 		return nil
@@ -390,7 +390,7 @@ func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 	}
 	digest := rosterDigest(plan.data)
 	// A chained fleet: either roster has a publish URL (schema 3).
-	chained := previous.PublishURL != "" || plan.received.PublishURL != ""
+	chained := previous.Chained() || plan.received.Chained()
 	var fork string
 	switch {
 	case plan.received.Version == accepted.Version && digest != accepted.SHA256:
@@ -399,8 +399,8 @@ func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 		fork = fmt.Sprintf("roster version %d was not signed on top of the accepted version %d (SHA-256 %s)", plan.received.Version, accepted.Version, accepted.SHA256)
 	}
 	switch {
-	case fork != "" && plan.supersede:
-		plan.supersedes = true
+	case fork != "" && chained && plan.allowSupersede:
+		plan.superseding = true
 	case fork != "" && chained:
 		return fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)
 	case fork != "":
@@ -424,7 +424,7 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 		return acceptPlan{}, err
 	}
 	fleet := document.Fleet
-	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error, supersede: options.Supersede, admin: fleet != nil && fleet.RootKey != nil}
+	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error, allowSupersede: options.Supersede, admin: fleet.IsAdmin()}
 	if fleet == nil {
 		plan.pin = pinFirst
 	}
@@ -515,7 +515,7 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		for _, node := range received.Nodes {
 			describeRosterNode(&text, "  ", node)
 		}
-	case plan.supersedes:
+	case plan.superseding:
 		fmt.Fprintf(&text, "Supersede: roster version %d forks from this node's accepted version %d; this replaces the accepted version with it.\n",
 			received.Version, plan.previous.Version)
 		if plan.admin {
@@ -529,6 +529,15 @@ func (plan acceptPlan) describe(output io.Writer) error {
 	text.WriteString("Only state.json changes; no SSH file is written.\n")
 	_, err := io.WriteString(output, text.String())
 	return err
+}
+
+// describeCatchUp describes accepting this version, fetched from publishURL,
+// before a signing command signs on top of it.
+func (plan acceptPlan) describeCatchUp(text *strings.Builder, publishURL string) {
+	fmt.Fprintf(text, "Fetched roster version %d from %s, signed by root %s; this accepts it first and signs on top of it.\n",
+		plan.received.Version, publishURL, plan.root.Fingerprint)
+	describeRootChange(text, plan.change)
+	describeChanges(text, *plan.previous, plan.received)
 }
 
 // describeChanges lists how next differs from the accepted roster.
@@ -617,7 +626,7 @@ func describeLost(text *strings.Builder, mine, published roster.Roster) {
 }
 
 func (plan acceptPlan) label() string {
-	if plan.supersedes {
+	if plan.superseding {
 		return fmt.Sprintf("Type yes to replace this node's roster version %d with version %d:", plan.previous.Version, plan.received.Version)
 	}
 	if plan.pin != pinKept {
@@ -663,7 +672,7 @@ func AcceptFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.requireMaxAge(); err != nil {
 		return err
 	}
-	return runDirectoryChange(ctx, options, runChange, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, false, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAccept(ctx, document, directory)
 		return plan, err
 	})

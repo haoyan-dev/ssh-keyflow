@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ssh-keyflow/internal/app"
 	"ssh-keyflow/internal/roster"
@@ -96,6 +97,10 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 	signed := accepted(t, admin)
 	if signed.Schema != roster.ChainSchema || signed.PublishURL != "https://keys.example/fleet/" || signed.PreviousSHA256 != version2 || len(signed.Roots) != 2 {
 		t.Fatalf("publish-url set should sign schema 3 chained to version 2: %+v", signed)
+	}
+	view, _, err := app.ShowFleet(admin, 30*24*time.Hour, time.Now())
+	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "Publish URL: https://keys.example/fleet/\n") {
+		t.Fatal("fleet show should name the publish URL:", err)
 	}
 
 	// The same URL again is refused before signing (offline: keys.example

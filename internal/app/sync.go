@@ -182,11 +182,9 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 		return fmt.Errorf("%w; nothing was changed", err)
 	}
 	defer os.RemoveAll(workspace)
-	fleet := options.FleetOptions
+	fleet := options.FleetOptions.withoutTrustChanges()
 	fleet.RequireTerminal = nil
 	fleet.Confirm = func(string) (bool, error) { return true, nil }
-	// fleet sync never pins a new root or supersedes a fork.
-	fleet.Repin, fleet.Supersede = false, false
 	return runFleetChange(fleet, func(document state.State) (fleetChange, error) {
 		if err := syncable(document); err != nil {
 			return nil, err

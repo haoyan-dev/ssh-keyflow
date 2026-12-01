@@ -331,7 +331,7 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if err := checkRootKey(*fleet); err != nil {
 		return err
 	}
-	if next.PublishURL != "" && (fleet.Accepted == nil || next.PreviousSHA256 != fleet.Accepted.SHA256) {
+	if next.Chained() && (fleet.Accepted == nil || next.PreviousSHA256 != fleet.Accepted.SHA256) {
 		return fmt.Errorf("roster version %d does not chain to the accepted roster; nothing was saved", next.Version)
 	}
 	next.CreatedAt = time.Now().UTC().Format(roster.TimeLayout)
@@ -694,7 +694,7 @@ func adminRoster(document state.State) (roster.Roster, error) {
 // previous_sha256, and it has the lowest schema that holds its content.
 func chainNext(next roster.Roster, accepted string) roster.Roster {
 	next.PreviousSHA256 = ""
-	if next.PublishURL != "" {
+	if next.Chained() {
 		next.PreviousSHA256 = accepted
 	}
 	next.Schema = next.LowestSchema()
@@ -866,6 +866,9 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 	}
 	fmt.Fprintf(&text, "Admin node: %t\nRoster version: %d, created %s (%s)\nSHA-256: %s\nCommon login account: %s\nNodes: %d\n",
 		record.IsAdmin, parsed.Version, parsed.CreatedAt, age, record.SHA256, parsed.LoginAccount, len(parsed.Nodes))
+	if parsed.Chained() {
+		fmt.Fprintf(&text, "Publish URL: %s\n", parsed.PublishURL)
+	}
 	for _, node := range parsed.Nodes {
 		describeRosterNode(&text, "  ", node)
 	}

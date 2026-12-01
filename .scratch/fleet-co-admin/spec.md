@@ -43,8 +43,9 @@ needs ADR 0010.
 
    As with schemas 1 and 2, an admin writes the lowest schema that holds
    the content: schema 3 only once `publish_url` is set
-   (`fleet publish-url set <url>`, a signing command). v0.13.0 nodes refuse
-   schema 3 with "upgrade SSH KeyFlow"; upgrade every node first.
+   (`fleet publish-url set <url>`, a signing command). Nodes running
+   v0.14.0 or older refuse schema 3 with "upgrade SSH KeyFlow"; upgrade every
+   node first.
 2. **Fetch before sign.** When the accepted roster has `publish_url`, every
    signing command on an admin node (`fleet sign`, `add`, `remove`,
    `approve`, `root add|retire`, `publish-url set`) first fetches the
@@ -63,8 +64,10 @@ needs ADR 0010.
    `previous_sha256` is not its accepted version N's digest, naming
    `fleet accept --supersede <dir>`. On an admin, `--supersede` replaces its
    unpublished version with the published one after `yes` and lists the
-   nodes it added or removed that the published version lacks, so the user
-   can redo them. On a member, it accepts the published version after `yes`.
+   nodes the two versions disagree on, so the user can redo this node's
+   changes. On a member, it accepts the published version after `yes`.
+   `--supersede` applies only to chained fleets; schema 1 and 2 fleets
+   reject a fork as in v0.14.0.
 5. **Publishing stays the user's step.** After signing, the plan says to
    publish before the next approval anywhere. Publishing through Git (with
    `* -text`) gives a natural lock: a second admin's push is rejected until
@@ -96,6 +99,25 @@ All four open questions were answered with the recommended option:
    changes in the plan.**
 4. Should `fleet show` name which node holds each root? It needs a
    root-to-node mapping in the roster. **Not in this phase.**
+
+## Implementation notes (2026-12-01)
+
+Settled during implementation and the separate standards and spec reviews:
+
+- The supersede listing shows both sides of each difference: nodes only in
+  this node's version, nodes only in the published one, and changed nodes.
+  No common ancestor is stored, so it cannot tell which admin made a change.
+- A published version older than this node's accepted version means this
+  node has unpublished versions. Signing continues with a notice to publish;
+  there is nothing to fork-check.
+- `--supersede` keeps the rollback rule, so an admin with two unpublished
+  versions cannot supersede them with an older published version.
+- The fetch before signing skips the roster age warning: the fetched version
+  was just signed by another admin. `fleet sync` still applies it.
+- Between signing and publishing, a scheduled `fleet sync` on that admin
+  fails because the published version is older; it succeeds once published.
+- `fleet show` prints the publish URL. `fleet show --json` carries it in the
+  embedded roster and adds no top-level field.
 
 ## Scope
 
