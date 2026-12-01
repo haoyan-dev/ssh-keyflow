@@ -33,7 +33,7 @@ Development builds report the version `dev`. When trying changing operations, pr
 2. Investigate, then write a spec and tickets. Before design or code investigation, check the [glossary](docs/en/reference/glossary.md) and the [related ADRs](docs/adr/README.md) (Japanese).
 3. Implement the change and update the necessary documentation in the same PR. For where documents go and what information they own, see [Maintaining documentation](docs/en/maintaining/documentation.md).
 4. Run the affected checks, and review conformance to the standards and conformance to the spec separately. Confirm that review findings are resolved.
-5. Record the problem, the changes, the full commit SHA you verified, the environment, the results and what was not verified in the PR. Merge only after the required CI and reviews pass.
+5. Record the problem, the changes, the full commit SHA you verified, the environment, the results and what was not verified in the PR. Follow the items of the PR template. Merge only after the required CI and reviews pass.
 
 ## Verification
 
@@ -55,7 +55,7 @@ python scripts/test_installers.py -v
 python scripts/test_installer_profiles.py -v
 ```
 
-For documentation-only changes, run the link check and verify the procedures and commands. If you change a translated page such as the README or a guide, update the [English and Chinese versions](docs/en/maintaining/documentation.md#language-layout) in the same PR, or explicitly mark them as awaiting update. If you change the implementation, dependencies, packaging or installers, run the corresponding tests, and if the packaging inputs change, also apply the six-target build from the [release guide](docs/en/maintaining/releases.md). Required CI checks must pass regardless of the type of change.
+For documentation-only changes, run the link check and verify the procedures and commands. If you change a translated page such as the README or a guide, update the [English and Chinese versions](docs/en/maintaining/documentation.md#language-layout) in the same PR, or explicitly mark them as awaiting update. If you change the implementation, dependencies, packaging or installers, run the corresponding tests, and if the packaging inputs change, also apply the six-target build from the [release guide](docs/en/maintaining/releases.md). Required CI checks must pass regardless of the type of change. CI (Verify) runs once per push to a PR and on pushes to `main`, with the jobs `docs`, `test` (ubuntu, macos and windows) and `crossbuild`. A newer push to the same PR cancels the older run.
 
 Record verification results that will be referred to later in [docs/verification.md](docs/verification.md) (Japanese), with the target SHA, environment, results and limits. Keep cross-builds, runs on real hardware and actual SSH connection checks distinct from each other.
 
