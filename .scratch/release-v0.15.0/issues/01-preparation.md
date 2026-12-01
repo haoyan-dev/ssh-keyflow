@@ -1,0 +1,21 @@
+Status: ready-for-agent
+Blocked by: none
+
+# 01: Prepare and integrate v0.15.0
+
+Complete spec criterion 1 and separate standards/specification reviews.
+Use the tested source SHA, not a self-referential preparation commit SHA.
+Reuse evidence only when the inputs and conditions support it.
+
+Also set the merged `fleet-co-admin` spec to `ready-for-human`.
+
+## Comments
+
+- 2026-12-01: preparation written on `docs/release-v0.15.0-prep` against
+  the tested source `0a613b7db04046fd729c4ac7d3e973508bec0b3c`.
+  - Added the notes and the record in `docs/verification.md`.
+  - Changed the co-admin "unreleased" notices to v0.15.0 in all three locales.
+  - Set the `fleet-co-admin` spec to `ready-for-human`.
+  - Local Go, script and packaging checks passed on a clean worktree of
+    `0a613b7`. Docs checks passed on the preparation tree.
+  - Standards and spec reviews are pending.

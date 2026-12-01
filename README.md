@@ -14,6 +14,7 @@
 - v0.12.0以降：署名した名簿をファイルで受け渡すフリート同期（`node` / `fleet`、OpenSSH 8.4以上。[手順](docs/guides/fleet.md)）。
 - v0.13.0以降：名簿のSSHファイルへの適用（`fleet apply`）、合言葉による参加（`fleet approve` / `fleet join`）、HTTPSでの同期（`fleet sync`）、ノードの除外とルート鍵の予備・更新（`fleet remove` / `fleet root`）。
 - v0.14.0以降：フリートを離れる（`fleet leave`）。誤って `fleet init` を実行したノードの復旧など。
+- v0.15.0以降：複数の管理ノード（共同管理ノード）からの承認と署名（`fleet publish-url set`、署名前の取得、`fleet accept --supersede`）。
 
 アプリはSSH接続、リモート登録、SSH configや `authorized_keys` の編集を行いません（v0.13.0以降の `fleet apply` が書き込む管理ブロックと印付きのIncludeを除く）。公開鍵の配置は利用者が行います。管理からの削除は鍵ファイルの削除・SSHアクセスの失効とは別の操作です。v0.11.0で接続先・手動設定ガイド・ホスト鍵の固定・TUI・公開鍵のみの取り込みを廃止しました（[移行](docs/guides/data-and-recovery.md#v0100以前からの移行)）。
 

@@ -2931,7 +2931,8 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - this record adds the cross-OS `go vet`, the clean worktree, the script
     invocation, the skipped Go tests and the full PR #58 scope;
   - step 8 of the fleet guide uses the "added in v0.14.0" wording of steps
-    5 to 7 in all three locales., refresh `main` and compare its candidate with
+    5 to 7 in all three locales.
+- After this preparation merges, refresh `main` and compare its candidate with
   the tested source. Preparation-only records and notes may reuse unchanged
   check inputs. Rerun the documentation checks and require passing candidate
   CI. Record the exact candidate and the comparison in the annotated tag
@@ -3068,3 +3069,112 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
+
+## 2026-12-01: v0.15.0 release preparation
+
+- Proposed version: **v0.15.0**. The previous highest published stable release
+  is **v0.14.0** (tag `v0.14.0`,
+  `79f06c2b4bc80b3c870851eb85b7f7880f300aec`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version; the latest release is v0.14.0.
+  - v0.15.0 was unreserved locally and remotely.
+- Version rationale: since v0.14.0 the release adds co-admin nodes (PR #60).
+  The v0.14.0 audit record (PR #62) and the record of the `main` ruleset and
+  merge settings (PR #63) are included as well.
+  - New command: `fleet publish-url set`. New flags: `--offline` on the
+    signing commands and `fleet accept --supersede`.
+  - Roster schema 3 adds `publish_url` and `previous_sha256`. Schema 3 is
+    written only after `fleet publish-url set`; a fleet without a publish URL
+    keeps its v0.14.0 roster and state.
+  - Admin nodes fetch the published roster before signing, detect forks, and
+    `fleet sync` on an admin node now syncs instead of refusing.
+  - No existing command, flag, exit code, JSON field, configuration or state
+    schema changed incompatibly (`git diff v0.14.0 0a613b7` changes no
+    `go.mod`, `go.sum`, `THIRD_PARTY_NOTICES.txt`, script, installer or
+    workflow; its only JSON tag lines are a realignment of existing fields).
+  - Migration: v0.14.0 and earlier reject schema 3, so every node must be
+    upgraded before `fleet publish-url set`. A downgrade after accepting
+    schema 3 needs the `state.json` backup.
+
+  In 0.x development a compatible feature increments MINOR and resets PATCH.
+  This is not a 1.0.0 readiness decision.
+- Full tested source: `0a613b7db04046fd729c4ac7d3e973508bec0b3c`, the
+  integrated `main` after PR #63.
+  - The Go, script and packaging checks ran on a clean detached worktree of
+    that commit (`git status` empty before and after). The preparation changes
+    only documentation and `.scratch`, so these results apply unchanged to the
+    preparation tree.
+  - This preparation adds the release tracker and notes, this record, and
+    tracker status fixes, and changes user documentation only:
+    - the co-admin "unreleased" notices become "v0.15.0 and later" in
+      Japanese, English and Simplified Chinese (glossary, contract, fleet
+      guide, CLI guide), with the renamed headings and their anchors. The old
+      "unreleased" anchors were never in a published release, so no link to a
+      published heading breaks;
+    - the contract states that a fleet without a publish URL keeps its
+      v0.14.0 rosters, state and behaviour, except admin `fleet sync`;
+    - ADR 0010 records the implementing version, and the READMEs list the
+      co-admin commands;
+    - a glitch in the v0.14.0 preparation record's next-gate bullet is fixed.
+
+    No code, test, script, workflow, dependency or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.15.0/release-notes.md](../.scratch/release-v0.15.0/release-notes.md),
+    the path the release workflow publishes for a stable tag. They cover
+    changes since v0.14.0, adoption and downgrade, the known loss limit,
+    installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.10,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (341 tests and subtests passed in 8 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64; `gofmt -l` on the committed files was empty;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
+    `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50)
+    and `scripts/test_installer_profiles.py` (30);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory that was then
+    deleted; nothing was published.
+
+  `test_release.py`, `test_audit_release.py` and
+  `test_installer_profiles.py` import sibling scripts, so they were run with
+  `python -s -E`; the other scripts ran with `python -I`.
+- Because the preparation changes documentation, `scripts/test_docs.py` and
+  `scripts/check_docs.py` were rerun on the preparation tree and exited 0
+  (26 tests; 55 pages, 13 page sets, 26 complete translations, 0 stale,
+  0 Japanese fallbacks). No "unreleased" notice about co-admin nodes remains
+  in the three locales.
+- The tag workflow builds its own six-target matrix and runs the native smoke
+  test on each target, so the matrix is not duplicated locally beyond the
+  packaging check.
+- Required CI on the tested source passed: the `main` push run
+  `46636017385` on `0a613b7` (test on ubuntu-latest, windows-latest and
+  macos-latest, crossbuild and docs). PR #60's run `46632607801` on `e67927a`
+  and PR #63's run `46634319796` on `2b88296` passed before they merged.
+- Reviews of the release content: PR #60 had separate standards and spec
+  reviews before merging, with their resolved findings recorded in
+  `.scratch/fleet-co-admin`. The one gap left open, changes lost without
+  warning over plain HTTPS hosting, is documented as a known limit and
+  tracked in `.scratch/fleet-co-admin/issues/06-unpublished-versions-loss.md`.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag
+  (created with `--cleanup=verbatim`), the published notes and the audit.
+- Limits:
+  - Co-admin flows ran with two admin nodes on temporary homes against a local
+    TLS test server (`httptest.NewTLSServer`); nothing ran against a real
+    published site or real user state.
+  - Confirmation prompts were covered by tests with scripted input, not a live
+    terminal.
+  - Known limit: over plain HTTPS hosting, versions signed but never
+    published can be lost without warning (ticket 06).
+  - No native local runs on macOS, Linux or arm64. CI ran the tests on three
+    OSes; the release workflow's smoke jobs run the published archives
+    natively after publication.
+  - The English and Simplified Chinese documentation was written by a model
+    from the Japanese source.
+  - Published-asset checks follow publication in a separate audit PR.
