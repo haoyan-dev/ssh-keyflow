@@ -276,9 +276,9 @@ func (options JoinOptions) approve(ctx context.Context, request joinRequest) (st
 		return state.State{}, err
 	}
 	fleet := options.FleetOptions
-	if err := runFleetChange(fleet, func(document state.State) (fleetChange, error) {
+	if err := runSigningChange(ctx, fleet, func(document state.State) (fleetChange, error) {
 		return fleet.planAdd(ctx, document, workspace)
-	})(ctx); err != nil {
+	}); err != nil {
 		return state.State{}, err
 	}
 	document, err := state.Load(options.Home)

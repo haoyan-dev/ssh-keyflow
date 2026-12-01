@@ -176,8 +176,8 @@ func (options FleetOptions) planEdit(ctx context.Context, document state.State, 
 func (edit rosterEdit) describe(output io.Writer) error {
 	// A schema 1 roster has one root: the signing root.
 	roots := max(len(edit.next.Roots), 1)
-	_, err := fmt.Fprintf(output, "Sign roster version %d of fleet %s (%d nodes, %d roots)\nssh-keygen: %s\n%sNo SSH file is written.\n",
-		edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots, edit.keygen, edit.text)
+	_, err := fmt.Fprintf(output, "Sign roster version %d of fleet %s (%d nodes, %d roots)\nssh-keygen: %s\n%s%sNo SSH file is written.\n",
+		edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots, edit.keygen, edit.text, publishNote(edit.next))
 	return err
 }
 
@@ -194,10 +194,10 @@ func runEdit(ctx context.Context, options FleetOptions, change editChange) error
 	if err := options.defaults(); err != nil {
 		return err
 	}
-	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+	return runSigningChange(ctx, options, func(document state.State) (fleetChange, error) {
 		edit, err := options.planEdit(ctx, document, change)
 		return edit, err
-	})(ctx)
+	})
 }
 
 // RemoveNode is `fleet remove <node>`: it signs the next roster version
@@ -413,7 +413,7 @@ func (plan rootUsePlan) describe(output io.Writer) error {
 	if plan.previous != nil {
 		fmt.Fprintf(&text, "Replaces the signing key %s (%s); that root stays pinned until fleet root retire.\n", plan.previous.Fingerprint, plan.previous.PrivatePath)
 	} else {
-		text.WriteString("This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key, and fleet sync refuses it.\n")
+		text.WriteString("This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key; fleet sync accepts other admin nodes' newer versions.\n")
 	}
 	text.WriteString("Nothing is signed now; the next signing command asks for this key's passphrase. Only state.json changes; no SSH file is written.\n")
 	_, err := io.WriteString(output, text.String())

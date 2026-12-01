@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -69,6 +70,16 @@ type FleetOptions struct {
 	AbandonFleet bool
 	// System is the platform `fleet apply` writes for; nil is this machine.
 	System *ApplySystem
+	// Offline is --offline of the signing commands: sign without first
+	// fetching the version published at the roster's publish_url.
+	Offline bool
+	// Supersede is `fleet accept --supersede`: replace this node's accepted
+	// version with a forked one, after a yes.
+	Supersede bool
+	// Client replaces the HTTPS client of fleet sync and of the fetch before
+	// signing, such as a TLS test server's; its redirect policy is replaced
+	// by sync's.
+	Client *http.Client
 }
 
 // requireMaxAge rejects a missing MaxAge (fleet accept, join and sync).
@@ -750,6 +761,7 @@ func (plan signPlan) describe(output io.Writer) error {
 	if plan.added {
 		fmt.Fprintf(&text, "Compare the name, roles and fingerprints with node show on %s before typing yes.\n", plan.node.Name)
 	}
+	text.WriteString(publishNote(plan.next))
 	text.WriteString("No SSH file is written.\n")
 	_, err := io.WriteString(output, text.String())
 	return err
@@ -776,10 +788,10 @@ func SignFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
-	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+	return runSigningChange(ctx, options, func(document state.State) (fleetChange, error) {
 		plan, err := options.planSign(ctx, document)
 		return plan, err
-	})(ctx)
+	})
 }
 
 // FleetView is the automation-facing `fleet show --json` document

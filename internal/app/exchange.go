@@ -218,14 +218,16 @@ func readRegular(path string, limit int64) ([]byte, error) {
 // AddNode adds or replaces the node in `<dir>/node.json` on the admin node
 // and signs the next roster version, after a terminal yes.
 func AddNode(ctx context.Context, options FleetOptions) error {
-	return runDirectoryChange(ctx, options, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, runSigningChange, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAdd(ctx, document, directory)
 		return plan, err
 	})
 }
 
-// runDirectoryChange runs a fleet change that reads `<dir>`, after checking it.
-func runDirectoryChange(ctx context.Context, options FleetOptions, plan func(state.State, string) (fleetChange, error)) error {
+// runDirectoryChange runs a fleet change that reads `<dir>`, after checking
+// it, with run (runSigningChange for a signing command).
+func runDirectoryChange(ctx context.Context, options FleetOptions, run func(context.Context, FleetOptions, func(state.State) (fleetChange, error)) error,
+	plan func(state.State, string) (fleetChange, error)) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
@@ -233,9 +235,14 @@ func runDirectoryChange(ctx context.Context, options FleetOptions, plan func(sta
 	if err != nil {
 		return err
 	}
-	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+	return run(ctx, options, func(document state.State) (fleetChange, error) {
 		return plan(document, directory)
-	})(ctx)
+	})
+}
+
+// runChange runs a fleet change that signs nothing.
+func runChange(ctx context.Context, options FleetOptions, plan func(state.State) (fleetChange, error)) error {
+	return runFleetChange(options, plan)(ctx)
 }
 
 func (options FleetOptions) planAdd(ctx context.Context, document state.State, directory string) (signPlan, error) {
@@ -348,6 +355,44 @@ type acceptPlan struct {
 }
 
 func (options FleetOptions) planAccept(ctx context.Context, document state.State, directory string) (acceptPlan, error) {
+	plan, err := options.verifyRoster(ctx, document, directory)
+	if err != nil {
+		return acceptPlan{}, err
+	}
+	if err := plan.checkVersion(document.Fleet); err != nil {
+		return acceptPlan{}, err
+	}
+	plan.warning = roster.AgeWarning(plan.received, options.MaxAge, time.Now())
+	return plan, nil
+}
+
+// checkVersion compares the verified roster with the accepted one, if any: an
+// older version is a rollback and the same version must be the same bytes.
+// It sets same and previous.
+func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
+	if fleet == nil || fleet.Accepted == nil {
+		return nil
+	}
+	accepted := fleet.Accepted
+	switch {
+	case plan.received.Version < accepted.Version:
+		return fmt.Errorf("roster version %d is older than the accepted version %d (rollback); rejected", plan.received.Version, accepted.Version)
+	case plan.received.Version == accepted.Version && rosterDigest(plan.data) != accepted.SHA256:
+		return fmt.Errorf("roster version %d differs from the accepted roster of the same version (SHA-256 %s); rejected", accepted.Version, accepted.SHA256)
+	}
+	plan.same = plan.received.Version == accepted.Version
+	previous, err := roster.Parse([]byte(accepted.Roster))
+	if err != nil {
+		return fmt.Errorf("accepted roster: %w", err)
+	}
+	plan.previous = &previous
+	return nil
+}
+
+// verifyRoster reads the three files in directory and verifies the roster's
+// signature, fleet and roots against the pins of document, without comparing
+// versions.
+func (options FleetOptions) verifyRoster(ctx context.Context, document state.State, directory string) (acceptPlan, error) {
 	files, err := readRosterFiles(directory)
 	if err != nil {
 		return acceptPlan{}, err
@@ -404,22 +449,6 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 	if plan.change, err = compareRoots(fleet, plan.roots); err != nil {
 		return acceptPlan{}, err
 	}
-	if fleet != nil && fleet.Accepted != nil {
-		accepted := fleet.Accepted
-		switch {
-		case plan.received.Version < accepted.Version:
-			return acceptPlan{}, fmt.Errorf("roster version %d is older than the accepted version %d (rollback); rejected", plan.received.Version, accepted.Version)
-		case plan.received.Version == accepted.Version && rosterDigest(plan.data) != accepted.SHA256:
-			return acceptPlan{}, fmt.Errorf("roster version %d differs from the accepted roster of the same version (SHA-256 %s); rejected", accepted.Version, accepted.SHA256)
-		}
-		plan.same = plan.received.Version == accepted.Version
-		previous, err := roster.Parse([]byte(accepted.Roster))
-		if err != nil {
-			return acceptPlan{}, fmt.Errorf("accepted roster: %w", err)
-		}
-		plan.previous = &previous
-	}
-	plan.warning = roster.AgeWarning(plan.received, options.MaxAge, time.Now())
 	return plan, nil
 }
 
@@ -515,16 +544,25 @@ func (plan acceptPlan) label() string {
 	return fmt.Sprintf("Type yes to accept roster version %d:", plan.received.Version)
 }
 
-func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
+// acceptInto makes the verified roster fleet's accepted roster; the pins
+// follow its roots. It does not save.
+func (plan acceptPlan) acceptInto(fleet *state.Fleet) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := followRoots(fleet, plan.roots, now); err != nil {
+		return err
+	}
+	fleet.Accepted = &state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
+		Signature: plan.signature, AcceptedAt: now}
+	return nil
+}
+
+func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
 	if plan.pin == pinFirst {
 		document.Fleet = &state.Fleet{ID: plan.received.FleetID}
 	}
-	if err := followRoots(document.Fleet, plan.roots, now); err != nil {
+	if err := plan.acceptInto(document.Fleet); err != nil {
 		return err
 	}
-	document.Fleet.Accepted = &state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
-		Signature: plan.signature, AcceptedAt: now}
 	if err := store.Save(*document); err != nil {
 		return err
 	}
@@ -543,7 +581,7 @@ func AcceptFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.requireMaxAge(); err != nil {
 		return err
 	}
-	return runDirectoryChange(ctx, options, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, runChange, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAccept(ctx, document, directory)
 		return plan, err
 	})

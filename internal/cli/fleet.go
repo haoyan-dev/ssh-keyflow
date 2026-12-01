@@ -80,7 +80,15 @@ func targetCommand(options Options, need terminalNeed, use, short string, check 
 		command.PreRunE = func(_ *cobra.Command, arguments []string) error { return check(arguments[0]) }
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	if need == signingTerminal {
+		offlineFlag(command, request)
+	}
 	return command
+}
+
+// offlineFlag adds --offline to a signing command.
+func offlineFlag(command *cobra.Command, request *app.FleetOptions) {
+	command.Flags().BoolVar(&request.Offline, "offline", false, "Sign without first fetching the version published at the roster's publish URL; risks a fork")
 }
 
 // maxAgeFlag adds --max-age and returns a check that converts it; a value
@@ -138,6 +146,9 @@ func directoryCommand(options Options, request *app.FleetOptions, need terminalN
 		}),
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	if need == signingTerminal {
+		offlineFlag(command, request)
+	}
 	return command
 }
 
@@ -255,6 +266,7 @@ func fleetSignCommand(options Options) *cobra.Command {
 		}),
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	offlineFlag(command, request)
 	return command
 }
 
@@ -320,6 +332,7 @@ func fleetApproveCommand(options Options) *cobra.Command {
 	}
 	command.Flags().StringVar(&request.Listen, "listen", fmt.Sprintf(":%d", app.JoinPort), "TCP address to listen on")
 	command.Flags().DurationVar(&request.Timeout, "timeout", defaultJoinTimeout, "How long to wait for the joining node (1m to 1h)")
+	offlineFlag(command, &request.FleetOptions)
 	return command
 }
 

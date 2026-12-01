@@ -1,8 +1,14 @@
 package app_test
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +19,47 @@ import (
 func digestOf(text string) string {
 	digest := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(digest[:])
+}
+
+// signOn runs a signing command on home after a yes, with configure applied.
+func signOn(t *testing.T, home string, runner app.Runner, configure func(*app.FleetOptions), run func(context.Context, app.FleetOptions) error) (string, string, error) {
+	t.Helper()
+	options, out, errs := fleetOptions(home, runner, true)
+	configure(&options)
+	err := run(context.Background(), options)
+	return out.String(), errs.String(), err
+}
+
+// memberHome is a client node named name with public key line key.
+func memberHome(t *testing.T, name, key string) string {
+	t.Helper()
+	home := tempHome(t)
+	imported(t, home, name, key)
+	if out, err := setNode(t, home, app.NodeRequest{Name: name, Roles: []string{"client"}, Key: name}, true); err != nil {
+		t.Fatal(out, err)
+	}
+	return home
+}
+
+// nodeExport writes node export of home to a new directory.
+func nodeExport(t *testing.T, home string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "node")
+	if err := app.ExportNode(app.ExportOptions{Home: home, Out: dir, Output: &bytes.Buffer{}}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// publish replaces the published export in site with home's fleet export.
+func publish(t *testing.T, home, site string) {
+	t.Helper()
+	if err := os.RemoveAll(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: site, Output: &bytes.Buffer{}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // fleet publish-url set signs schema 3 with previous_sha256; until then the
@@ -51,9 +98,12 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 		t.Fatalf("publish-url set should sign schema 3 chained to version 2: %+v", signed)
 	}
 
-	// The same URL again is refused before signing.
+	// The same URL again is refused before signing (offline: keys.example
+	// serves nothing).
 	before = read(t, statePath(admin))
-	if _, err := edit(t, app.SetPublishURL, admin, runner, "https://keys.example/fleet/", true, false); err == nil || !strings.Contains(err.Error(), "already the publish URL") {
+	if _, _, err := signOn(t, admin, runner, func(options *app.FleetOptions) {
+		options.Target, options.Offline = "https://keys.example/fleet/", true
+	}, app.SetPublishURL); err == nil || !strings.Contains(err.Error(), "already the publish URL") {
 		t.Fatal(err)
 	}
 	unchanged(t, admin, before, "the same publish URL")
@@ -72,4 +122,140 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
+}
+
+// Two admin nodes, A (root A) and B (the backup root), share one publish URL:
+// each signing command fetches the published export first and signs on top
+// of a newer chained version.
+func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
+	a, runnerA := joinAdmin(t)
+	rootA := load(t, a).Fleet.RootKey.Fingerprint
+	backup := generateKey(t, "ed25519", "backup-pass-2")
+	runnerB := newKeygenRunner(t, always("backup-pass-2"))
+	site := filepath.Join(t.TempDir(), "site")
+	url, client, requests := serveDir(t, site)
+	online := func(more func(*app.FleetOptions)) func(*app.FleetOptions) {
+		return func(options *app.FleetOptions) {
+			options.Client = client
+			more(options)
+		}
+	}
+	addNode := func(dir string) func(*app.FleetOptions) {
+		return online(func(options *app.FleetOptions) { options.Dir = dir })
+	}
+
+	// Versions 2 to 4 on A: the backup root, node desk (B), the publish URL.
+	b := memberHome(t, "desk", otherPublicKey)
+	if out, err := edit(t, app.AddRoot, a, runnerA, backup+".pub", true, false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, _, err := signOn(t, a, runnerA, addNode(nodeExport(t, b)), app.AddNode); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = url }), app.SetPublishURL); err != nil ||
+		!strings.Contains(out, "After signing, publish this version at "+url+" with fleet export") {
+		t.Fatal(err, out)
+	}
+	if requests.Load() != 0 {
+		t.Fatal("signing before the publish URL was set fetched it", requests.Load())
+	}
+	publish(t, a, site)
+
+	// B accepts version 4 and signs with the backup root.
+	if out, err := acceptExport(t, b, exportFleet(t, a), false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := edit(t, app.UseRoot, b, runnerB, backup, true, false); err != nil {
+		t.Fatal(err, out)
+	}
+
+	// A signs version 5 on top of the published version 4, its own.
+	spare := memberHome(t, "spare", edKey(5)+" spare@example")
+	out, _, err := signOn(t, a, runnerA, addNode(nodeExport(t, spare)), app.AddNode)
+	if err != nil || !strings.Contains(out, "Roster version 4 published at "+url+" is this node's accepted version.") ||
+		!strings.Contains(out, "Signed and accepted roster version 5") || requests.Load() == 0 {
+		t.Fatal(err, out)
+	}
+	publish(t, a, site)
+	version5 := load(t, a).Fleet.Accepted.Roster
+
+	// B fetches version 5, shows A's change, accepts it and chains version 6.
+	third := memberHome(t, "third", edKey(6)+" third@example")
+	out, _, err = signOn(t, b, runnerB, addNode(nodeExport(t, third)), app.AddNode)
+	for _, want := range []string{"Fetched roster version 5 from " + url + ", signed by root " + rootA, "Changes since accepted version 4:", "added: spare",
+		"Signed and accepted roster version 6"} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Fatalf("B lacks %q: %v\n%s", want, err, out)
+		}
+	}
+	signed := accepted(t, b)
+	names := []string{}
+	for _, node := range signed.Nodes {
+		names = append(names, node.Name)
+	}
+	if signed.Version != 6 || signed.Schema != roster.ChainSchema || signed.PreviousSHA256 != digestOf(version5) ||
+		!slices.Contains(names, "spare") || !slices.Contains(names, "third") || load(t, b).Fleet.RootKey == nil {
+		t.Fatalf("B's version 6 does not chain to A's version 5: %+v", signed)
+	}
+	publish(t, b, site)
+
+	// fleet approve on A catches up to version 6 and chains version 7.
+	phone := memberHome(t, "phone", edKey(7)+" phone@example")
+	result := joinSession(t, a, runnerA, true, phone, joinCode, true, func(options *app.FleetOptions) { options.Client = client })
+	if result.approveErr != nil || result.joinErr != nil {
+		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
+	}
+	for _, want := range []string{"Fetched roster version 6 from " + url, "added: third", "The new node accepted roster version 7."} {
+		if !strings.Contains(result.approveOut, want) {
+			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
+		}
+	}
+	if signed := accepted(t, a); signed.Version != 7 || signed.PreviousSHA256 != digestOf(load(t, b).Fleet.Accepted.Roster) {
+		t.Fatalf("A's version 7 does not chain to B's version 6: %+v", signed)
+	}
+
+	// An older published version is a notice; the dry run signs on top of
+	// this node's version.
+	out, _, err = signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target, options.DryRun = "spare", true }), app.RemoveNode)
+	if err != nil || !strings.Contains(out, "The version published at "+url+" is 6, older than this node's accepted version 7") ||
+		!strings.Contains(out, "Sign roster version 8") || !strings.Contains(out, "Dry run: no changes made.") {
+		t.Fatal(err, out)
+	}
+	publish(t, a, site)
+
+	// A failed fetch refuses and changes nothing.
+	before := read(t, statePath(a))
+	if _, _, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Client, options.Target = &http.Client{}, "spare" }, app.RemoveNode); err == nil ||
+		!strings.Contains(err.Error(), "cannot check "+url) || !strings.Contains(err.Error(), "rerun with --offline") || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatal(err)
+	}
+	unchanged(t, a, before, "a failed fetch")
+
+	// --offline signs without fetching, with a warning.
+	fetched := requests.Load()
+	out, errs, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Offline, options.Target = true, "spare" }, app.RemoveNode)
+	if err != nil || !strings.Contains(errs, "warning: --offline: the version published at "+url+" is not checked") ||
+		accepted(t, a).Version != 8 || requests.Load() != fetched {
+		t.Fatal(err, out, errs)
+	}
+
+	// B, an admin node, syncs the published version 7 without a prompt.
+	sync, syncOut, _ := syncOptions(t, b, url, client)
+	if err := app.SyncFleet(context.Background(), sync); err != nil || !strings.Contains(syncOut.String(), "Accepted roster version 7") ||
+		load(t, b).Fleet.RootKey == nil {
+		t.Fatal(err, syncOut)
+	}
+
+	// B signs version 8 on top of the published 7: a fork with A's offline 8,
+	// which A detects before signing again.
+	if out, _, err := signOn(t, b, runnerB, online(func(options *app.FleetOptions) { options.Target = "third" }), app.RemoveNode); err != nil {
+		t.Fatal(err, out)
+	}
+	publish(t, b, site)
+	before = read(t, statePath(a))
+	if _, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = "phone" }), app.RemoveNode); err == nil ||
+		!strings.Contains(err.Error(), "differs from the accepted roster of the same version") || !strings.Contains(err.Error(), "fleet accept --supersede <dir>") {
+		t.Fatal(err)
+	}
+	unchanged(t, a, before, "a fork")
 }

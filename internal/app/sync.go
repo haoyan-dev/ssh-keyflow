@@ -27,9 +27,6 @@ type SyncOptions struct {
 	FleetOptions
 	// URL is the https:// directory holding the fleet export files.
 	URL string
-	// Client replaces the HTTPS client, such as a TLS test server's; its
-	// redirect policy is replaced by sync's.
-	Client *http.Client
 }
 
 // syncURL checks a `fleet sync` URL and adds the trailing slash.
@@ -128,16 +125,34 @@ func (plan syncPlan) apply(ctx context.Context, options FleetOptions, store *sta
 }
 
 // syncable refuses a node that sync cannot update: one with no pinned fleet
-// (sync never pins) and the admin node (it signs the roster).
+// (sync never pins). An admin node syncs another admin node's newer version.
 func syncable(document state.State) error {
-	fleet := document.Fleet
-	switch {
-	case fleet == nil || fleet.Accepted == nil:
+	if fleet := document.Fleet; fleet == nil || fleet.Accepted == nil {
 		return fmt.Errorf("this node pins no fleet; run fleet join or fleet accept once, then fleet sync")
-	case fleet.RootKey != nil:
-		return fmt.Errorf("this is the admin node of fleet %s; it signs the roster and has nothing to sync", fleet.ID)
 	}
 	return nil
+}
+
+// fetchExport fetches the three fleet export files from base into a new
+// temporary directory, which the caller removes. Only public data goes
+// there, as in fleet accept.
+func fetchExport(ctx context.Context, client *http.Client, base *url.URL) (string, error) {
+	workspace, err := os.MkdirTemp("", "ssh-keyflow-sync-")
+	if err != nil {
+		return "", err
+	}
+	client = syncClient(client)
+	for _, file := range rosterFileLimits {
+		data, err := fetch(ctx, client, base, file.name, file.limit)
+		if err == nil {
+			err = createFile(filepath.Join(workspace, file.name), data, 0600)
+		}
+		if err != nil {
+			os.RemoveAll(workspace)
+			return "", err
+		}
+	}
+	return workspace, nil
 }
 
 // SyncFleet is `fleet sync`: it fetches the fleet export files from an
@@ -162,26 +177,16 @@ func SyncFleet(ctx context.Context, options SyncOptions) error {
 	if err := syncable(document); err != nil {
 		return err
 	}
-	// Only public data goes here, as in fleet accept.
-	workspace, err := os.MkdirTemp("", "ssh-keyflow-sync-")
+	workspace, err := fetchExport(ctx, options.Client, base)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w; nothing was changed", err)
 	}
 	defer os.RemoveAll(workspace)
-	client := syncClient(options.Client)
-	for _, file := range rosterFileLimits {
-		data, err := fetch(ctx, client, base, file.name, file.limit)
-		if err != nil {
-			return fmt.Errorf("%w; nothing was changed", err)
-		}
-		if err := createFile(filepath.Join(workspace, file.name), data, 0600); err != nil {
-			return err
-		}
-	}
 	fleet := options.FleetOptions
 	fleet.RequireTerminal = nil
 	fleet.Confirm = func(string) (bool, error) { return true, nil }
-	fleet.Repin = false
+	// fleet sync never pins a new root or supersedes a fork.
+	fleet.Repin, fleet.Supersede = false, false
 	return runFleetChange(fleet, func(document state.State) (fleetChange, error) {
 		if err := syncable(document); err != nil {
 			return nil, err
