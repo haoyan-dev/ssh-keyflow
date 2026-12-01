@@ -119,8 +119,8 @@ behavior.
 
 ## Exit codes
 
-0 success, nothing to leave, or a declined dry run; 1 refusal, failure or
-decline; 2 usage.
+0 success, nothing to leave, or a dry run whose plan succeeds; 1 refusal
+(including in a dry run), failure, decline or no real terminal; 2 usage.
 
 ## Acceptance criteria
 

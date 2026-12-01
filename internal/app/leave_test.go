@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -189,6 +190,31 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	}
 	if load(t, home).Fleet != nil {
 		t.Fatal("admin with a second root did not leave")
+	}
+}
+
+// State validation already rejects an unparsable accepted roster, so leave
+// refuses when it loads the state.
+func TestFleetLeaveRefusesAnUnparsableRoster(t *testing.T) {
+	home := leaveFixture(t, false, true, false, "")
+	document := load(t, home)
+	document.Fleet.Accepted.Roster = "{"
+	digest := sha256.Sum256([]byte("{"))
+	document.Fleet.Accepted.SHA256 = hex.EncodeToString(digest[:])
+	data, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, statePath(home), string(data))
+	before := read(t, statePath(home))
+	for _, dryRun := range []bool{true, false} {
+		if out, err := leave(t, home, true, dryRun, false); err == nil || !strings.Contains(err.Error(), "accepted roster") {
+			t.Fatal("unparsable roster was not refused:", err, out)
+		}
+		unchanged(t, home, before, "a refused leave")
+		if leftDirectories(t, home) != nil {
+			t.Fatal("a refused leave moved the root key")
+		}
 	}
 }
 
