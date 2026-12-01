@@ -189,6 +189,24 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	}
 }
 
+// Both fleet init refusals for a node that pins a fleet name fleet leave.
+func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
+	home := leaveFixture(t, true, false, false, "")
+	init := func(want string) {
+		t.Helper()
+		options, _, _ := fleetOptions(home, nil, true)
+		if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), want) ||
+			!strings.Contains(err.Error(), "run fleet leave first") {
+			t.Fatal("fleet init:", err)
+		}
+	}
+	init("already accepted")
+	document := load(t, home)
+	document.Fleet.Accepted = nil
+	saveFixture(t, home, document)
+	init("without its root key")
+}
+
 func TestFleetLeaveMemberRemindsTheAdmin(t *testing.T) {
 	home := leaveFixture(t, true, false, false, "")
 	out, err := leave(t, home, true, false, false)
@@ -233,6 +251,23 @@ func TestFleetLeaveRefusesWhileApplyOutputIsPresent(t *testing.T) {
 	}
 	if load(t, home).Fleet != nil {
 		t.Fatal("fleet kept")
+	}
+}
+
+// A Windows administrator without elevation cannot check
+// administrators_authorized_keys; leave names it in a note and proceeds,
+// as fleet apply --remove reports nothing to remove there.
+func TestFleetLeaveNotesAnUncheckedAdministratorFile(t *testing.T) {
+	home := leaveFixture(t, false, true, false, "")
+	options, out := applyOptions(t, home, true)
+	options.System.Windows = true
+	options.System.Account = func() (bool, bool, error) { return true, false, nil }
+	if err := app.LeaveFleet(context.Background(), options); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out.String(), "Note: "+filepath.Join(home, "sshd", "administrators_authorized_keys")+" was not checked") ||
+		!strings.Contains(out.String(), "Left fleet "+testFleetID) || load(t, home).Fleet != nil {
+		t.Fatalf("output=%s", out)
 	}
 }
 

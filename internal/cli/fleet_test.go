@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -179,27 +180,37 @@ func acceptedFleet(test *testing.T) (home, text string) {
 
 // fleet leave with no fleet prints so and exits 0 without a prompt, a
 // terminal or storage; with a fleet it needs a terminal unless --dry-run.
+// The apply check runs on testSystem, never on the real machine.
 func TestFleetLeave(test *testing.T) {
 	home := test.TempDir()
 	for _, arguments := range [][]string{{"fleet", "leave"}, {"fleet", "leave", "--dry-run"}} {
-		if code, output, diagnostics := run(test, home, arguments...); code != 0 || output != "This node pins no fleet; nothing to leave.\n" {
+		if code, output, diagnostics := runOn(test, home, testSystem(home, "admin"), arguments...); code != 0 || output != "This node pins no fleet; nothing to leave.\n" {
 			test.Fatalf("%v: exit=%d stdout=%s stderr=%s", arguments, code, output, diagnostics)
 		}
 	}
 	assertEmptyHome(test, home)
 
 	home, _ = acceptedFleet(test)
+	system := testSystem(home, "admin")
 	before := tree(test, home)
-	code, _, diagnostics := run(test, home, "fleet", "leave")
+	code, _, diagnostics := runOn(test, home, system, "fleet", "leave")
 	if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {
 		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
 	}
-	code, output, diagnostics := run(test, home, "fleet", "leave", "--dry-run")
+	code, output, diagnostics := runOn(test, home, system, "fleet", "leave", "--dry-run")
 	if code != 0 || !strings.Contains(output, "Leave fleet fleet-") || !strings.Contains(output, "Dry run: no changes made.") {
 		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
+	// The double reaches the planner: a failing account lookup refuses.
+	windows := testSystem(home, "admin")
+	windows.Windows = true
+	windows.Account = func() (bool, bool, error) { return false, false, errors.New("groups unavailable") }
+	code, _, diagnostics = runOn(test, home, windows, "fleet", "leave", "--dry-run")
+	if code != 1 || !strings.Contains(diagnostics, "groups unavailable") || !strings.Contains(diagnostics, "fleet apply --remove") {
+		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
+	}
 	if !reflect.DeepEqual(before, tree(test, home)) {
-		test.Fatal("fleet leave without a terminal or with --dry-run changed files")
+		test.Fatal("fleet leave without a terminal, with --dry-run or refused changed files")
 	}
 }
 

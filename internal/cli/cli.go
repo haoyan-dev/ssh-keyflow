@@ -22,6 +22,9 @@ type Options struct {
 	Output  io.Writer
 	Error   io.Writer
 	Runner  app.Runner
+	// System is the platform fleet commands check applied files on; nil is
+	// this machine. Tests set it so they never read the real system.
+	System *app.ApplySystem
 }
 
 // Run is the CLI entry point. It returns the process exit status.

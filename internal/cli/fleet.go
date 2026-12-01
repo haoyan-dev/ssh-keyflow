@@ -205,6 +205,7 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 		}
 		fleet := *request
 		fleet.Home, fleet.Input, fleet.Output, fleet.Error, fleet.Runner = home, options.Input, options.Output, options.Error, options.Runner
+		fleet.System = options.System
 		if need != noTerminal {
 			fleet.Confirm = func(string) (bool, error) { return app.ReadConfirmation(options.Input) }
 		}

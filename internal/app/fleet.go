@@ -496,9 +496,9 @@ func (options FleetOptions) planInit(ctx context.Context, document state.State) 
 		}
 		plan.private, plan.public = private, public
 	case fleet.Accepted != nil:
-		return initPlan{}, fmt.Errorf("this node already accepted fleet %s; fleet init runs once", fleet.ID)
+		return initPlan{}, fmt.Errorf("this node already accepted fleet %s; fleet init runs once; to start a new fleet, run fleet leave first", fleet.ID)
 	case fleet.RootKey == nil:
-		return initPlan{}, fmt.Errorf("this node already pins fleet %s without its root key; fleet init runs on the admin node only", fleet.ID)
+		return initPlan{}, fmt.Errorf("this node already pins fleet %s without its root key; fleet init runs on the admin node only; to start a new fleet, run fleet leave first", fleet.ID)
 	default:
 		if err := checkRootKey(*fleet); err != nil {
 			return initPlan{}, err
