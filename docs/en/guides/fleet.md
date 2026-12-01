@@ -237,7 +237,7 @@ ssh-keyflow fleet accept --repin ./roster
 
 ## 8. Leave a fleet (v0.14.0 and later)
 
-This step applies to v0.14.0 and later, and is not in v0.13.0 or earlier. It removes this node's fleet from its state so the node can run `fleet init` or `fleet join` for another fleet. If you ran `fleet init` by mistake, follow [Troubleshooting](troubleshooting.md#i-ran-fleet-init-by-mistake-v0140-and-later).
+This step was added in v0.14.0 and is not in v0.13.0 or earlier. It removes this node's fleet from its state so the node can run `fleet init` or `fleet join` for another fleet. If you ran `fleet init` by mistake, follow [Troubleshooting](troubleshooting.md#i-ran-fleet-init-by-mistake-v0140-and-later).
 
 On a node where you ran `fleet apply`, remove what it wrote first. `fleet leave` writes no SSH files, and while they remain it refuses and points to `fleet apply --remove`.
 

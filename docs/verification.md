@@ -2860,22 +2860,26 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `THIRD_PARTY_NOTICES.txt` or installer).
   - PR #58 changes `.github/workflows/ci.yml` (CI triggers and concurrency)
     and `release.yml` (prepared notes with a source section, and the
-    post-publication audit and native smoke jobs), plus `scripts/`. The build
-    step and its flags are unchanged.
+    post-publication audit and native smoke jobs), `scripts/`, the pull
+    request template, and the maintainer documentation (CONTRIBUTING and the
+    release guides). The build step and its flags are unchanged.
 
   In 0.x development a compatible feature increments MINOR and resets PATCH.
   This is not a 1.0.0 readiness decision.
 - Full tested source: `e9d3b8b65d4553e2b9ffd397d54b0db229690e08`, the
   integrated `main` after PR #59.
-  - The Go, script and packaging checks ran on that commit before the
-    preparation edits touched any code input; the preparation changes only
-    documentation and `.scratch`.
+  - The Go, script and packaging checks ran on a clean detached worktree of
+    that commit (`git status` empty before and after). The preparation changes
+    only documentation and `.scratch`, so these results apply unchanged to the
+    preparation tree.
   - This preparation adds the release tracker and notes, this record, and
     tracker status fixes, and changes user documentation only:
     - the `fleet leave` "unreleased" notices become "v0.14.0 and later" in
       Japanese, English and Simplified Chinese, with the renamed headings and
       their anchors (contract, fleet guide step 8, CLI guide, the
-      troubleshooting entry for a mistaken `fleet init`);
+      troubleshooting entry for a mistaken `fleet init`). The old
+      "unreleased" anchors were never in a published release, so no link to a
+      published heading breaks;
     - the READMEs list `fleet leave`.
 
     No code, test, script, workflow, dependency or installer changes.
@@ -2887,13 +2891,22 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 - Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.10,
   OpenSSH_10.2p1 (OpenSSL 3.5.5).
 - Fresh local checks on the tested source all exited 0:
-  - `go test -count=1 ./...` (313 tests in 8 packages) and `go vet ./...`;
+  - `go test -count=1 ./...` (313 tests and subtests passed in 8 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64;
   - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
     `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50)
     and `scripts/test_installer_profiles.py` (30);
   - `scripts/package_release.py --version v0.0.0-check`, which built six
     archives plus `SHA256SUMS` into a temporary directory that was then
     deleted; nothing was published.
+
+  `test_release.py`, `test_audit_release.py` and
+  `test_installer_profiles.py` import sibling scripts, so they were run with
+  `python -s -E`; the other scripts ran with `python -I`.
 - Because the preparation changes documentation, `scripts/test_docs.py` and
   `scripts/check_docs.py` were rerun on the preparation tree and exited 0
   (26 tests; 54 pages, 13 page sets, 26 complete translations, 0 stale, 0
@@ -2909,7 +2922,16 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 - Reviews of the release content: PR #58 and PR #59 each had separate
   standards and spec reviews before merging, with their resolved findings
   recorded in `.scratch/release-automation` and `.scratch/fleet-leave`.
-- After this preparation merges, refresh `main` and compare its candidate with
+- Standards and spec reviews of this preparation (on `b47f1b5`, separate
+  contexts): no hard violations, no scope creep, and the notes' claims match
+  `e9d3b8b`. Fixed findings:
+  - the notes now list every `fleet leave` refusal (unreadable roster,
+    `fleet/` not a plain directory) and say that moved files are put back
+    where possible;
+  - this record adds the cross-OS `go vet`, the clean worktree, the script
+    invocation, the skipped Go tests and the full PR #58 scope;
+  - step 8 of the fleet guide uses the "added in v0.14.0" wording of steps
+    5 to 7 in all three locales., refresh `main` and compare its candidate with
   the tested source. Preparation-only records and notes may reuse unchanged
   check inputs. Rerun the documentation checks and require passing candidate
   CI. Record the exact candidate and the comparison in the annotated tag
@@ -2918,8 +2940,9 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - Confirmation prompts were covered by tests with scripted input, not a live
     terminal.
   - `fleet leave` ran on temporary homes only; nothing ran against real user
-    state. A linked `fleet/` directory was not tested (Windows links need
-    extra privileges).
+    state. `fleet leave` refuses a `fleet/` that is not a plain directory, but
+    that refusal was not exercised with a real link (Windows links need extra
+    privileges).
   - No native local runs on macOS, Linux or arm64. CI ran the tests on three
     OSes; the release workflow's smoke jobs run the published archives
     natively after publication.

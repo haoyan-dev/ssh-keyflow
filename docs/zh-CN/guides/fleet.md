@@ -237,7 +237,7 @@ ssh-keyflow fleet accept --repin ./roster
 
 ## 8. 离开机群（v0.14.0 起）
 
-此步骤适用于 v0.14.0 及更高版本，v0.13.0 及更早版本中没有。它从本节点的状态中删除机群，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`。如果误运行了 `fleet init`，请按照[故障排除](troubleshooting.md#误运行了-fleet-initv0140-起)操作。
+此步骤是 v0.14.0 加入的功能，v0.13.0 及更早版本中没有。它从本节点的状态中删除机群，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`。如果误运行了 `fleet init`，请按照[故障排除](troubleshooting.md#误运行了-fleet-initv0140-起)操作。
 
 在运行过 `fleet apply` 的节点上，请先删除它写入的内容。`fleet leave` 不写入 SSH 文件，这些内容仍在时会拒绝并提示 `fleet apply --remove`。
 

@@ -237,7 +237,7 @@ ssh-keyflow fleet accept --repin ./roster
 
 ## 8. フリートを離れる（v0.14.0以降）
 
-この手順はv0.14.0以降の機能で、v0.13.0以前の版にはありません。このノードのフリートを状態から除き、別のフリートで `fleet init` または `fleet join` を実行できるようにします。誤って `fleet init` を実行した場合の手順は[トラブルシューティング](troubleshooting.md#誤って-fleet-init-を実行したv0140以降)にあります。
+この手順はv0.14.0で加わり、v0.13.0以前の版にはありません。このノードのフリートを状態から除き、別のフリートで `fleet init` または `fleet join` を実行できるようにします。誤って `fleet init` を実行した場合の手順は[トラブルシューティング](troubleshooting.md#誤って-fleet-init-を実行したv0140以降)にあります。
 
 `fleet apply` を実行したノードでは、先に書いたものを削除します。`fleet leave` はSSHファイルを書かず、残っていれば `fleet apply --remove` を案内して拒否します。
 

@@ -15,11 +15,13 @@ State stays at schema v4, and the roster format is unchanged.
     deleted, into a new `fleet/left-<fleet-id>-<UTC time>/`. Files outside
     `fleet/` (such as a key on removable media used through
     `fleet root use`) are named in the plan and left where they are. A
-    missing file is skipped. If a move or the save fails, the moved files
-    are put back and nothing is saved.
+    missing file is skipped. If a move or the save fails, nothing is saved
+    and the moved files are put back; any file that cannot be put back is
+    named in the error for review.
   - It refuses while `fleet apply` output is still present (run
-    `fleet apply --remove` first). It never writes SSH files and contacts no
-    other node.
+    `fleet apply --remove` first), when the accepted roster cannot be read,
+    and when `fleet/` is not a plain directory (for example a link). It
+    never writes SSH files and contacts no other node.
   - It refuses on the only node that can sign a fleet with other nodes,
     because nobody could sign the fleet again. Add a backup root with
     `fleet root add` and `fleet root use` on another node first, or pass
@@ -79,8 +81,9 @@ evidence and execution conditions are in `docs/verification.md`.
 
 Confirmation prompts were covered by tests with scripted input, not a live
 terminal session. `fleet leave` was tested on temporary homes; nothing ran
-against real user state. A linked `fleet/` directory was not tested, because
-creating links on Windows needs extra privileges. Local runs were on Windows
+against real user state. `fleet leave` refuses a `fleet/` that is a link, but
+that refusal was not exercised with a real link, because creating links on
+Windows needs extra privileges. Local runs were on Windows
 amd64 with OpenSSH 10.2p1. CI ran the tests on Linux, macOS and Windows.
 Cross-builds are not native runs; the release workflow's smoke test runs each
 published archive on its own OS and CPU.

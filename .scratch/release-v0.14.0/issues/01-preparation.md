@@ -11,3 +11,10 @@ Also set the merged `fleet-leave` and `release-automation` specs and tickets
 that still say `ready-for-agent` to `ready-for-human`.
 
 ## Comments
+
+- 2026-12-01: Local checks on a clean worktree of `e9d3b8b` exited 0 (Go 313
+  passed and 2 skipped on Windows, `go vet` on six GOOS/GOARCH pairs, script
+  tests, packaging). Preparation PR #61 opened. Standards and spec reviews on
+  `b47f1b5` found no hard violations or scope creep; the notes' refusal list,
+  the restore wording, the record's evidence details and step 8 wording were
+  fixed. Merge of #61 is pending.
