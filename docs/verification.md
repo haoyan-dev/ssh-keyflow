@@ -3279,6 +3279,17 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     base64-encoded) to the temporary profile. Uninstall restored the profile
     byte for byte and left the install directory empty. The persistent user
     PATH was unchanged throughout.
+- Standards and spec reviews of this audit (on `df36c46`) ran separately.
+  - Standards: no hard violations; every step-4 item is recorded, and the
+    JSON evidence keeps the v0.14.0 key set. Fixed: the known-limit bullet
+    names the co-admin ticket by path. The repeated smoke lines and the
+    limits text duplicated in the JSON come from `audit_release.py record`
+    and match the v0.14.0 audit, so they were kept.
+  - Specification: no missing items, no scope creep and no wrong claims.
+    Matched against live state: tag object and peel, trees, diff scope, CI
+    and release workflow runs and jobs, release status and Latest, asset
+    IDs, sizes and digests, binary hashes, release body, installer hashes,
+    branch cleanup and the Go version.
 - Cleanup: the merged `docs/release-v0.15.0-prep` branch was deleted on
   `origin` by the repository's delete-after-merge setting and locally. The
   `ssh-keyflow-v015-check` worktree was removed. The downloaded audit JSON,
@@ -3295,8 +3306,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     by the tests on the tested source.
   - No real published site, live interactive confirmation, live SSH server
     or real user state.
-  - The known limit of ticket 06 (changes lost without warning over plain
-    HTTPS hosting) is unchanged in this release.
+  - The known co-admin limit
+    (`.scratch/fleet-co-admin/issues/06-unpublished-versions-loss.md`:
+    changes lost without warning over plain HTTPS hosting) is unchanged in
+    this release.
   - No production run of the POSIX installer; it is byte-identical to the
     v0.14.0 version and covered by `scripts/test_installers.py`.
   - The binaries carry go1.26.0 build metadata (the workflow uses the
