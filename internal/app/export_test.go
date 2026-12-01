@@ -11,3 +11,11 @@ func SetFetchTimeout(t *testing.T, timeout time.Duration) {
 	fetchTimeout = timeout
 	t.Cleanup(func() { fetchTimeout = previous })
 }
+
+// SetRename replaces the rename `fleet leave` moves root key files with, for
+// one test.
+func SetRename(t *testing.T, replacement func(from, to string) error) {
+	previous := rename
+	rename = replacement
+	t.Cleanup(func() { rename = previous })
+}

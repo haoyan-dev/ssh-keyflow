@@ -64,6 +64,9 @@ type FleetOptions struct {
 	DryRun bool
 	// Remove, OverwriteEdited and NoBreakGlass are the `fleet apply` flags.
 	Remove, OverwriteEdited, NoBreakGlass bool
+	// AbandonFleet is `fleet leave --abandon-fleet`: leave even when no other
+	// node could sign the fleet again.
+	AbandonFleet bool
 	// System is the platform `fleet apply` writes for; nil is this machine.
 	System *ApplySystem
 }
@@ -544,7 +547,8 @@ func (plan initPlan) describe(output io.Writer) error {
 	if plan.resume {
 		fmt.Fprintf(&text, "Finish fleet init: sign roster version 1 of fleet %s with the existing root key %s\n", plan.version1.FleetID, plan.rootFingerprint)
 	} else {
-		fmt.Fprintf(&text, "Create a fleet root key and sign roster version 1 (new fleet id)\n")
+		fmt.Fprintf(&text, "Create a new fleet: a fleet root key and roster version 1 (new fleet id)\n")
+		fmt.Fprintf(&text, "To join an existing fleet instead, run fleet join with that fleet's admin node.\n")
 		fmt.Fprintf(&text, "Root key: %s (+ .pub); state keeps only its path and fingerprint\n", plan.private)
 	}
 	fmt.Fprintf(&text, "ssh-keygen: %s\nCommon login account: %s\nRoster version 1 holds this node:\n", plan.keygen, plan.version1.LoginAccount)

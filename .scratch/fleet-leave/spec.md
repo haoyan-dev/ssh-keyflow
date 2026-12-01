@@ -57,6 +57,39 @@ The only way out today is editing `state.json` by hand.
   and that joining an existing one is `fleet join`. The `fleet join`
   refusal for a node that pins a fleet names `fleet leave`.
 
+## Decisions made while implementing (2026-12-01)
+
+- **Terminal.** `fleet leave` uses the confirmation-terminal rule of
+  `fleet accept` and `fleet root use`: the terminal is checked only once a
+  prompt is needed. With no fleet it reports and exits 0 without a terminal;
+  a refusal (applied files, orphaning guard) is reported with exit 1 before
+  the terminal check.
+- **Which files move.** A root key file moves when its path is anywhere
+  under the app's `fleet/` directory, decided per file. A root key file
+  under `fleet/` that no longer exists is named in the plan as already
+  missing and skipped, so a node whose key was deleted can still leave.
+- **Directory name.** `fleet/left-<fleet-id>-<YYYYMMDDTHHMMSSZ>/`, the same
+  UTC format as the state archive (no `:`, valid on Windows). It is created
+  exclusively; an existing directory of that name fails the move and nothing
+  is saved.
+- **Failure handling.** If a move fails, files already moved are moved back
+  and the new directory removed. If the state save fails after the moves,
+  the files are also moved back; a failure to move back is reported as
+  "requires review" with both paths.
+- **Applied files.** An error from the `fleet apply --remove` planner (for
+  example a hand-edited managed block) is also a refusal, naming
+  `fleet apply --remove`. The planner's notes (an unmarked `Include`, or on
+  Windows an administrator account without elevation, whose
+  `administrators_authorized_keys` is not checked) are printed in the leave
+  plan and do not refuse, as `fleet apply --remove` itself reports nothing
+  to remove in that case.
+- **Orphaning guard.** The root set is the pinned roots in state (pins
+  follow the accepted roster). "Another node" is a roster node whose id is
+  not this node's id. An admin whose init is unfinished (no accepted roster)
+  counts as one-node. An unparsable accepted roster refuses.
+- **Member reminder.** Shown only when the accepted roster lists this node,
+  with its roster name.
+
 ## Objective and scope
 
 In scope: `fleet leave` with `--dry-run` and `--abandon-fleet`, the init

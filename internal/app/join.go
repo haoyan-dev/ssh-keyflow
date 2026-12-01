@@ -345,7 +345,7 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 		return err
 	}
 	if document.Fleet != nil {
-		return fmt.Errorf("this node already pins fleet %s; to update its entry, run node export here, fleet add on the admin node, then fleet export and fleet accept", document.Fleet.ID)
+		return fmt.Errorf("this node already pins fleet %s; to update its entry, run node export here, fleet add on the admin node, then fleet export and fleet accept; to join another fleet, run fleet leave first", document.Fleet.ID)
 	}
 	data, err := roster.NodeFile{Format: roster.NodeFormat, Schema: roster.NodeSchema, Node: node}.Marshal()
 	if err != nil {

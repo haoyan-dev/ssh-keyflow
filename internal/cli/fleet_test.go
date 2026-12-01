@@ -52,6 +52,8 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "root", "use"},
 		{"fleet", "root", "use", "a", "b"},
 		{"fleet", "accept", "--repin"},
+		{"fleet", "leave", "extra"},
+		{"fleet", "leave", "--bogus"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -173,6 +175,32 @@ func acceptedFleet(test *testing.T) (home, text string) {
 		test.Fatal(err)
 	}
 	return home, string(data)
+}
+
+// fleet leave with no fleet prints so and exits 0 without a prompt, a
+// terminal or storage; with a fleet it needs a terminal unless --dry-run.
+func TestFleetLeave(test *testing.T) {
+	home := test.TempDir()
+	for _, arguments := range [][]string{{"fleet", "leave"}, {"fleet", "leave", "--dry-run"}} {
+		if code, output, diagnostics := run(test, home, arguments...); code != 0 || output != "This node pins no fleet; nothing to leave.\n" {
+			test.Fatalf("%v: exit=%d stdout=%s stderr=%s", arguments, code, output, diagnostics)
+		}
+	}
+	assertEmptyHome(test, home)
+
+	home, _ = acceptedFleet(test)
+	before := tree(test, home)
+	code, _, diagnostics := run(test, home, "fleet", "leave")
+	if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {
+		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
+	}
+	code, output, diagnostics := run(test, home, "fleet", "leave", "--dry-run")
+	if code != 0 || !strings.Contains(output, "Leave fleet fleet-") || !strings.Contains(output, "Dry run: no changes made.") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
+	if !reflect.DeepEqual(before, tree(test, home)) {
+		test.Fatal("fleet leave without a terminal or with --dry-run changed files")
+	}
 }
 
 func TestFleetShowJSONAndAgeWarning(test *testing.T) {

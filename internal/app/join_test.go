@@ -101,7 +101,7 @@ func TestFleetJoinAndApproveEndToEnd(t *testing.T) {
 	// A node that pins a fleet cannot join again.
 	join, _, _ := acceptOptions(t, member, "", true)
 	join.Input = strings.NewReader(joinCode + "\n")
-	if err := app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: "127.0.0.1:1"}); err == nil || !strings.Contains(err.Error(), "already pins fleet") {
+	if err := app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: "127.0.0.1:1"}); err == nil || !strings.Contains(err.Error(), "already pins fleet") || !strings.Contains(err.Error(), "run fleet leave first") {
 		t.Fatal(err)
 	}
 }

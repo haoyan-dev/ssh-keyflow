@@ -26,8 +26,21 @@ func fleetCommand(options Options) *cobra.Command {
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
 		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options),
 		targetCommand(options, signingTerminal, "remove <node-name-or-id>", "Sign the next roster version without the node (admin node)", nil, app.RemoveNode),
-		fleetRootCommand(options))
+		fleetRootCommand(options), fleetLeaveCommand(options))
 	return fleet
+}
+
+func fleetLeaveCommand(options Options) *cobra.Command {
+	request := &app.FleetOptions{}
+	command := &cobra.Command{
+		Use: "leave", Short: "Remove this node's fleet from state and move its root key files aside, to init or join another fleet", Args: cobra.NoArgs,
+		RunE: fleetChange(options, request, confirmationTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
+			return app.LeaveFleet(command.Context(), fleet)
+		}),
+	}
+	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	command.Flags().BoolVar(&request.AbandonFleet, "abandon-fleet", false, "Leave even when no other node could sign the fleet again")
+	return command
 }
 
 func fleetRootCommand(options Options) *cobra.Command {
