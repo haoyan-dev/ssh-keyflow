@@ -4,7 +4,7 @@
 
 [文档索引](../README.md)
 
-> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5（第 2 阶段）、用口令加入（第 3 阶段）、步骤 6（第 4 阶段）和步骤 7（第 5 阶段）是 v0.13.0 加入的功能，v0.12.0 及更早版本中没有。步骤 8（离开机群）是 v0.14.0 加入的功能，v0.13.0 及更早版本中没有。步骤 9（多个管理节点）是 `main` 上尚未发布的功能。
+> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5（第 2 阶段）、用口令加入（第 3 阶段）、步骤 6（第 4 阶段）和步骤 7（第 5 阶段）是 v0.13.0 加入的功能，v0.12.0 及更早版本中没有。步骤 8（离开机群）是 v0.14.0 加入的功能，v0.13.0 及更早版本中没有。步骤 9（多个管理节点）是 v0.15.0 加入的功能，v0.14.0 及更早版本中没有。
 
 机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config，应用到这些文件由步骤 5 的 `fleet apply` 完成。术语请参阅[术语表](../reference/glossary.md)。
 
@@ -217,7 +217,7 @@ ssh-keyflow fleet remove old-admin
 ssh-keyflow fleet root retire SHA256:…
 ```
 
-`fleet root use` 之后，该节点成为管理节点：`fleet sign`、`fleet add`、`fleet remove` 和 `fleet root` 会要求备用密钥的密码短语并签名。在 v0.14.0 及更早版本中，该节点上不再能运行 `fleet sync`，如果为它设置过定期同步，请删除（尚未发布的步骤 9 的版本中可以运行）。用 `fleet remove` 移除失去的管理节点，用 `fleet root retire` 退役它的根，然后把导出的 3 个文件放到同一个 HTTPS 位置。
+`fleet root use` 之后，该节点成为管理节点：`fleet sign`、`fleet add`、`fleet remove` 和 `fleet root` 会要求备用密钥的密码短语并签名。在 v0.14.0 及更早版本中，该节点上不再能运行 `fleet sync`，如果为它设置过定期同步，请删除（v0.15.0 起可以运行）。用 `fleet remove` 移除失去的管理节点，用 `fleet root retire` 退役它的根，然后把导出的 3 个文件放到同一个 HTTPS 位置。
 
 ### 移除节点
 
@@ -255,9 +255,9 @@ ssh-keyflow fleet leave
 - 离开不会改变名册，也不会通知其他节点。在有其他节点的机群中，请按计划所示，在管理节点（如果本节点曾是管理节点，则在仍能签名的节点）上运行 `fleet remove <本节点名称>`。
 - 在 Windows 上，未提升权限的 Administrators 组账户会附注未检查 `administrators_authorized_keys` 并继续。如果曾应用到该文件，请先在以管理员身份运行的终端中运行 `fleet apply --remove`。
 
-## 9. 从多个管理节点批准（未发布）
+## 9. 从多个管理节点批准（v0.15.0 起）
 
-此步骤是 `main` 上尚未发布的功能，v0.14.0 及更早版本中没有。它让选定的多台机器（共同管理节点）也能签名，例如用 `fleet approve`。每个管理节点在签名前获取已发布的名册，并在其他管理节点签署的版本之上签名。
+此步骤适用于 v0.15.0 及更高版本，v0.14.0 及更早版本中没有。它让选定的多台机器（共同管理节点）也能签名，例如用 `fleet approve`。每个管理节点在签名前获取已发布的名册，并在其他管理节点签署的版本之上签名。
 
 > **先升级所有节点**：v0.14.0 及更早版本的节点会以 `upgrade SSH KeyFlow` 拒绝带发布 URL 的名册（模式 3）。请先把所有节点升级到包含此功能的版本，再运行 `fleet publish-url set`。回退到 v0.14.0 或更早版本需要升级前复制的 `~/.ssh/ssh-keyflow/state.json`。
 
@@ -339,4 +339,4 @@ ssh-keyflow fleet accept --supersede ./published
 
 再次接受同一名册不会做任何更改。名册比 `--max-age`（默认 30 天）更旧，或创建时间超前 5 分钟以上时，会在标准错误中警告并继续处理。在管理节点上运行 `fleet sign` 会更新创建时间。
 
-准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段v0130-起)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段v0130-起)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段v0130-起)，根密钥和移除节点的规则见[第 5 阶段](../reference/application-contract.md#机群同步第-5-阶段v0130-起)，离开机群的规则见[离开机群](../reference/application-contract.md#离开机群v0140-起)，多个管理节点的规则见[共同管理节点](../reference/application-contract.md#共同管理节点未发布)。
+准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段v0130-起)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段v0130-起)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段v0130-起)，根密钥和移除节点的规则见[第 5 阶段](../reference/application-contract.md#机群同步第-5-阶段v0130-起)，离开机群的规则见[离开机群](../reference/application-contract.md#离开机群v0140-起)，多个管理节点的规则见[共同管理节点](../reference/application-contract.md#共同管理节点v0150-起)。
