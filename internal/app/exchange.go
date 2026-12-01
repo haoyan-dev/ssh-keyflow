@@ -347,7 +347,12 @@ type acceptPlan struct {
 	// previous is the accepted roster, if any.
 	previous *roster.Roster
 	// same is set when the roster is the accepted one: nothing to do.
-	same    bool
+	same bool
+	// supersede is --supersede; supersedes is set when the roster forks from
+	// the accepted one and replaces it.
+	supersede, supersedes bool
+	// admin is set when this node signs (it has a root key).
+	admin   bool
 	warning string
 	// stderr receives the age warning (roster-format 2 rule 6).
 	stderr io.Writer
@@ -367,24 +372,41 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 }
 
 // checkVersion compares the verified roster with the accepted one, if any: an
-// older version is a rollback and the same version must be the same bytes.
-// It sets same and previous.
+// older version is a rollback, the same version must be the same bytes, and
+// in a chained fleet (ADR 0010) version N+1 must name the accepted digest as
+// previous_sha256. A fork, the last two, is accepted only with --supersede
+// (plan.supersede), which sets supersedes. It sets same and previous.
 func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 	if fleet == nil || fleet.Accepted == nil {
 		return nil
 	}
 	accepted := fleet.Accepted
-	switch {
-	case plan.received.Version < accepted.Version:
+	if plan.received.Version < accepted.Version {
 		return fmt.Errorf("roster version %d is older than the accepted version %d (rollback); rejected", plan.received.Version, accepted.Version)
-	case plan.received.Version == accepted.Version && rosterDigest(plan.data) != accepted.SHA256:
-		return fmt.Errorf("roster version %d differs from the accepted roster of the same version (SHA-256 %s); rejected", accepted.Version, accepted.SHA256)
 	}
-	plan.same = plan.received.Version == accepted.Version
 	previous, err := roster.Parse([]byte(accepted.Roster))
 	if err != nil {
 		return fmt.Errorf("accepted roster: %w", err)
 	}
+	digest := rosterDigest(plan.data)
+	// A chained fleet: either roster has a publish URL (schema 3).
+	chained := previous.PublishURL != "" || plan.received.PublishURL != ""
+	var fork string
+	switch {
+	case plan.received.Version == accepted.Version && digest != accepted.SHA256:
+		fork = fmt.Sprintf("roster version %d differs from the accepted roster of the same version (SHA-256 %s)", accepted.Version, accepted.SHA256)
+	case chained && plan.received.Version == accepted.Version+1 && plan.received.PreviousSHA256 != accepted.SHA256:
+		fork = fmt.Sprintf("roster version %d was not signed on top of the accepted version %d (SHA-256 %s)", plan.received.Version, accepted.Version, accepted.SHA256)
+	}
+	switch {
+	case fork != "" && plan.supersede:
+		plan.supersedes = true
+	case fork != "" && chained:
+		return fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)
+	case fork != "":
+		return fmt.Errorf("%s; rejected", fork)
+	}
+	plan.same = digest == accepted.SHA256
 	plan.previous = &previous
 	return nil
 }
@@ -402,7 +424,7 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 		return acceptPlan{}, err
 	}
 	fleet := document.Fleet
-	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error}
+	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error, supersede: options.Supersede, admin: fleet != nil && fleet.RootKey != nil}
 	if fleet == nil {
 		plan.pin = pinFirst
 	}
@@ -487,12 +509,21 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		fmt.Fprintf(&text, "Signature verified against pinned root %s.\n", plan.root.Fingerprint)
 		describeRootChange(&text, plan.change)
 	}
-	if plan.previous == nil {
+	switch {
+	case plan.previous == nil:
 		fmt.Fprintf(&text, "Common login account: %s\n", received.LoginAccount)
 		for _, node := range received.Nodes {
 			describeRosterNode(&text, "  ", node)
 		}
-	} else {
+	case plan.supersedes:
+		fmt.Fprintf(&text, "Supersede: roster version %d forks from this node's accepted version %d; this replaces the accepted version with it.\n",
+			received.Version, plan.previous.Version)
+		if plan.admin {
+			describeLost(&text, *plan.previous, received)
+		} else {
+			describeChanges(&text, *plan.previous, received)
+		}
+	default:
 		describeChanges(&text, *plan.previous, received)
 	}
 	text.WriteString("Only state.json changes; no SSH file is written.\n")
@@ -537,7 +568,58 @@ func describeChanges(text *strings.Builder, previous, next roster.Roster) {
 	}
 }
 
+// describeLost lists, on an admin node that supersedes its own version mine
+// with published, the nodes the two versions disagree on. Without their
+// common version it cannot tell which admin made each change, so it lists
+// both sides for the user to redo this node's changes.
+func describeLost(text *strings.Builder, mine, published roster.Roster) {
+	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; redo the changes this node made with fleet add or fleet remove after accepting:\n",
+		mine.Version, published.Version)
+	theirs := map[string]roster.Node{}
+	for _, node := range published.Nodes {
+		theirs[node.ID] = node
+	}
+	var onlyMine, onlyTheirs, differs strings.Builder
+	for _, node := range mine.Nodes {
+		other, found := theirs[node.ID]
+		delete(theirs, node.ID)
+		switch {
+		case !found:
+			describeRosterNode(&onlyMine, "    ", node)
+		case !reflect.DeepEqual(other, node):
+			describeRosterNode(&differs, "    this node's version: ", node)
+			describeRosterNode(&differs, "    replaced by: ", other)
+		}
+	}
+	for _, node := range published.Nodes {
+		if _, missing := theirs[node.ID]; missing {
+			describeRosterNode(&onlyTheirs, "    ", node)
+		}
+	}
+	changed := false
+	for _, group := range []struct{ title, body string }{
+		{"Only in this node's version (added here, or removed by the other admin node):", onlyMine.String()},
+		{fmt.Sprintf("Only in version %d (removed here, or added by the other admin node):", published.Version), onlyTheirs.String()},
+		{"Changed:", differs.String()},
+	} {
+		if group.body != "" {
+			fmt.Fprintf(text, "  %s\n%s", group.title, group.body)
+			changed = true
+		}
+	}
+	if previous, next := mine.LoginAccount, published.LoginAccount; previous != next {
+		fmt.Fprintf(text, "  Common login account: %s -> %s\n", previous, next)
+		changed = true
+	}
+	if !changed {
+		text.WriteString("  none; no node change is lost\n")
+	}
+}
+
 func (plan acceptPlan) label() string {
+	if plan.supersedes {
+		return fmt.Sprintf("Type yes to replace this node's roster version %d with version %d:", plan.previous.Version, plan.received.Version)
+	}
 	if plan.pin != pinKept {
 		return fmt.Sprintf("Type yes to pin root %s and accept roster version %d:", plan.root.Fingerprint, plan.received.Version)
 	}

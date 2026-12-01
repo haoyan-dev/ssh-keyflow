@@ -161,6 +161,7 @@ func fleetAcceptCommand(options Options) *cobra.Command {
 	request := &app.FleetOptions{}
 	command := directoryCommand(options, request, confirmationTerminal, "accept <dir>", "Verify and accept the roster exported to <dir>", app.AcceptFleet)
 	command.Flags().BoolVar(&request.Repin, "repin", false, "Accept a roster signed by a root this node does not pin, after a yes, and pin its roots")
+	command.Flags().BoolVar(&request.Supersede, "supersede", false, "Replace the accepted roster with one that forks from it, after a yes; an admin node lists the node changes it loses")
 	readMaxAge, checkDir := maxAgeFlag(command), command.PreRunE
 	command.PreRunE = func(command *cobra.Command, arguments []string) (err error) {
 		if request.MaxAge, err = readMaxAge(); err != nil {

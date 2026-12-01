@@ -258,4 +258,60 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal(err)
 	}
 	unchanged(t, a, before, "a fork")
+
+	// phone accepts A's version 8; B's version 9, signed on its own 8, forks.
+	if out, err := acceptExport(t, phone, exportFleet(t, a), false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, _, err := signOn(t, b, runnerB, online(func(options *app.FleetOptions) { options.Target = "phone" }), app.RemoveNode); err != nil {
+		t.Fatal(err, out)
+	}
+	publish(t, b, site)
+	before = read(t, statePath(phone))
+	if out, err := acceptExport(t, phone, site, false); err == nil || !strings.Contains(err.Error(), "was not signed on top of the accepted version 8") ||
+		!strings.Contains(err.Error(), "fleet accept --supersede <dir>") {
+		t.Fatal(err, out)
+	}
+	sync, syncOut, _ = syncOptions(t, phone, url, client)
+	if err := app.SyncFleet(context.Background(), sync); err == nil || !strings.Contains(err.Error(), "the fleet forked") {
+		t.Fatal("fleet sync superseded:", err, syncOut)
+	}
+	unchanged(t, phone, before, "a rejected fork")
+
+	// --supersede on a member accepts it after a yes.
+	supersede := func(home string, approve, dryRun bool) (string, error) {
+		options, out, _ := acceptOptions(t, home, site, approve)
+		options.Supersede, options.DryRun = true, dryRun
+		err := app.AcceptFleet(context.Background(), options)
+		return out.String(), err
+	}
+	if out, err := supersede(phone, false, false); err == nil {
+		t.Fatal("a declined supersede succeeded", out)
+	}
+	unchanged(t, phone, before, "a declined supersede")
+	if out, err := supersede(phone, true, false); err != nil || !strings.Contains(out, "Supersede: roster version 9 forks from this node's accepted version 8") ||
+		!strings.Contains(out, "Changes since accepted version 8:") || accepted(t, phone).Version != 9 {
+		t.Fatal(err, out)
+	}
+
+	// On A, --supersede lists the node changes A's version 8 loses, then A
+	// signs on top of version 9 again.
+	before = read(t, statePath(a))
+	out, err = supersede(a, true, true)
+	for _, want := range []string{"Supersede: roster version 9 forks from this node's accepted version 8",
+		"Nodes that differ between this node's version 8 and version 9", "Only in this node's version (added here, or removed by the other admin node):\n", "\n    third ", "\n    phone ",
+		"Only in version 9 (removed here, or added by the other admin node):\n    spare ", "Dry run: no changes made."} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Fatalf("A's supersede lacks %q: %v\n%s", want, err, out)
+		}
+	}
+	unchanged(t, a, before, "a supersede dry run")
+	if out, err := supersede(a, true, false); err != nil || accepted(t, a).Version != 9 || load(t, a).Fleet.RootKey == nil {
+		t.Fatal(err, out)
+	}
+	version9 := load(t, a).Fleet.Accepted.SHA256
+	if out, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = "spare" }), app.RemoveNode); err != nil ||
+		accepted(t, a).Version != 10 || accepted(t, a).PreviousSHA256 != version9 {
+		t.Fatal("A does not sign on top of the superseding version:", err, out)
+	}
 }

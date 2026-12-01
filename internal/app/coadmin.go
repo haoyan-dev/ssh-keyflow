@@ -106,8 +106,8 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 
 // forkError adds to a fork rejection where to get the published files.
 func forkError(err error, published string) error {
-	return fmt.Errorf("%w. Another admin node signed this fleet's roster from another version: download %s, %s and %s from %s into <dir> and run fleet accept --supersede <dir>; nothing was changed",
-		err, rosterFile, signatureFile, rootFile, published)
+	return fmt.Errorf("the roster published at %s: %w (another admin node signed from another version; download %s, %s and %s from there into <dir> first); nothing was changed",
+		published, err, rosterFile, signatureFile, rootFile)
 }
 
 // caughtUp is a signing change planned after the fetch before signing; with

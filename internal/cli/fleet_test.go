@@ -67,6 +67,9 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "join", "admin.lan", "--offline"},
 		{"fleet", "root", "use", "key", "--offline"},
 		{"fleet", "leave", "--offline"},
+		// fleet sync never supersedes.
+		{"fleet", "sync", "https://keys.example/fleet/", "--supersede"},
+		{"fleet", "accept", "--supersede"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
