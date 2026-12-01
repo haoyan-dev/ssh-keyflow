@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: fleet leave command
@@ -35,3 +35,11 @@ applied files, dry run, non-terminal and a failed move.
   apply check on a double, and the leave CLI test uses it; a test pins the
   non-elevated Windows administrator note. `go vet ./...` and
   `go test ./...` pass on Windows at `384a158`.
+- 2026-12-01 (agent): review fixes in `69f9aa9`. The `fleet remove`
+  reminder also reaches an admin leaving a multi-node fleet (not with
+  `--abandon-fleet`) and uses the roster name; a missing key file is
+  reported as missing wherever it was; a linked `fleet/` refuses before
+  moving; the plan says "No SSH file is written"; a failed save moves the
+  keys back (tested through `FailLeaveSave`). The spec's reminder rule is
+  updated. `go vet ./...` and `go test ./...` pass on Windows at `69f9aa9`.
+  Not tested: a linked `fleet/` (Windows symlinks need privileges).

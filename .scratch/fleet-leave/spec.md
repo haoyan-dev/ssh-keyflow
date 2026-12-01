@@ -87,8 +87,15 @@ The only way out today is editing `state.json` by hand.
   follow the accepted roster). "Another node" is a roster node whose id is
   not this node's id. An admin whose init is unfinished (no accepted roster)
   counts as one-node. An unparsable accepted roster refuses.
-- **Member reminder.** Shown only when the accepted roster lists this node,
-  with its roster name.
+- **Roster reminder.** Shown when the accepted roster lists this node and
+  another node, with this node's roster name, except with `--abandon-fleet`
+  (nobody can sign). A member is told to run `fleet remove` on the admin
+  node; an admin on a node that can still sign the fleet. (Revised after
+  review, 2026-12-01; originally members only.)
+- **Linked directories.** Before moving root key files, leave refuses when
+  `fleet/` or any parent is a link or not a directory, the check key
+  creation already uses (`plainDirectory`). A home reached through a
+  symlink therefore refuses on an admin node with key files to move.
 
 ## Answers from the user (2026-12-01)
 
