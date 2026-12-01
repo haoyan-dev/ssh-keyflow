@@ -320,6 +320,9 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if err := checkRootKey(*fleet); err != nil {
 		return err
 	}
+	if next.PublishURL != "" && (fleet.Accepted == nil || next.PreviousSHA256 != fleet.Accepted.SHA256) {
+		return fmt.Errorf("roster version %d does not chain to the accepted roster; nothing was saved", next.Version)
+	}
 	next.CreatedAt = time.Now().UTC().Format(roster.TimeLayout)
 	data, err := next.Marshal()
 	if err != nil {
@@ -672,7 +675,19 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	}
 	// The pins follow the accepted roster; the next one lists them, as
 	// schema 1 while the signing root is the only one.
-	return current.WithRoots(pinnedKeys(*fleet), signing.PublicKey), nil
+	return chainNext(current.WithRoots(pinnedKeys(*fleet), signing.PublicKey), fleet.Accepted.SHA256), nil
+}
+
+// chainNext prepares next, a version signed on top of the accepted roster
+// with digest accepted: with a publish_url it names accepted as
+// previous_sha256, and it has the lowest schema that holds its content.
+func chainNext(next roster.Roster, accepted string) roster.Roster {
+	next.PreviousSHA256 = ""
+	if next.PublishURL != "" {
+		next.PreviousSHA256 = accepted
+	}
+	next.Schema = next.LowestSchema()
+	return next
 }
 
 // planNext adds or replaces node (by id) in current and checks version + 1.

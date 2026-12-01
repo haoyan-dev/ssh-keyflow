@@ -161,6 +161,7 @@ func (options FleetOptions) planEdit(ctx context.Context, document state.State, 
 	if err != nil {
 		return rosterEdit{}, err
 	}
+	edit.next = chainNext(edit.next, document.Fleet.Accepted.SHA256)
 	edit.next.Version = current.Version + 1
 	edit.next.CreatedAt = time.Now().UTC().Format(roster.TimeLayout)
 	if err := edit.next.Validate(); err != nil {
@@ -260,6 +261,52 @@ func RetireRoot(ctx context.Context, options FleetOptions) error {
 		}
 		text := fmt.Sprintf("Retires root %s. Every node that accepts this version unpins it; a roster it signs is then rejected.\n", options.Target)
 		return rosterEdit{next: current.WithRoots(slices.Delete(set, index, index+1), signing.PublicKey), text: text, action: "retire root " + options.Target}, nil
+	})
+}
+
+// publishURL checks a `fleet publish-url set` URL as fleet sync does, adds
+// the trailing slash and requires the canonical publish_url form.
+func publishURL(raw string) (string, error) {
+	parsed, err := syncURL(raw)
+	if err != nil {
+		return "", err
+	}
+	value := parsed.String()
+	if !roster.ValidPublishURL(value) {
+		return "", fmt.Errorf("%w: %q is not a publish URL: it must be an https:// URL in canonical form, at most %d bytes", ErrInvalidInput, raw, roster.MaxPublishURLBytes)
+	}
+	return value, nil
+}
+
+// CheckPublishURL rejects a malformed `fleet publish-url set` URL as a usage
+// error.
+func CheckPublishURL(raw string) error {
+	_, err := publishURL(raw)
+	return err
+}
+
+// SetPublishURL is `fleet publish-url set <url>`: it signs the next roster
+// version with publish_url set to Target, after a terminal yes. The roster
+// becomes schema 3.
+func SetPublishURL(ctx context.Context, options FleetOptions) error {
+	value, err := publishURL(options.Target)
+	if err != nil {
+		return err
+	}
+	return runEdit(ctx, options, func(_ state.State, current roster.Roster, _ state.Root) (rosterEdit, error) {
+		if current.PublishURL == value {
+			return rosterEdit{}, fmt.Errorf("%s is already the publish URL of fleet %s", value, current.FleetID)
+		}
+		next := current
+		next.PublishURL = value
+		var text strings.Builder
+		if current.PublishURL == "" {
+			fmt.Fprintf(&text, "Sets the publish URL to %s. The roster becomes schema 3, which older SSH KeyFlow rejects with \"upgrade SSH KeyFlow\": upgrade every node first.\n", value)
+		} else {
+			fmt.Fprintf(&text, "Changes the publish URL from %s to %s.\n", current.PublishURL, value)
+		}
+		text.WriteString("From this version on, every signing command on an admin node first fetches the export published there, and each signed version must be published there with fleet export.\n")
+		return rosterEdit{next: next, text: text.String(), action: "set the publish URL"}, nil
 	})
 }
 

@@ -148,7 +148,7 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := accepted(t, admin)
-	if third.Version != 3 || third.Schema != roster.Schema || !slices.Equal(third.Roots, sorted(rootA.PublicKey, backupKey.Text)) ||
+	if third.Version != 3 || third.Schema != roster.RootsSchema || !slices.Equal(third.Roots, sorted(rootA.PublicKey, backupKey.Text)) ||
 		!slices.Equal(pinned(fleet), sorted(rootA.Fingerprint, backupKey.Fingerprint)) || fleet.RootKey.Fingerprint != rootA.Fingerprint {
 		t.Fatalf("root add: %+v pins %v", third, pinned(fleet))
 	}

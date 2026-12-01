@@ -26,8 +26,18 @@ func fleetCommand(options Options) *cobra.Command {
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
 		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options),
 		targetCommand(options, signingTerminal, "remove <node-name-or-id>", "Sign the next roster version without the node (admin node)", nil, app.RemoveNode),
-		fleetRootCommand(options), fleetLeaveCommand(options))
+		fleetRootCommand(options), fleetPublishURLCommand(options), fleetLeaveCommand(options))
 	return fleet
+}
+
+func fleetPublishURLCommand(options Options) *cobra.Command {
+	publish := &cobra.Command{
+		Use: "publish-url", Short: "Set the https:// URL the fleet export is published at", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
+	}
+	publish.AddCommand(targetCommand(options, signingTerminal, "set <https-url>",
+		"Sign the next roster version with this publish URL; admin nodes fetch the export there before signing (admin node)", app.CheckPublishURL, app.SetPublishURL))
+	return publish
 }
 
 func fleetLeaveCommand(options Options) *cobra.Command {

@@ -52,6 +52,11 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "root", "retire", "laptop", "--dry-run"},
 		{"fleet", "root", "use"},
 		{"fleet", "root", "use", "a", "b"},
+		{"fleet", "publish-url", "set"},
+		{"fleet", "publish-url", "set", "http://keys.example/fleet/"},
+		{"fleet", "publish-url", "set", "https://keys.example/fleet/?v=1"},
+		{"fleet", "publish-url", "set", "https://u@keys.example/fleet/"},
+		{"fleet", "publish-url", "set", "https://keys.example/", "extra"},
 		{"fleet", "accept", "--repin"},
 		{"fleet", "leave", "extra"},
 		{"fleet", "leave", "--bogus"},
@@ -67,7 +72,8 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 
 func TestFleetChangesNeedATerminal(test *testing.T) {
 	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}, {"fleet", "approve"}, {"fleet", "join", "admin.lan"},
-		{"fleet", "remove", "desk"}, {"fleet", "root", "add", "backup.pub"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43)}} {
+		{"fleet", "remove", "desk"}, {"fleet", "root", "add", "backup.pub"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43)},
+		{"fleet", "publish-url", "set", "https://keys.example/fleet"}} {
 		home := test.TempDir()
 		code, _, diagnostics := run(test, home, arguments...)
 		if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {

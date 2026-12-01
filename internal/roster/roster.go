@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -15,12 +16,21 @@ import (
 const (
 	Format = "ssh-keyflow-roster"
 	// Schema is the newest roster schema this binary reads. Schema 2 adds
-	// roots (fleet sync phase 5); a roster without roots stays schema 1.
-	Schema = 2
+	// roots (fleet sync phase 5) and schema 3 adds publish_url and
+	// previous_sha256 (co-admin nodes); an admin writes the lowest schema
+	// that holds the content (LowestSchema).
+	Schema = ChainSchema
 	// PlainSchema is a roster without roots: its signing root is the only root.
 	PlainSchema = 1
-	// MaxRoots bounds the roots of a schema 2 roster.
+	// RootsSchema lists the roots.
+	RootsSchema = 2
+	// ChainSchema has publish_url and, after version 1, previous_sha256; its
+	// roots are optional, as in schema 1 and 2.
+	ChainSchema = 3
+	// MaxRoots bounds the roots of a roster.
 	MaxRoots = 8
+	// MaxPublishURLBytes bounds publish_url.
+	MaxPublishURLBytes = 2048
 	// Namespace is the ssh-keygen -Y namespace every roster signature uses.
 	Namespace = "ssh-keyflow-roster"
 	MaxNodes  = 1000
@@ -58,11 +68,45 @@ type Roster struct {
 	Schema       int    `json:"schema"`
 	FleetID      string `json:"fleet_id"`
 	Version      int64  `json:"version"`
-	CreatedAt    string `json:"created_at"`
-	LoginAccount string `json:"login_account"`
-	// Roots are the fleet root public keys (schema 2 only).
+	// PreviousSHA256 is the hex SHA-256 of the accepted roster this version
+	// was signed on top of (schema 3, every version but 1).
+	PreviousSHA256 string `json:"previous_sha256,omitempty"`
+	CreatedAt      string `json:"created_at"`
+	LoginAccount   string `json:"login_account"`
+	// PublishURL is the https:// directory the fleet export is published
+	// in, the fleet sync URL (schema 3 only, where it is required).
+	PublishURL string `json:"publish_url,omitempty"`
+	// Roots are the fleet root public keys (schema 2, optional in schema 3).
 	Roots []string `json:"roots,omitempty"`
 	Nodes []Node   `json:"nodes"`
+}
+
+// ValidPublishURL reports whether value is a canonical publish_url: an
+// absolute https:// URL with a host, no user info, query or fragment, a
+// path ending in "/", and no byte the URL form would change.
+func ValidPublishURL(value string) bool {
+	parsed, err := url.Parse(value)
+	return err == nil && len(value) <= MaxPublishURLBytes && parsed.Scheme == "https" && parsed.Host != "" && parsed.Opaque == "" &&
+		parsed.User == nil && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == "" && !strings.Contains(value, "#") &&
+		strings.HasSuffix(parsed.Path, "/") && parsed.String() == value
+}
+
+// validDigest reports whether value is 64 lowercase hex digits.
+func validDigest(value string) bool {
+	digest, err := hex.DecodeString(value)
+	return err == nil && len(digest) == 32 && strings.ToLower(value) == value
+}
+
+// LowestSchema is the lowest schema that holds the roster's content:
+// 3 with a publish_url, 2 with roots, otherwise 1.
+func (roster Roster) LowestSchema() int {
+	switch {
+	case roster.PublishURL != "":
+		return ChainSchema
+	case roster.Roots != nil:
+		return RootsSchema
+	}
+	return PlainSchema
 }
 
 // ValidID reports whether value is prefix + "-" + 32 lowercase hex digits.
@@ -91,20 +135,24 @@ func (roster Roster) Validate() error {
 	}
 	switch {
 	case roster.Schema == PlainSchema && roster.Roots == nil:
-	case roster.Schema == Schema:
+	case roster.Schema == RootsSchema || roster.Schema == ChainSchema && roster.Roots != nil:
 		if err := validRoots(roster.Roots); err != nil {
 			return err
 		}
+	case roster.Schema == ChainSchema:
 	case roster.Schema == PlainSchema:
-		return fmt.Errorf("roots need schema %d", Schema)
+		return fmt.Errorf("roots need schema %d", RootsSchema)
 	default:
-		return fmt.Errorf("schema must be %d or %d", PlainSchema, Schema)
+		return fmt.Errorf("schema must be %d, %d or %d", PlainSchema, RootsSchema, ChainSchema)
 	}
 	if !ValidID("fleet", roster.FleetID) {
 		return fmt.Errorf("invalid fleet_id")
 	}
 	if roster.Version < 1 || roster.Version > MaxVersion {
 		return fmt.Errorf("version must be 1 to 2^53-1")
+	}
+	if err := roster.validChain(); err != nil {
+		return err
 	}
 	if !ValidTime(roster.CreatedAt) {
 		return fmt.Errorf("created_at must be UTC RFC 3339 with seconds and Z")
@@ -137,7 +185,25 @@ func (roster Roster) Validate() error {
 	return nil
 }
 
-// validRoots checks the roots of a schema 2 roster: 1 to MaxRoots unique
+// validChain checks the schema 3 fields: publish_url always, previous_sha256
+// in every version but 1. Schemas 1 and 2 have neither.
+func (roster Roster) validChain() error {
+	switch {
+	case roster.Schema < ChainSchema:
+		if roster.PublishURL != "" || roster.PreviousSHA256 != "" {
+			return fmt.Errorf("publish_url and previous_sha256 need schema %d", ChainSchema)
+		}
+	case !ValidPublishURL(roster.PublishURL):
+		return fmt.Errorf("publish_url must be an https:// URL ending in /, without user info, query or fragment")
+	case roster.Version == 1 && roster.PreviousSHA256 != "":
+		return fmt.Errorf("version 1 has no previous_sha256")
+	case roster.Version > 1 && !validDigest(roster.PreviousSHA256):
+		return fmt.Errorf("previous_sha256 must be 64 lowercase hex digits")
+	}
+	return nil
+}
+
+// validRoots checks the roots of a schema 2 or 3 roster: 1 to MaxRoots unique
 // `ssh-ed25519 <base64>` lines without a comment, in byte order.
 func validRoots(roots []string) error {
 	if len(roots) == 0 || len(roots) > MaxRoots || !sortedUnique(roots) {
@@ -160,14 +226,15 @@ func (roster Roster) RootSet(signing string) []string {
 	return slices.Clone(roster.Roots)
 }
 
-// WithRoots sets the roster's roots to set: schema 1 without roots when set
-// is signing alone, otherwise schema 2 with set sorted.
+// WithRoots sets the roster's roots to set, omitted when set is signing
+// alone and sorted otherwise, and the lowest schema that holds the content.
 func (roster Roster) WithRoots(set []string, signing string) Roster {
 	if len(set) == 1 && set[0] == signing {
-		roster.Schema, roster.Roots = PlainSchema, nil
-		return roster
+		roster.Roots = nil
+	} else {
+		roster.Roots = slices.Sorted(slices.Values(set))
 	}
-	roster.Schema, roster.Roots = Schema, slices.Sorted(slices.Values(set))
+	roster.Schema = roster.LowestSchema()
 	return roster
 }
 
