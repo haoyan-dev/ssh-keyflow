@@ -3198,3 +3198,108 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The English and Simplified Chinese documentation was written by a model
     from the Japanese source.
   - Published-asset checks follow publication in a separate audit PR.
+
+## 2026-12-01: v0.15.0 publication audit
+
+- [Preparation PR #64](https://github.com/haoyan-dev/ssh-keyflow/pull/64)
+  merged before tagging. Final candidate and tagged source:
+  `9a346f8f6e5010282f44d89082d985ada400a764` (`main` after #64).
+  - Its tree (`eee18de`) equals the tree of the reviewed preparation head
+    `0ec16f2`.
+  - Only documentation, the preparation notes and records differ from the
+    tested source `0a613b7`. No Go source, module file,
+    `THIRD_PARTY_NOTICES.txt`, script, installer or workflow changed, so the
+    Go, script and packaging results were reused. `check_docs` and
+    `test_docs` passed on a clean checkout of the candidate. PR #64's CI run
+    46638939611 passed on `0ec16f2`, and `main` CI run 46640362902 passed on
+    the candidate. The earlier PR run 46638613306 on `9636615` was cancelled
+    by the CI concurrency rule when `0ec16f2` was pushed; it did not fail.
+- Annotated tag object `25a6fd90affa8e0272e27bbbe92d4d356d135c3b` (created
+  with `--cleanup=verbatim`) is identical locally and remotely, and peels to
+  the candidate `9a346f8f6e5010282f44d89082d985ada400a764`. Only
+  `refs/tags/v0.15.0` was pushed. The annotation records the version,
+  target, rationale and evidence comparison.
+- [Release workflow 46641708086](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/46641708086)
+  built `9a346f8f6e5010282f44d89082d985ada400a764`, the tagged commit
+  (2026-12-01T11:59:20Z to 12:09:39Z UTC). Its `verify` jobs (test on ubuntu,
+  macos and windows, crossbuild, docs), `publish`, `audit`, six `smoke` jobs
+  and `audit-report` all succeeded.
+- [v0.15.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.15.0) is
+  published and stable, neither draft nor prerelease, and
+  `releases/latest` returns `v0.15.0`, replacing v0.14.0. It is a 0.x MINOR
+  release: co-admin nodes are a compatible feature, and no existing command,
+  flag, exit code, JSON field, configuration or state schema changed
+  incompatibly.
+- Release published 2026-12-01T12:08:12Z (UTC). The notes name the tagged
+  commit, the tag annotation and the workflow run.
+  - The published body is the tracked
+    `.scratch/release-v0.15.0/release-notes.md` without its H1, followed by
+    the "Source and verification" section; a line-by-line comparison found
+    no other difference. No generated notes had to be replaced.
+- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`, run
+  by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
+  The record was rendered locally from the downloaded `audit-v0.15.0.json`
+  with `scripts/audit_release.py record --refresh` (Windows amd64, Python
+  3.12.10); `check_docs` and `test_docs` on the candidate used the same
+  Python.
+- The automated audit (`scripts/audit_release.py`) downloaded all seven
+  assets into a new, empty directory. It reported nine checks and no
+  failures.
+  - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,
+    two spaces, file name, LF. Every archive hash matches, and so do all
+    seven GitHub asset digests and sizes.
+  - Asset identities and binary hashes are in
+    [published-assets.json](../.scratch/release-v0.15.0/published-assets.json).
+- Each archive contains only its executable and `THIRD_PARTY_NOTICES.txt`.
+  - Tar members are regular files with modes 0755/0644 and uid/gid 0. Zip
+    members are regular files.
+  - Every notice matches the tagged source byte for byte.
+  - All six binaries have the expected GOOS/GOARCH, CGO_ENABLED=0, trimpath,
+    no VCS stamping, go1.26.0 build metadata and an embedded v0.15.0 string.
+- Native smoke tests with an empty temporary home:
+  - darwin_amd64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - darwin_arm64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - linux_amd64 (Python 3.12.16): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - linux_arm64 (Python 3.12.16): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - windows_amd64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - windows_arm64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.15.0`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+- Installer audit tools: Windows amd64, PowerShell 7.6.10.
+- Source-hosted `install.sh` and `install.ps1` were fetched from `main`.
+  - They match commit `9a346f8f6e5010282f44d89082d985ada400a764` exactly and
+    are byte-identical to the v0.14.0 versions. Their SHA256 values are in the
+    JSON evidence.
+  - The production PowerShell installer ran with an isolated install
+    directory and a temporary seeded profile:
+    - latest install with `-AddToPath`, which installed v0.15.0;
+    - exact `-Version v0.15.0` install, which left the profile unchanged;
+    - uninstall after each.
+  - The installed binary matches the release asset, and the installed notice
+    matches the released notice.
+  - `-AddToPath` added the PATH stanza (the install directory stored
+    base64-encoded) to the temporary profile. Uninstall restored the profile
+    byte for byte and left the install directory empty. The persistent user
+    PATH was unchanged throughout.
+- Cleanup: the merged `docs/release-v0.15.0-prep` branch was deleted on
+  `origin` by the repository's delete-after-merge setting and locally. The
+  `ssh-keyflow-v015-check` worktree was removed. The downloaded audit JSON,
+  release archives and installer runs used temporary directories outside the
+  repository.
+- Status: publication complete. Audit integration (criterion 6) is complete
+  when this audit PR merges.
+- Limits:
+  - The native smoke tests run read-only commands on an empty home; the
+    published binaries were not used for co-admin commands
+    (`fleet publish-url set`, the fetch before signing,
+    `fleet accept --supersede`), live `ssh-keygen -Y` signing or
+    verification, or multi-machine fleet commands. Those paths are covered
+    by the tests on the tested source.
+  - No real published site, live interactive confirmation, live SSH server
+    or real user state.
+  - The known limit of ticket 06 (changes lost without warning over plain
+    HTTPS hosting) is unchanged in this release.
+  - No production run of the POSIX installer; it is byte-identical to the
+    v0.14.0 version and covered by `scripts/test_installers.py`.
+  - The binaries carry go1.26.0 build metadata (the workflow uses the
+    `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
+  - This audit changes records only. It needs no new version and does not
+    move the immutable tag.
