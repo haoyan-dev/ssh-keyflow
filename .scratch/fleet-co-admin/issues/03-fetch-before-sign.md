@@ -1,4 +1,4 @@
-Status: needs-triage
+Status: ready-for-agent
 Blocked by: 02
 
 # 03: Fetch before sign and fleet sync on admin nodes

@@ -1,8 +1,10 @@
 # Co-admin nodes: approve joins from several machines
 
-Status: needs-info (design; ADR 0010 to be decided before implementation)
-Branch: `feat/fleet-co-admin` from `origin/main` `efbabc1`
-Target release: after v0.14.0 (`fleet leave`); MINOR in 0.x
+Status: ready-for-agent (ADR 0010 adopted 2026-12-01)
+Branch: `feat/fleet-co-admin` from `origin/main` `efbabc1`, updated with
+`origin/main` `79f06c2` (v0.14.0)
+Target release: after v0.14.0; MINOR in 0.x
+ADR: [0010](../../docs/adr/0010-co-admin-nodes.md)
 
 ## Motivation (user, 2026-12-01)
 
@@ -10,7 +12,7 @@ Approve joins from specific, several machines, not only from one admin
 node. Surviving the loss of the admin node is already covered by a backup
 root (phase 5); several people managing one fleet is not a goal.
 
-## What exists in v0.13.0
+## What exists in v0.14.0
 
 - A roster lists 1 to 8 roots (schema 2), and every node pins them.
 - `fleet root use <private-key>` on any node that pins a root's private key
@@ -22,10 +24,10 @@ root (phase 5); several people managing one fleet is not a goal.
     stuck until someone signs a higher version;
   - an admin signs from a stale version: the higher version is accepted
     silently and the other admin's changes are lost;
-  - `fleet sync` refuses admin nodes (`sync.go:137`), so admins do not
+  - `fleet sync` refuses admin nodes (`internal/app/sync.go:138`), so admins do not
     receive each other's versions.
 
-## Proposed design (ADR 0010, to confirm)
+## Design (ADR 0010)
 
 A co-admin is an admin node whose signing key is one of the fleet's roots,
 set up with the existing `fleet root add` on an admin node and
@@ -45,8 +47,8 @@ needs ADR 0010.
    schema 3 with "upgrade SSH KeyFlow"; upgrade every node first.
 2. **Fetch before sign.** When the accepted roster has `publish_url`, every
    signing command on an admin node (`fleet sign`, `add`, `remove`,
-   `approve`, `root add|retire`) first fetches the published export with
-   the `fleet sync` checks:
+   `approve`, `root add|retire`, `publish-url set`) first fetches the
+   published export with the `fleet sync` checks:
    - published newer and chains to this node's accepted version, or this
      node is behind by more than one: accept it (pins follow), then plan on
      top of it and show that it did so;
@@ -79,17 +81,21 @@ needs ADR 0010.
   larger contract change, and still needs merging of approvers' additions.
 - k-of-n signatures: not needed for one user's machines.
 
-## Open questions (needs-info)
+## Decisions (user, 2026-12-01)
 
-1. Accept the design above as ADR 0010?
+All four open questions were answered with the recommended option:
+
+
+1. Accept the design above as ADR 0010? **Accepted.**
 2. `publish_url` in the signed roster (all nodes learn the sync URL and a
    joining node can be told it) versus an admin-only setting (a state field,
-   which is a state schema question). Recommended: roster.
+   which is a state schema question). **Signed roster.**
 3. Should `fleet approve` on a co-admin refuse when the fetch shows a newer
    version that it would otherwise auto-accept, so the operator sees the
-   other admin's change first? Recommended: accept and show it in the plan.
+   other admin's change first? **No: accept it and show the other admin's
+   changes in the plan.**
 4. Should `fleet show` name which node holds each root? It needs a
-   root-to-node mapping in the roster. Recommended: not in this phase.
+   root-to-node mapping in the roster. **Not in this phase.**
 
 ## Scope
 
@@ -99,22 +105,23 @@ ADR 0010, contract (ja authoritative; en, zh-CN), fleet guide (setting up a
 co-admin, publishing through Git), glossary.
 
 Out of scope: a publish command or hosting integration, a relay, delegated
-or scoped admins, k-of-n signatures, a state schema change unless open
-question 2 decides otherwise.
+or scoped admins, k-of-n signatures, a state schema change, and naming
+root holders in `fleet show`.
 
-## Acceptance criteria (draft, final after ADR 0010)
+## Acceptance criteria
 
 1. Schema 3 round-trips canonically; `previous_sha256` and `publish_url`
    are validated; an admin writes schema 3 only with `publish_url`.
 2. Two co-admins sharing a publish directory: B signs after A published;
-   B's plan shows it accepted A's version first, and B's version chains to
-   it.
+   B's plan shows it accepted A's version first and lists A's changes, and
+   B's version chains to it. `fleet approve` does not refuse in this case.
 3. B signs without seeing A's published version (offline or race): every
    node that accepted A's version rejects B's with the `--supersede` hint;
    `--supersede` on B lists the lost changes.
 4. A fetch failure refuses signing; `--offline` signs with a warning.
 5. `fleet sync` on an admin accepts a co-admin's newer version.
-6. Schema 1 and 2 fleets behave exactly as in v0.13.0.
+6. Schema 1 and 2 fleets behave exactly as in v0.14.0; a v0.14.0 reader
+   refuses schema 3 with the upgrade message.
 7. Tests on Linux, macOS and Windows CI; docs describe the feature as
    unreleased.
 

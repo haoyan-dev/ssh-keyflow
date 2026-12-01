@@ -1,4 +1,4 @@
-Status: needs-triage
+Status: ready-for-agent
 Blocked by: 03
 
 # 04: Fork detection and fleet accept --supersede
