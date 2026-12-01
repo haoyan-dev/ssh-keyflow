@@ -15,6 +15,7 @@ go test ./...
 go vet ./...
 python scripts/test_portable.py -v
 python scripts/test_release.py -v
+python scripts/test_audit_release.py -v
 python scripts/test_installers.py -v
 python scripts/test_installer_profiles.py -v
 python scripts/package_release.py --version v0.0.0-check --output .tmp/dist-check
@@ -30,10 +31,23 @@ python scripts/package_release.py --version v0.0.0-check --output .tmp/dist-chec
 
 アーカイブ内部は `ssh-keyflow`（Windowsは `ssh-keyflow.exe`）と `THIRD_PARTY_NOTICES.txt`。Unix実行権限は0755です。トップレベルの配布物は6アーカイブと `SHA256SUMS` の7件だけです。manifestは6アーカイブについて、64桁SHA256・半角スペース2個・ベース名・LFで記録します。
 
-CIは3 OSでGoテスト、Portable生成物テスト、インストーラーテストを実行し、6対象の実クロスビルドとLinux amd64版の版注入を確認します。`v*` タグのpushでCI成功後に7件を `GITHUB_REPOSITORY` へ公開します。インストーラーは `main` のソースから別途配信し、7件のリリース配布物は変更しません。プレリリースタグはlatest正式版にしません。
+CIはPR（`pull_request`）と `main` へのpushで動き、PRへのpushごとに1回だけ実行します。同じPRへの新しいpushは古い実行を取り消します。3 OSで `go vet`、Goテスト、Portable生成物テスト、リリース・監査スクリプトのテスト、インストーラーテストを実行し、6対象の実クロスビルドとLinux amd64版の版注入を確認します。`v*` タグのpushでCI成功後に7件を `GITHUB_REPOSITORY` へ公開します。インストーラーは `main` のソースから別途配信し、7件のリリース配布物は変更しません。プレリリースタグはlatest正式版にしません。
 
 リリースは、準備PRの統合、最終候補の検証、タグ作成・公開、公開後の配布物検証と記録PRの統合の順で進めます。準備記録には検証したソースのコミットを使い、最終タグのコミットはタグ・リリース情報と公開後の記録に残します。公開後の記録でmainがタグより先へ進むことは通常の運用で、記録だけの変更による再リリースは不要です。各段階の完了条件と承認範囲は [AGENTS.mdのTags and releases](../../AGENTS.md#tags-and-releases) を参照してください。
 
 公開ジョブはタグをまたいで直列化し、その中で現在のlatestを取得して数値のバージョン順で比較します。旧系列の修正版は公開できますが、新しいlatestを置き換えません。latestが404の場合は全リリースの一覧取得に成功し、公開済み正式版がないと確認できた場合だけ初回公開として扱います。認証・通信・API応答の異常や、正式版があるのにlatestが取得できない場合は公開を停止します。`scripts/test_release.py` は外部公開なしでこれらの判定と公開コマンドを検証します。
+
+## 自動化された公開と監査
+
+- **リリースノート：** 正式版のタグでは、タグのコミットにある `.scratch/release-<tag>/release-notes.md` を公開します。先頭のH1見出しを除き、「Source and verification」節（タグのコミットの完全なSHA、タグ注釈、ワークフロー実行のURL）を追加します。このファイルがない正式版のタグは、GitHub APIを呼ぶ前に失敗します。タグは注釈付きで、ワークフローがビルドしたコミットを指す必要があります。プレリリースでノートがなければ、GitHubがノートを生成します。
+- **公開後の監査：** 公開に続いて `audit` ジョブが `scripts/audit_release.py verify` を実行します。公開された7件を空のディレクトリへダウンロードし、次を確認します。
+  - アセットの組、`SHA256SUMS`、GitHubのダイジェストとサイズ
+  - アーカイブのメンバーとモード、タグのソースと同じ通知ファイル
+  - ビルド情報と埋め込みバージョン
+  - タグ、リリースノート、ワークフロー実行が同じコミットを指すこと、正式版・プレリリースとlatestの状態
+- **実機スモークテスト：** `smoke` ジョブは6対象それぞれのネイティブランナー（Linux・macOS・Windowsのx64とARM64）でアーカイブを展開し、空の一時ホームで `--version`、`keys list --json`、`node show --json`、`fleet show --json` を実行します。ホームに何も書かれないことも確認します。
+- **結果：** `audit-report` ジョブが結果を `audit-<tag>.json` にまとめ、ワークフローの成果物として保存します。失敗するとワークフローは失敗しますが、公開済みのリリースは変更しません。
+- **再監査：** Actionsの「Release」ワークフローを `workflow_dispatch` で実行し、`tag` に既存のタグを指定すると、ビルドと公開をせずに監査だけを実行します。
+- **記録：** 成果物の `audit-<tag>.json` を取得し、`python scripts/audit_release.py record --audit audit-<tag>.json` を実行すると、`.scratch/release-<tag>/published-assets.json` と `verification-section.md` を生成します。`verification-section.md` の `TODO(maintainer)` 行（準備PR、インストーラーの検証、レビュー、未検証範囲）を埋めてから `docs/verification.md` に追加し、記録PRを作ります。インストーラーの検証は引き続き手作業です。
 
 テストは一時ホーム・配置先・配布物を使い、実ユーザーのSSHデータ、永続PATH、プロファイル、接続先を変更しません。クロスビルドは各OS / CPUでの実機実行の証拠とは区別します。確認済み範囲は [docs/verification.md](../verification.md)、公開インターフェースは [docs/application-contract.md](../application-contract.md) を参照してください。
