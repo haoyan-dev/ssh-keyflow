@@ -101,8 +101,8 @@ def download(repository, tag, directory):
 
 def build_info(binary):
     """Return (toolchain, build settings) from `go version -m`."""
-    result = subprocess.run(['go', 'version', '-m', str(binary)],
-                            capture_output=True, text=True, check=False)
+    result = subprocess.run(['go', 'version', '-m', str(binary)], capture_output=True, text=True,
+                            encoding='utf-8', errors='replace', check=False)
     if result.returncode:
         raise AuditError(f'go version -m failed for {binary.name}: {result.stderr.strip()}')
     lines = result.stdout.replace('\r\n', '\n').split('\n')
@@ -357,6 +357,7 @@ def smoke(arguments):
         environment = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
         for command, kind, accept in SMOKE:
             result = subprocess.run([str(binary), *command], capture_output=True, text=True,
+                                    encoding='utf-8', errors='replace',
                                     env=environment, cwd=root, check=False)
             output = result.stdout.strip()
             ok = result.returncode == 0
@@ -421,6 +422,13 @@ def published_assets(audit):
         'native_smoke': f'{", ".join(smoked)}: --version, keys list / node show / fleet show JSON '
                         'with an empty temporary home; zero home writes',
         'tag_object': audit['tag_object'],
+        'audit_tools': 'scripts/audit_release.py verify, smoke and report in the release workflow',
+        # Filled in by the maintainer; the automated audit does not cover these.
+        'installer_main': None,
+        'installer_sha256': None,
+        'powershell_version': None,
+        'installer_smoke': None,
+        'limits': 'TODO(maintainer)',
     }
 
 
@@ -443,6 +451,8 @@ def record_section(audit):
         + (f'`{audit["latest"]}`.' if audit['latest'] else 'nothing.'),
         f'- Release published {audit["published_at"]} (UTC). The notes name the '
         'tagged commit, the tag annotation and the workflow run.',
+        '- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`, run by the '
+        '`audit`, `smoke` and `audit-report` jobs of the release workflow.',
         f'- The automated audit (`scripts/audit_release.py`) downloaded all '
         f'{len(audit["assets"])} assets into a new, empty directory.',
         '  - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,',
@@ -477,6 +487,14 @@ def record(arguments):
     audit = json.loads(arguments.audit.read_text(encoding='utf-8'))
     if audit.get('failures'):
         raise AuditError('The audit has failures; fix them before recording it.')
+    if getattr(arguments, 'refresh', False):
+        # A tag-push run audits itself while still in progress; read its final state.
+        run = audit.get('workflow') or {}
+        if not run.get('id'):
+            raise AuditError('The audit names no workflow run to refresh.')
+        audit['workflow'] = release_run(arguments.repository or audit['repository'], audit['tag'], run['id'])
+        if audit['workflow'].get('head_sha') != audit['candidate']:
+            raise AuditError('The refreshed workflow run built another commit.')
     directory = arguments.output / f'release-{audit["tag"]}'
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'published-assets.json').write_text(
@@ -516,16 +534,27 @@ def main(argv=None):
     command = commands.add_parser('record')
     command.add_argument('--audit', type=Path, required=True)
     command.add_argument('--output', type=Path, default=Path('.scratch'))
+    command.add_argument('--refresh', action='store_true',
+                         help="re-read the workflow run's final status from GitHub")
+    command.add_argument('--repository', help='OWNER/REPO for --refresh; default: from the audit')
     arguments = parser.parse_args(argv)
+    errors = (AuditError, ReleaseError, subprocess.CalledProcessError, OSError,
+              tarfile.TarError, zipfile.BadZipFile)
     try:
         if arguments.command == 'record':
             print(record(arguments))
             return 0
         result = {'verify': verify, 'smoke': smoke, 'report': report}[arguments.command](arguments)
         write_json(arguments.out, result)
-    except (AuditError, ReleaseError, subprocess.CalledProcessError, OSError,
-            tarfile.TarError, zipfile.BadZipFile) as error:
+    except errors as error:
         print(f'Audit failed: {error}', file=sys.stderr)
+        if arguments.command == 'verify':
+            # Leave a result so the report job still names the failure.
+            try:
+                write_json(arguments.out, {'tag': arguments.tag, 'repository': arguments.repository,
+                                           'failures': [f'verify did not complete: {error}']})
+            except OSError:
+                pass
         return 1
     for failure in result['failures']:
         print(f'FAIL {failure}', file=sys.stderr)

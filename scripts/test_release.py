@@ -308,6 +308,10 @@ class NotesTests(unittest.TestCase):
                                 'https://github.com/example/project/actions/runs/1.\n\n'
                                 'Tag annotation:\n\n```text\nSSH KeyFlow v1.2.0\n```\n')
 
+    def test_source_section_fence_outlasts_annotation_backticks(self):
+        notes = publish_release.with_source('Fixes.', 'v1.2.0', COMMIT, 'See:\n```\ncode\n```', None)
+        self.assertIn('\n````text\nSee:\n```\ncode\n```\n````\n', notes)
+
     def test_source_section_requires_annotation(self):
         with self.assertRaises(publish_release.ReleaseError):
             publish_release.with_source('Fixes.', 'v1.2.0', COMMIT, None, None)
@@ -331,6 +335,17 @@ class MainTests(unittest.TestCase):
     def test_missing_notes_fail_before_any_api_call(self):
         github = annotated()
         self.assertEqual(self.main(github), 1)
+        self.assertEqual(github.commands, [])
+
+    def test_invalid_repository_fails_before_any_api_call(self):
+        notes = self.root / 'release-v1.2.0' / 'release-notes.md'
+        notes.parent.mkdir()
+        notes.write_text('Fixes.\n', encoding='utf-8')
+        github = annotated()
+        arguments = ['--repository', 'example/project/../x', '--version', 'v1.2.0',
+                     '--assets', str(self.root / 'dist'), '--notes-root', str(self.root)]
+        with patch.object(publish_release.subprocess, 'run', side_effect=github.run), patch('sys.stderr'):
+            self.assertEqual(publish_release.main(arguments), 1)
         self.assertEqual(github.commands, [])
 
     def test_tag_on_other_commit_never_publishes(self):

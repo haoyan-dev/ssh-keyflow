@@ -48,6 +48,6 @@ CIはPR（`pull_request`）と `main` へのpushで動き、PRへのpushごと�
 - **実機スモークテスト：** `smoke` ジョブは6対象それぞれのネイティブランナー（Linux・macOS・Windowsのx64とARM64）でアーカイブを展開し、空の一時ホームで `--version`、`keys list --json`、`node show --json`、`fleet show --json` を実行します。ホームに何も書かれないことも確認します。
 - **結果：** `audit-report` ジョブが結果を `audit-<tag>.json` にまとめ、ワークフローの成果物として保存します。失敗するとワークフローは失敗しますが、公開済みのリリースは変更しません。
 - **再監査：** Actionsの「Release」ワークフローを `workflow_dispatch` で実行し、`tag` に既存のタグを指定すると、ビルドと公開をせずに監査だけを実行します。
-- **記録：** 成果物の `audit-<tag>.json` を取得し、`python scripts/audit_release.py record --audit audit-<tag>.json` を実行すると、`.scratch/release-<tag>/published-assets.json` と `verification-section.md` を生成します。`verification-section.md` の `TODO(maintainer)` 行（準備PR、インストーラーの検証、レビュー、未検証範囲）を埋めてから `docs/verification.md` に追加し、記録PRを作ります。インストーラーの検証は引き続き手作業です。
+- **記録：** 成果物の `audit-<tag>.json` を取得し、`python scripts/audit_release.py record --audit audit-<tag>.json` を実行すると、`.scratch/release-<tag>/published-assets.json` と `verification-section.md` を生成します。タグのpushで動いた実行は監査の時点ではまだ実行中なので、完了後に `--refresh` を付けて実行の最終状態を読み直します。`verification-section.md` の `TODO(maintainer)` 行（準備PR、インストーラーの検証、レビュー、未検証範囲）を埋めてから `docs/verification.md` に追加し、記録PRを作ります。インストーラーの検証は引き続き手作業です。
 
 テストは一時ホーム・配置先・配布物を使い、実ユーザーのSSHデータ、永続PATH、プロファイル、接続先を変更しません。クロスビルドは各OS / CPUでの実機実行の証拠とは区別します。確認済み範囲は [docs/verification.md](../verification.md)、公開インターフェースは [docs/application-contract.md](../application-contract.md) を参照してください。

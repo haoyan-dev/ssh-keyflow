@@ -139,15 +139,21 @@ def with_source(body, tag, commit, annotation, run_url):
         raise ReleaseError(f'{tag} is not an annotated tag; prepared notes need its annotation.')
     built = f'Built from `{commit}` (tag `{tag}`)'
     built += f' by release workflow run {run_url}.' if run_url else '.'
+    # The fence must be longer than any backtick run in the annotation.
+    fence = '`' * max(3, 1 + max((len(run) for run in re.findall(r'`+', annotation)), default=0))
     source = ['## Source and verification', '', built, '',
-              'Tag annotation:', '', '```text', annotation, '```']
+              'Tag annotation:', '', fence + 'text', annotation, fence]
     return body + '\n\n' + '\n'.join(source) + '\n'
+
+
+def check_repository(repository):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
+        raise ReleaseError('Expected an explicit OWNER/REPO repository.')
 
 
 def publish(repository, tag, assets, notes=None):
     numeric, preview = version(tag)
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
-        raise ReleaseError('Expected an explicit OWNER/REPO repository.')
+    check_repository(repository)
     if not assets:
         raise ReleaseError('No release assets were found.')
     if notes is None and not preview:
@@ -182,6 +188,7 @@ def main(argv=None):
     try:
         tag = arguments.version
         version(tag)
+        check_repository(arguments.repository)
         # Missing notes fail here, before any GitHub API call.
         notes = read_notes(tag, arguments.notes_root)
         commit, annotation = tag_source(arguments.repository, tag)

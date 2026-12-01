@@ -48,6 +48,6 @@ CI 在拉取请求（`pull_request`）和推送到 `main` 时运行，每次推�
 - **实机冒烟测试：** `smoke` 作业在与每个目标对应的原生运行器（Linux、macOS、Windows 的 x64 和 ARM64）上解压归档，并使用空的临时主目录运行 `--version`、`keys list --json`、`node show --json` 和 `fleet show --json`。它还确认主目录中没有写入任何内容。
 - **结果：** `audit-report` 作业把结果合并为 `audit-<tag>.json`，并保存为工作流制品。失败会使工作流失败，但不会更改已发布的版本。
 - **重新审计：** 在 Actions 中用 `workflow_dispatch` 运行“Release”工作流，并把 `tag` 设为已有标签。它只运行审计，不构建也不发布。
-- **记录：** 下载制品 `audit-<tag>.json`，运行 `python scripts/audit_release.py record --audit audit-<tag>.json`，生成 `.scratch/release-<tag>/published-assets.json` 和 `verification-section.md`。补全 `verification-section.md` 中的 `TODO(maintainer)` 行（准备 PR、安装程序验证、评审、未验证范围）后，将其加入 `docs/verification.md` 并创建记录 PR。安装程序的验证仍需手动进行。
+- **记录：** 下载制品 `audit-<tag>.json`，运行 `python scripts/audit_release.py record --audit audit-<tag>.json`，生成 `.scratch/release-<tag>/published-assets.json` 和 `verification-section.md`。由标签推送触发的运行在审计时仍在进行中，因此请在其完成后加上 `--refresh`，重新读取运行的最终状态。补全 `verification-section.md` 中的 `TODO(maintainer)` 行（准备 PR、安装程序验证、评审、未验证范围）后，将其加入 `docs/verification.md` 并创建记录 PR。安装程序的验证仍需手动进行。
 
 测试使用临时主目录、安装位置和分发物，不会更改真实用户的 SSH 数据、永久 PATH、配置文件或连接目标。交叉构建与在各操作系统 / CPU 上实机运行的证据要区分开来。已确认的范围请参阅 [docs/verification.md](../../verification.md)（日语），公开接口请参阅[应用契约（中文概要）](../reference/application-contract.md)。

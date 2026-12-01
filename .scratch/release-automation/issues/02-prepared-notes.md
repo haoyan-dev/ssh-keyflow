@@ -22,3 +22,8 @@ with tags). Extend `scripts/test_release.py`.
   verification". `python scripts/test_release.py` passes 31 tests; a
   read-only render against the real `v0.13.0` tag resolved
   `3f942e7a25b2e85894c764e76ae370543c4ac0f7`.
+- 2026-12-01 (agent): review follow-up. A prerelease also reads the tag
+  through the API now (`tag_source` runs before `publish`), so a prerelease
+  tag that names another commit fails too. The annotation fence grows past
+  any backtick run in the annotation, and `--repository` is checked before
+  any API call. `python scripts/test_release.py` passes 33 tests.

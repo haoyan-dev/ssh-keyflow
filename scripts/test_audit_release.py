@@ -294,6 +294,53 @@ class ReportAndRecordTests(unittest.TestCase):
         self.assertEqual(record['workflow']['databaseId'], 9)
         self.assertEqual(len(record['binaries']), 6)
 
+    def test_record_marks_manual_fields(self):
+        audit = self.directory / 'audit.json'
+        audit.write_text(json.dumps(dict(self.audit(), smoke=[])))
+        arguments = type('Arguments', (), {'audit': audit, 'output': self.directory})
+        section = audit_release.record(arguments)
+        self.assertIn('- Audit tools: `scripts/audit_release.py`', section)
+        record = json.loads((self.directory / f'release-{TAG}' / 'published-assets.json')
+                            .read_text(encoding='utf-8'))
+        for key in ('installer_main', 'installer_sha256', 'powershell_version', 'installer_smoke'):
+            self.assertIsNone(record[key])
+        self.assertEqual(record['limits'], 'TODO(maintainer)')
+
+    def test_record_refresh_reads_final_run(self):
+        audit = self.directory / 'audit.json'
+        running = dict(self.audit()['workflow'], status='in_progress', conclusion=None)
+        audit.write_text(json.dumps(dict(self.audit(), workflow=running, smoke=[])))
+        final = dict(running, status='completed', conclusion='success')
+        arguments = type('Arguments', (), {'audit': audit, 'output': self.directory,
+                                           'refresh': True, 'repository': None})
+        with patch.object(audit_release, 'release_run', return_value=final) as lookup:
+            audit_release.record(arguments)
+        lookup.assert_called_once_with('example/project', TAG, 9)
+        record = json.loads((self.directory / f'release-{TAG}' / 'published-assets.json')
+                            .read_text(encoding='utf-8'))
+        self.assertEqual(record['workflow']['conclusion'], 'success')
+
+    def test_record_refresh_refuses_other_commit(self):
+        audit = self.directory / 'audit.json'
+        audit.write_text(json.dumps(dict(self.audit(), smoke=[])))
+        arguments = type('Arguments', (), {'audit': audit, 'output': self.directory,
+                                           'refresh': True, 'repository': None})
+        other = dict(self.audit()['workflow'], head_sha='c' * 40)
+        with patch.object(audit_release, 'release_run', return_value=other), \
+                self.assertRaises(audit_release.AuditError):
+            audit_release.record(arguments)
+
+    def test_verify_error_still_writes_a_result(self):
+        out = self.directory / 'audit' / 'verify.json'
+        arguments = ['verify', '--repository', 'example/project', '--tag', TAG,
+                     '--assets-dir', str(self.directory / 'missing'), '--out', str(out)]
+        with patch.object(audit_release, 'gh_json', side_effect=audit_release.AuditError('HTTP 502')), \
+                patch('sys.stderr'):
+            self.assertEqual(audit_release.main(arguments), 1)
+        result = json.loads(out.read_text(encoding='utf-8'))
+        self.assertEqual(result['tag'], TAG)
+        self.assertEqual(result['failures'], ['verify did not complete: HTTP 502'])
+
     def test_record_refuses_failed_audit(self):
         audit = self.directory / 'audit.json'
         audit.write_text(json.dumps(dict(self.audit(), failures=['boom'])))
