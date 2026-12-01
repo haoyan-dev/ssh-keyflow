@@ -172,16 +172,19 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 		}
 	}
 	out, err := leave(t, home, true, false, true)
-	if err != nil || !strings.Contains(out, "can no longer be signed") {
+	if err != nil || !strings.Contains(out, "can no longer be signed") || strings.Contains(out, "fleet remove") {
 		t.Fatal("--abandon-fleet:", err, out)
 	}
 	if load(t, home).Fleet != nil || len(leftDirectories(t, home)) != 1 {
 		t.Fatal("--abandon-fleet did not leave")
 	}
 
-	// A second pinned root can still sign: no flag needed.
+	// A second pinned root can still sign: no flag needed, and its holder
+	// should drop this node from the roster.
 	home = leaveFixture(t, true, true, true, "")
-	if out, err := leave(t, home, true, false, false); err != nil || strings.Contains(out, "can no longer be signed") {
+	if out, err := leave(t, home, true, false, false); err != nil || strings.Contains(out, "can no longer be signed") ||
+		!strings.Contains(out, "run fleet remove laptop on a node that can still sign the fleet") ||
+		!strings.Contains(out, "Run fleet remove laptop on a node that can still sign the fleet.") {
 		t.Fatal("admin with a second root:", err, out)
 	}
 	if load(t, home).Fleet != nil {
@@ -308,6 +311,40 @@ func TestFleetLeaveFailedMoveSavesNothing(t *testing.T) {
 	}
 	if left := leftDirectories(t, home); left != nil {
 		t.Fatal("a failed move left", left)
+	}
+}
+
+func TestFleetLeaveFailedSaveMovesTheKeysBack(t *testing.T) {
+	home := leaveFixture(t, false, true, false, "")
+	before := read(t, statePath(home))
+	key := load(t, home).Fleet.RootKey
+	app.FailLeaveSave(t, errors.New("injected save failure"))
+	if out, err := leave(t, home, true, false, false); err == nil || !strings.Contains(err.Error(), "injected save failure") ||
+		!strings.Contains(err.Error(), "moved back and nothing was saved") {
+		t.Fatal(err, out)
+	}
+	unchanged(t, home, before, "a failed save")
+	for _, path := range []string{key.PrivatePath, key.PublicPath} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatal("root key file not moved back after a failed save:", err)
+		}
+	}
+	if left := leftDirectories(t, home); left != nil {
+		t.Fatal("a failed save left", left)
+	}
+}
+
+// A missing root key file is reported as missing even outside fleet/.
+func TestFleetLeaveReportsAMissingKeyOutsideTheFleetDirectory(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "usb", "backup_root")
+	home := leaveFixture(t, false, true, false, outside)
+	if err := os.Remove(outside); err != nil {
+		t.Fatal(err)
+	}
+	out, err := leave(t, home, true, false, false)
+	if err != nil || !strings.Contains(out, "Root key file "+outside+" is already missing") || strings.Contains(out, outside+" is outside") ||
+		!strings.Contains(out, outside+".pub is outside") {
+		t.Fatal(err, out)
 	}
 }
 

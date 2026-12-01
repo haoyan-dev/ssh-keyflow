@@ -18,6 +18,9 @@ import (
 // rename moves a root key file out of fleet/; tests replace it to fail a move.
 var rename = os.Rename
 
+// saveLeave saves the state after the moves; tests replace it to fail the save.
+var saveLeave = func(store *state.LockedStore, document state.State) error { return store.Save(document) }
+
 // leaveMove is one root key file `fleet leave` moves out of fleet/.
 type leaveMove struct {
 	from, to string
@@ -38,9 +41,10 @@ type leavePlan struct {
 	kept, missing []string
 	// abandoned is set when this is the only admin of a multi-node fleet.
 	abandoned bool
-	// member is this node's roster name when another node signs for it.
-	member string
-	notes  []string
+	// member is this node's roster name when another node should run fleet
+	// remove for it; signer says which node that is.
+	member, signer string
+	notes          []string
 }
 
 func (plan leavePlan) settled() bool { return plan.none }
@@ -78,12 +82,12 @@ func (plan leavePlan) describe(output io.Writer) error {
 		fmt.Fprintf(&text, "--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.\n", plan.fleetID)
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Leaving does not change the roster: run fleet remove %s on the admin node so other nodes drop this node.\n", plan.member)
+		fmt.Fprintf(&text, "Leaving does not change the roster: run fleet remove %s on %s so other nodes drop this node.\n", plan.member, plan.signer)
 	}
 	for _, note := range plan.notes {
 		text.WriteString("Note: " + note + "\n")
 	}
-	text.WriteString("Afterwards fleet init creates a new fleet and fleet join joins an existing one. Only state.json changes; no SSH file is written.\n")
+	text.WriteString("Afterwards fleet init creates a new fleet and fleet join joins an existing one. No SSH file is written and no other node is contacted.\n")
 	_, err := io.WriteString(output, text.String())
 	return err
 }
@@ -131,6 +135,7 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		self = document.Node.ID
 	}
 	others := slices.ContainsFunc(current.Nodes, func(node roster.Node) bool { return node.ID != self })
+	listed := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return self != "" && node.ID == self })
 	if key := fleet.RootKey; key != nil {
 		otherRoot := slices.ContainsFunc(fleet.Roots, func(root state.Root) bool { return root.Fingerprint != key.Fingerprint })
 		if others && !otherRoot {
@@ -147,10 +152,10 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		plan.keyDir = filepath.Join(directory, "left-"+fleet.ID+"-"+time.Now().UTC().Format("20060102T150405Z"))
 		for _, path := range []string{key.PrivatePath, key.PublicPath} {
 			switch _, err := os.Lstat(path); {
-			case !within(directory, path):
-				plan.kept = append(plan.kept, path)
 			case os.IsNotExist(err):
 				plan.missing = append(plan.missing, path)
+			case !within(directory, path):
+				plan.kept = append(plan.kept, path)
 			case err != nil:
 				return leavePlan{}, err
 			default:
@@ -159,9 +164,20 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		}
 		if len(plan.moves) == 0 {
 			plan.keyDir = ""
+		} else if err := plainDirectory(directory); err != nil {
+			// within compares paths as text; a linked fleet/ would move the
+			// root key wherever the link points.
+			return leavePlan{}, fmt.Errorf("%w; nothing was saved", err)
 		}
-	} else if document.Node != nil && slices.ContainsFunc(current.Nodes, func(node roster.Node) bool { return node.ID == self }) {
-		plan.member = document.Node.Name
+	}
+	// Whoever can still sign should drop this node from the roster: the
+	// admin node for a member, another root holder for an admin. With
+	// --abandon-fleet nobody can.
+	if listed >= 0 && others && !plan.abandoned {
+		plan.member, plan.signer = current.Nodes[listed].Name, "the admin node"
+		if fleet.RootKey != nil {
+			plan.signer = "a node that can still sign the fleet"
+		}
 	}
 	return plan, nil
 }
@@ -171,6 +187,9 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 func (plan leavePlan) moveKeys() error {
 	if len(plan.moves) == 0 {
 		return nil
+	}
+	if err := plainDirectory(filepath.Dir(plan.keyDir)); err != nil {
+		return err
 	}
 	if err := os.Mkdir(plan.keyDir, 0700); err != nil {
 		return err
@@ -204,7 +223,7 @@ func (plan leavePlan) apply(_ context.Context, options FleetOptions, store *stat
 		return fmt.Errorf("%w; nothing was saved", err)
 	}
 	document.Fleet = nil
-	if err := store.Save(*document); err != nil {
+	if err := saveLeave(store, *document); err != nil {
 		if restore := plan.restoreKeys(len(plan.moves)); restore != nil {
 			return errors.Join(fmt.Errorf("state was not saved: %w", err), restore)
 		}
@@ -219,7 +238,7 @@ func (plan leavePlan) apply(_ context.Context, options FleetOptions, store *stat
 		fmt.Fprintf(&text, "Root key file %s was not moved; secure or delete it yourself.\n", path)
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Run fleet remove %s on the admin node.\n", plan.member)
+		fmt.Fprintf(&text, "Run fleet remove %s on %s.\n", plan.member, plan.signer)
 	}
 	_, err := io.WriteString(options.Output, text.String())
 	return err
