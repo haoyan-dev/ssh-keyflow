@@ -204,11 +204,28 @@ func TestCopyableOutputReportsWriterFailure(test *testing.T) {
 
 func run(test *testing.T, home string, arguments ...string) (int, string, string) {
 	test.Helper()
+	return runOn(test, home, nil, arguments...)
+}
+
+// runOn runs the CLI with system as the platform fleet commands check;
+// nil is this machine.
+func runOn(test *testing.T, home string, system *app.ApplySystem, arguments ...string) (int, string, string) {
+	test.Helper()
 	var output, diagnostics bytes.Buffer
 	code := cli.Run(context.Background(), arguments, cli.Options{
 		Home: home, Input: strings.NewReader("yes\n"), Output: &output, Error: &diagnostics, Runner: forbiddenSSH{test},
+		System: system,
 	})
 	return code, output.String(), diagnostics.String()
+}
+
+// testSystem is a non-Windows platform whose current account is account; it
+// never reads the real machine.
+func testSystem(home, account string) *app.ApplySystem {
+	return &app.ApplySystem{
+		CurrentUser:   func() (string, error) { return account, nil },
+		SSHDDirectory: filepath.Join(home, "sshd"),
+	}
 }
 
 func assertEmptyHome(test *testing.T, home string) {

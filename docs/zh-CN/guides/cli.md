@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-v0.13.0 起，第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点。第 4 阶段加入 `fleet sync <https-url>`，不经确认即接受通过 HTTPS 提供的名册新版本。第 5 阶段加入 `fleet remove <node-name-or-id>`（移除节点）、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>`（签署增加或移除一个根的版本）、`fleet root use <private-key-file>`（切换节点用于签名的根密钥）以及 `fleet accept --repin <dir>`（接受由未固定的根签名的名册）。
+v0.13.0 起，第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点。第 4 阶段加入 `fleet sync <https-url>`，不经确认即接受通过 HTTPS 提供的名册新版本。第 5 阶段加入 `fleet remove <node-name-or-id>`（移除节点）、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>`（签署增加或移除一个根的版本）、`fleet root use <private-key-file>`（切换节点用于签名的根密钥）以及 `fleet accept --repin <dir>`（接受由未固定的根签名的名册）。v0.14.0 起，`fleet leave` 从本节点的状态中删除机群并移走根密钥文件，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`（`--dry-run`、`--abandon-fleet`）。
 
 步骤请参阅[创建和接受机群名册](fleet.md)。
 

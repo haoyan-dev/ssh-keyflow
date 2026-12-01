@@ -28,6 +28,7 @@ Authoritative section (English): [Portable release](../../application-contract.m
 - In v0.13.0 and later, [fleet sync phase 2](#fleet-sync-phase-2-v0130-and-later) adds `fleet apply`, which after confirmation writes only the managed block in `authorized_keys`, `fleet_known_hosts` and `fleet_config` in `~/.ssh/ssh-keyflow/`, and the marked `Include` in `~/.ssh/config`. The no-edit rule above still holds for every other line and file.
 - In v0.13.0 and later, [fleet sync phase 3](#fleet-sync-phase-3-v0130-and-later) adds `fleet approve`, which opens a TCP port only while it runs, and `fleet join`, which connects to it and receives the roster over a channel authenticated by a join code. In v0.13.0 and later, [fleet sync phase 4](#fleet-sync-phase-4-v0130-and-later) adds `fleet sync`, which fetches the roster from a given `https://` URL. The app makes no other network connection.
 - In v0.13.0 and later, [fleet sync phase 5](#fleet-sync-phase-5-v0130-and-later) adds `fleet remove`, which signs a version without a node, `fleet root add` / `fleet root retire`, which sign a version with a root added or removed, `fleet root use`, which switches the root key a node signs with, and `fleet accept --repin`, which accepts a roster signed by an unpinned root. It adds no network connection or SSH file write.
+- In v0.14.0 and later, [leaving a fleet](#leaving-a-fleet-v0140-and-later) adds `fleet leave`, which removes the fleet from this node's state and moves its root key files into `fleet/left-<fleet-id>-<UTC time>/`. It adds no network connection or SSH file write.
 
 Authoritative section: [現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降) (Japanese).
 
@@ -206,6 +207,24 @@ Authoritative section: [フリート同期フェーズ4（v0.13.0以降）](../.
 - Rollback limit: once a node accepts a schema 2 roster, v0.12.0 cannot read its `state.json` (it refuses the accepted roster). Back up `state.json` before upgrading the admin node; downgrading needs that backup. Nodes stay readable by v0.12.0 while the fleet has a single root.
 
 Authoritative section: [フリート同期フェーズ5（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ5v0130以降) (Japanese).
+
+## Leaving a fleet (v0.14.0 and later)
+
+- This section applies to v0.14.0 and later, and is not part of v0.13.0 and earlier. `fleet leave` removes the fleet this node pins from its state, so the node can run `fleet init` or `fleet join` for another fleet. Its main use is recovering a machine that ran `fleet init` by mistake when it should have joined an existing fleet. It does not notify other nodes, delete key files, write SSH files or change the state schema.
+- `fleet leave` takes optional `--dry-run` and `--abandon-fleet`. It removes only the state's `fleet` object (pinned roots, accepted roster, `root_key`); `version`, `keys`, `creations` and `node` are kept, the state stays schema v4, and the save keeps the previous state in `state.json.bak` as for any change.
+- When `root_key` is set, its private and public files under `~/.ssh/ssh-keyflow/fleet/` are moved (rename on the same volume) into a new `fleet/left-<fleet-id>-<YYYYMMDDTHHMMSSZ>/` (the UTC format of the state archive) and the path is printed. They are never deleted. The directory is created exclusively; an existing one fails the move. A root key file outside `fleet/` (such as a key on removable media used in place through `fleet root use`) is not moved; the plan and result name it so you can secure or delete it. A root key file that is already missing, wherever it was, is named and skipped, so a node that lost its key can still leave. When files are to be moved, a `fleet/` or parent directory that is a link or not a directory is refused as "requires review", so the key never moves to wherever a link points.
+- The move happens before the state is saved. If a move fails, the files already moved are moved back, the new directory is removed and nothing is saved; if the save fails, the files are moved back too. A failure to move back is reported as "requires review" with both paths.
+- Refusals, before the prompt, with exit 1 and nothing changed:
+  - `fleet apply` output is still present (the `authorized_keys` managed block, `fleet_known_hosts`, `fleet_config` or the marked `Include`). Leave runs the `fleet apply --remove` planner, names the files and points to `fleet apply --remove`; a planner error (such as a hand-edited block) is also a refusal naming `fleet apply --remove`.
+  - This node is the only signer: it has `root_key`, the accepted roster lists another node, and no pinned root other than its signing root exists. Without `--abandon-fleet` it is refused and points to `fleet root add` plus `fleet root use` on another node; with the flag, the plan says the fleet can no longer be signed and the other nodes keep their last roster. A one-node fleet (the mistaken-init case) and an admin whose `fleet init` is unfinished leave without the flag.
+  - The accepted roster cannot be parsed.
+- Notes from the `fleet apply --remove` planner do not refuse and are shown in the plan: an unmarked `Include`, and on Windows an Administrators-group account without elevation, whose `administrators_authorized_keys` is not checked. If `fleet apply` wrote that file, run `fleet apply --remove` from an elevated terminal first.
+- When the accepted roster lists this node and another node (unless leaving with `--abandon-fleet`), the plan and result remind you to run `fleet remove <this node's roster name>`: on the admin node for a node without `root_key`, and on a node that can still sign the fleet for a node with one. Leaving does not change the roster.
+- Afterwards `fleet show` reports no fleet, `node show --json` reports `is_admin: false`, and the "already pins a fleet" and "root key exists" refusals of `fleet init` and `fleet join` no longer apply.
+- Terminal: a plan, then `yes` on a real terminal; as for `fleet accept` and `fleet root use`, the terminal is checked only once a prompt is needed. With no fleet in state it reports nothing to leave and exits 0 without a prompt. `--dry-run` only plans and needs no terminal.
+- Exit codes: 0 (left, nothing to leave, or a dry run whose plan succeeds), 1 (failure, refusal, decline or no real terminal; nothing is saved), 2 (usage: unknown flag, extra argument). No network connection, no change to other nodes, no JSON output.
+
+Authoritative section: [フリートを離れる（v0.14.0以降）](../../application-contract.md#フリートを離れるv0140以降) (Japanese).
 
 ## Local key safety conditions and storage
 

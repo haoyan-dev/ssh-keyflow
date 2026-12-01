@@ -31,6 +31,7 @@
 - v0.13.0 起的[机群同步第 2 阶段](#机群同步第-2-阶段v0130-起)加入 `fleet apply`，在确认后只写入 `authorized_keys` 中的受管块、`~/.ssh/ssh-keyflow/` 中的 `fleet_known_hosts` 和 `fleet_config`，以及 `~/.ssh/config` 中带标记的 `Include`。上述不编辑 SSH 文件的规则对其他所有行和文件仍然适用。
 - v0.13.0 起的[机群同步第 3 阶段](#机群同步第-3-阶段v0130-起)加入 `fleet approve`（只在运行期间打开 TCP 端口）和 `fleet join`（连接到该端口，并通过加入口令认证的通道接收名册）。v0.13.0 起的[机群同步第 4 阶段](#机群同步第-4-阶段v0130-起)加入 `fleet sync`，从指定的 `https://` URL 获取名册。应用不进行其他网络连接。
 - v0.13.0 起的[机群同步第 5 阶段](#机群同步第-5-阶段v0130-起)加入 `fleet remove`（签署不含某节点的版本）、`fleet root add` / `fleet root retire`（签署增加或移除一个根的版本）、`fleet root use`（切换节点用于签名的根密钥）以及 `fleet accept --repin`（接受由未固定的根签名的名册）。不增加网络连接或 SSH 文件写入。
+- v0.14.0 起的[离开机群](#离开机群v0140-起)加入 `fleet leave`，从本节点的状态中删除机群，并把根密钥文件移到 `fleet/left-<机群 ID>-<UTC 时间>/`。不增加网络连接或 SSH 文件写入。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
@@ -196,6 +197,24 @@
 - 回退限制：节点接受模式 2 的名册后，v0.12.0 无法读取其 `state.json`（会拒绝已接受的名册）。升级管理节点前请备份 `state.json`；降级需要该备份。只要机群只有一个根，各节点的状态仍可被 v0.12.0 读取。
 
 正本：[フリート同期フェーズ5（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ5v0130以降)（日语）
+
+## 离开机群（v0.14.0 起）
+
+- 本节适用于 v0.14.0 及更高版本，不属于 v0.13.0 及更早版本。`fleet leave` 从本节点的状态中删除它所固定的机群，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`。主要用于恢复本应加入现有机群、却误运行了 `fleet init` 的机器。不通知其他节点，不删除密钥文件，不写入 SSH 文件，也不更改状态模式。
+- `fleet leave` 接受可选的 `--dry-run` 和 `--abandon-fleet`。只删除状态中的 `fleet` 对象（已固定的根、已接受的名册、`root_key`）；保留 `version`、`keys`、`creations` 和 `node`，状态模式仍为 v4，保存时与其他变更一样把之前的状态留在 `state.json.bak` 中。
+- 设置了 `root_key` 时，把位于 `~/.ssh/ssh-keyflow/fleet/` 下的私钥和公钥文件（在同一卷内重命名）移到新目录 `fleet/left-<机群 ID>-<YYYYMMDDTHHMMSSZ>/`（与状态归档相同的 UTC 时间格式），并显示该路径。文件从不删除。该目录以排他方式创建，已存在同名目录时移动失败。`fleet/` 以外的根密钥文件（例如通过 `fleet root use` 就地使用的可移动介质上的密钥）不移动，计划和结果中会列出其路径，请自行妥善保管或删除。已不存在的根密钥文件（无论位于何处）会被列出并跳过，因此丢失了密钥文件的节点也能离开。有文件要移动时，若 `fleet/` 或其上级目录是链接或不是目录，则作为 “requires review” 拒绝，以免密钥被移到链接指向的位置。
+- 移动在保存状态之前进行。移动失败时，已移动的文件会被移回，新目录被删除，不保存任何内容；保存失败时文件也会被移回。无法移回时报告为 “requires review” 并显示两个路径。
+- 以下情况在确认之前以退出码 1 拒绝，不做任何更改：
+  - 仍有 `fleet apply` 写入的内容（`authorized_keys` 中的受管块、`fleet_known_hosts`、`fleet_config` 或带标记的 `Include`）。离开会运行 `fleet apply --remove` 的计划器，列出这些文件并提示 `fleet apply --remove`；计划器出错（例如受管块被手动编辑）同样会拒绝并提示 `fleet apply --remove`。
+  - 本节点是唯一的签名者：持有 `root_key`，已接受的名册中有其他节点，且除签名根之外没有其他已固定的根。没有 `--abandon-fleet` 时拒绝，并提示先用 `fleet root add` 和在另一节点上运行 `fleet root use`；使用该标志时，计划会说明机群将无法再被签名，其他节点保留最后的名册。只有自己一个节点的机群（误运行 `fleet init` 的情况）和 `fleet init` 尚未完成的管理节点无需该标志即可离开。
+  - 无法解析已接受的名册。
+- `fleet apply --remove` 计划器的注记不会导致拒绝，会显示在计划中：未带标记的 `Include`，以及 Windows 上未提升权限的 Administrators 组账户（此时不检查 `administrators_authorized_keys`）。如果 `fleet apply` 写入过该文件，请先在提升权限的终端中运行 `fleet apply --remove`。
+- 已接受的名册列出本节点和其他节点时（使用 `--abandon-fleet` 离开的情况除外），计划和结果会提醒运行 `fleet remove <本节点在名册中的名称>`：没有 `root_key` 的节点在管理节点上运行，有 `root_key` 的节点在仍能为机群签名的节点上运行。离开不会更改名册。
+- 离开之后，`fleet show` 显示没有机群，`node show --json` 显示 `is_admin: false`，`fleet init` 和 `fleet join` 的“已固定机群”和“根密钥已存在”拒绝不再适用。
+- 终端：先显示计划，然后在真实终端中要求输入 `yes`；与 `fleet accept` 和 `fleet root use` 相同，只在需要确认时才检查终端。状态中没有机群时，显示没有可离开的机群，不经确认以 0 结束。`--dry-run` 只做计划，不需要终端。
+- 退出码：0（已离开、没有可离开的机群、或计划成功的 dry run）、1（失败、拒绝、谢绝或不是真实终端；不保存任何内容）、2（用法：未知标志、多余参数）。不进行网络连接，不更改其他节点，没有 JSON 输出。
+
+正本：[フリートを離れる（v0.14.0以降）](../../application-contract.md#フリートを離れるv0140以降)（日语）
 
 ## 本地密钥的安全条件与保存
 
