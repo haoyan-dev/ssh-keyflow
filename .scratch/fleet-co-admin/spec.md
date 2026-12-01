@@ -116,6 +116,11 @@ Settled during implementation and the separate standards and spec reviews:
   was just signed by another admin. `fleet sync` still applies it.
 - Between signing and publishing, a scheduled `fleet sync` on that admin
   fails because the published version is older; it succeeds once published.
+- Known limit (user accepted, 2026-12-01): an admin with two or more
+  unpublished versions only sees a newer co-admin publication as older, and
+  members later accept its version without a chain check, so the co-admin's
+  changes can be lost silently. Documented in the contract and guide;
+  follow-up in ticket 06. Git publishing prevents it.
 - `fleet show` prints the publish URL. `fleet show --json` carries it in the
   embedded roster and adds no top-level field.
 

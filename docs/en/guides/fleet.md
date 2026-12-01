@@ -312,7 +312,7 @@ In a fleet with a publish URL, `fleet sign`, `fleet add`, `fleet remove`, `fleet
 
 - If the published version is a newer version from another admin node, it is accepted first, its changes are shown in the plan, and the new version is signed on top of it.
 - If the published version is the accepted version, signing goes ahead.
-- If the published version is older, this node has an unpublished version. Signing goes ahead, but publish it with `fleet export`.
+- If the published version is older, this node has an unpublished version. Signing goes ahead, but publish it with `fleet export`. If another admin node publishes while this node holds two or more unpublished versions, that admin node's changes can be lost without a warning. Publishing through Git catches this because the push is rejected; when publishing directly over HTTPS, publish after every signature.
 - If the fetch fails, the command refuses and changes nothing. To sign where the publish location cannot be reached, add `--offline`. It skips the fetch, so if another admin node has published a newer version, the fleet forks.
 
 `fleet sync` now also works on admin nodes. Between signing and publishing, a scheduled `fleet sync` on that admin node fails because the published version is older; it succeeds once you publish.
