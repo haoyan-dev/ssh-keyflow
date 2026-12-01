@@ -190,7 +190,8 @@ func TestFleetInitSignAndShow(t *testing.T) {
 	verifyIndependently(t, *fleet)
 
 	options, out, _ = fleetOptions(home, runner, true)
-	if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "already accepted") {
+	if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "already accepted") ||
+		!strings.Contains(err.Error(), "run fleet leave first") {
 		t.Fatal("second init:", err)
 	}
 

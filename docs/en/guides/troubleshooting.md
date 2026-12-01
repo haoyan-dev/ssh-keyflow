@@ -49,6 +49,33 @@ SSH KeyFlow does not verify connections. Check the destination's SSH server, the
 
 If you are repeatedly asked for a passphrase, load the key into the OS ssh-agent (`ssh-add <private key path>`). When the agent exits, loaded keys are not kept.
 
+## I ran `fleet init` by mistake (unreleased)
+
+If you run `fleet init` on a machine that should have joined an existing fleet, that machine pins a separate one-node fleet, holds its root key and refuses `fleet join`. With the unreleased `fleet leave` on `main`, leave that fleet and then join again. v0.13.0 and earlier do not have this command.
+
+1. If you ran `fleet apply` on that machine, remove what it wrote.
+
+   ```sh
+   ssh-keyflow fleet apply --remove
+   ```
+
+2. Review the plan, then leave.
+
+   ```sh
+   ssh-keyflow fleet leave --dry-run
+   ssh-keyflow fleet leave
+   ```
+
+   A one-node fleet does not need `--abandon-fleet`. The root key files are moved into `~/.ssh/ssh-keyflow/fleet/left-<fleet-id>-<UTC time>/` and the path is printed. Keys and the node description are kept.
+
+3. Join the intended fleet (see [Join with a code](fleet.md#instead-of-3-and-4-join-with-a-code-v0130-and-later); run `fleet approve` on its admin node first).
+
+   ```sh
+   ssh-keyflow fleet join 192.0.2.10
+   ```
+
+Once you are sure nothing uses the fleet created by mistake, you can delete the moved root key directory. The app never deletes it.
+
 ## The installer refuses to update or remove
 
 Existing files without an ownership record, and files changed after installation, are not overwritten. If you replaced the binary manually, the ownership hash no longer matches either. Read [the old installer and manual maintenance](installation.md#users-of-the-v010-installer), and do not delete other files or whole profiles.

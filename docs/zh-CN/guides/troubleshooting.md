@@ -49,6 +49,33 @@ SSH KeyFlow 不验证连接。请确认连接目标的 SSH 服务器、网络、
 
 如果反复要求输入口令，请将密钥加载到操作系统的 ssh-agent 中（`ssh-add <私钥路径>`）。agent 退出后，已加载的密钥不会保留。
 
+## 误运行了 `fleet init`（未发布）
+
+如果在本应加入现有机群的机器上运行了 `fleet init`，该机器会固定一个只有自己的另一个机群，持有其根密钥，并拒绝 `fleet join`。使用 `main` 上尚未发布的 `fleet leave` 离开该机群，然后重新加入。v0.13.0 及更早版本中没有此命令。
+
+1. 如果在该机器上运行过 `fleet apply`，请删除它写入的内容。
+
+   ```sh
+   ssh-keyflow fleet apply --remove
+   ```
+
+2. 确认计划后离开。
+
+   ```sh
+   ssh-keyflow fleet leave --dry-run
+   ssh-keyflow fleet leave
+   ```
+
+   只有自己一个节点的机群不需要 `--abandon-fleet`。根密钥文件会被移到 `~/.ssh/ssh-keyflow/fleet/left-<机群 ID>-<UTC 时间>/`，并显示该路径。密钥和节点描述会保留。
+
+3. 加入原本的机群（参阅[用口令加入](fleet.md#代替步骤-3-和-4用口令加入v0130-起)；先在其管理节点上运行 `fleet approve`）。
+
+   ```sh
+   ssh-keyflow fleet join 192.0.2.10
+   ```
+
+确认没有任何东西使用误建的机群后，可以删除移走的根密钥目录。应用不会删除它。
+
 ## 安装程序拒绝更新或删除
 
 没有所有权记录的现有文件，或安装后被修改的文件，不会被覆盖。手动替换二进制文件后，所有权哈希也会不再一致。请参阅[旧安装程序与手动维护](installation.md#v010-安装程序的用户)，并且不要删除其他文件或整个配置文件。
