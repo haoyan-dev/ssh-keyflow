@@ -30,3 +30,8 @@ applied files, dry run, non-terminal and a failed move.
   0, no storage), no terminal (exit 1) and `--dry-run`. `go vet ./...` and
   `go test ./...` pass on Windows. Decisions made while implementing are in
   the spec under "Decisions made while implementing (2026-12-01)".
+- 2026-12-01 (agent): follow-up after the user's answers. Both `fleet init`
+  refusals name `fleet leave`; `cli.Options.System` lets CLI tests run the
+  apply check on a double, and the leave CLI test uses it; a test pins the
+  non-elevated Windows administrator note. `go vet ./...` and
+  `go test ./...` pass on Windows at `384a158`.

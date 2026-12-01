@@ -90,6 +90,15 @@ The only way out today is editing `state.json` by hand.
 - **Member reminder.** Shown only when the accepted roster lists this node,
   with its roster name.
 
+## Answers from the user (2026-12-01)
+
+- A Windows administrator without elevation cannot check
+  `administrators_authorized_keys`; leave proceeds with a note. Accepted.
+- Both `fleet init` refusals for a node that pins a fleet name
+  `fleet leave`.
+- CLI tests check applied files on a test double (`cli.Options.System`),
+  never on the real machine.
+
 ## Objective and scope
 
 In scope: `fleet leave` with `--dry-run` and `--abandon-fleet`, the init
