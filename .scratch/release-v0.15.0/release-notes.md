@@ -67,9 +67,10 @@ switches the roster to schema 3, which v0.14.0 and earlier reject.
 ## Breaking changes and migration
 
 - No existing command, flag, exit code, JSON field, configuration or state
-  schema changes. The new commands and flags are additions, and an admin
-  node's `fleet sync`, which used to exit 1, now syncs. A fleet that never
-  sets a publish URL needs no migration.
+  schema changes incompatibly. The new commands and flags are additions. The
+  one change to existing behaviour is that an admin node's `fleet sync`, which
+  used to be refused with exit code 1, now syncs. A fleet that never sets a
+  publish URL needs no migration.
 - **Adopting co-admin nodes:**
   1. Upgrade every node in the fleet to v0.15.0.
   2. Back up `~/.ssh/ssh-keyflow/state.json` on each node.

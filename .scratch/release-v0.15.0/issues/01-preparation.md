@@ -18,4 +18,13 @@ Also set the merged `fleet-co-admin` spec to `ready-for-human`.
   - Set the `fleet-co-admin` spec to `ready-for-human`.
   - Local Go, script and packaging checks passed on a clean worktree of
     `0a613b7`. Docs checks passed on the preparation tree.
-  - Standards and spec reviews are pending.
+  - PR #64.
+- 2026-12-01: separate standards and spec reviews of `9636615`.
+  - Standards: no hard violations.
+  - Spec: the claims match `0a613b7`.
+  - Fixed: "no incompatible change" wording, with admin `fleet sync` named as
+    the one behaviour change; the co-admin spec now says "targeted for
+    v0.15.0"; the record now names the new roster JSON fields and describes
+    the known loss correctly.
+  - Details are in the preparation record. Remaining: merge PR #64 after CI
+    passes.

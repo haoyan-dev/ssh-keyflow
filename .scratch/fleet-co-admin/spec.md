@@ -1,6 +1,6 @@
 # Co-admin nodes: approve joins from several machines
 
-Status: ready-for-human (merged in PR #60; released in v0.15.0)
+Status: ready-for-human (merged in PR #60; targeted for v0.15.0)
 Branch: `feat/fleet-co-admin` from `origin/main` `efbabc1`, updated with
 `origin/main` `79f06c2` (v0.14.0)
 Target release: after v0.14.0; MINOR in 0.x

@@ -3091,7 +3091,9 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - No existing command, flag, exit code, JSON field, configuration or state
     schema changed incompatibly (`git diff v0.14.0 0a613b7` changes no
     `go.mod`, `go.sum`, `THIRD_PARTY_NOTICES.txt`, script, installer or
-    workflow; its only JSON tag lines are a realignment of existing fields).
+    workflow; apart from the two new optional roster fields
+    `publish_url,omitempty` and `previous_sha256,omitempty`, its JSON tag
+    lines only realign existing fields).
   - Migration: v0.14.0 and earlier reject schema 3, so every node must be
     upgraded before `fleet publish-url set`. A downgrade after accepting
     schema 3 needs the `state.json` backup.
@@ -3159,6 +3161,22 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   `.scratch/fleet-co-admin`. The one gap left open, changes lost without
   warning over plain HTTPS hosting, is documented as a known limit and
   tracked in `.scratch/fleet-co-admin/issues/06-unpublished-versions-loss.md`.
+- Standards and spec reviews of this preparation (on `9636615`, separate
+  contexts). Standards found no hard violations. The spec review confirmed
+  the claims against `0a613b7`: the commands that take `--offline`, when
+  schema 3 is written, admin `fleet sync`, and the unchanged dependencies,
+  scripts, installers and workflows. Fixed findings:
+  - the notes and the tracker spec say no existing interface changed
+    *incompatibly* and name admin `fleet sync` as the one behaviour change,
+    instead of contradicting themselves about exit codes;
+  - the `fleet-co-admin` spec says "targeted for v0.15.0" until publication;
+  - this record names the two new roster JSON fields and states the known
+    limit correctly: the other admin's published changes are lost.
+
+  Not changed: the "cannot read its `state.json`" wording of the rollback
+  limit predates this change, is qualified "(they refuse the accepted
+  roster)", and matches the v0.12.0 entry. The en and zh-CN contracts
+  already carry the no-publish-URL sentence.
 - After this preparation merges, refresh `main` and compare its candidate with
   the tested source. Preparation-only records and notes may reuse unchanged
   check inputs. Rerun the documentation checks and require passing candidate
@@ -3170,8 +3188,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     published site or real user state.
   - Confirmation prompts were covered by tests with scripted input, not a live
     terminal.
-  - Known limit: over plain HTTPS hosting, versions signed but never
-    published can be lost without warning (ticket 06).
+  - Known limit: over plain HTTPS hosting, when admin A holds two or more
+    unpublished versions and admin B publishes, A's later publication makes
+    members drop B's published changes without warning (ticket 06). Git
+    publishing rejects A's push until it pulls.
   - No native local runs on macOS, Linux or arm64. CI ran the tests on three
     OSes; the release workflow's smoke jobs run the published archives
     natively after publication.

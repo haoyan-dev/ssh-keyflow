@@ -21,8 +21,8 @@ Select v0.15.0. Since v0.14.0 the release adds co-admin nodes (ADR 0010):
 the fetch before signing with `--offline` on the signing commands,
 `fleet sync` on admin nodes, fork detection and `fleet accept --supersede`.
 No existing command, flag, exit code, JSON field, configuration or state
-schema changes; an admin node's `fleet sync`, which used to be refused,
-now syncs. Schema 3 is written only after `fleet publish-url set`, and
+schema changes incompatibly; the one change to existing behaviour is that
+an admin node's `fleet sync`, which used to be refused, now syncs. Schema 3 is written only after `fleet publish-url set`, and
 v0.14.0 and earlier reject it, so the notes give the upgrade order and the
 downgrade limit. In 0.x development a compatible feature increments MINOR
 and resets PATCH. No 1.0.0 graduation is requested. Local and remote tags
