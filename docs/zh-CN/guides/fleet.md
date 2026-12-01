@@ -4,7 +4,7 @@
 
 [文档索引](../README.md)
 
-> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5（第 2 阶段）、用口令加入（第 3 阶段）、步骤 6（第 4 阶段）和步骤 7（第 5 阶段）是 v0.13.0 加入的功能，v0.12.0 及更早版本中没有。步骤 8 是 `main` 上尚未发布的功能。
+> 本页说明 v0.12.0 加入的机群同步第 1 阶段。v0.11.0 及更早版本中没有此功能。步骤 5（第 2 阶段）、用口令加入（第 3 阶段）、步骤 6（第 4 阶段）和步骤 7（第 5 阶段）是 v0.13.0 加入的功能，v0.12.0 及更早版本中没有。步骤 8（离开机群）是 v0.14.0 加入的功能，v0.13.0 及更早版本中没有。
 
 机群是以同一机群根密钥作为信任起点固定下来的你自己的机器（节点）的集合。管理节点为名册（节点及其公钥的列表）签名，其他节点用已固定的根公钥验证以文件形式收到的名册，然后再接受它。第 1 阶段只到创建和分发名册为止，不写入 `authorized_keys`、known_hosts 或 SSH config，应用到这些文件由步骤 5 的 `fleet apply` 完成。术语请参阅[术语表](../reference/glossary.md)。
 
@@ -235,9 +235,9 @@ ssh-keyflow fleet remove laptop
 ssh-keyflow fleet accept --repin ./roster
 ```
 
-## 8. 离开机群（未发布）
+## 8. 离开机群（v0.14.0 起）
 
-此步骤是 `main` 上尚未发布的功能，v0.13.0 及更早版本中没有。它从本节点的状态中删除机群，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`。如果误运行了 `fleet init`，请按照[故障排除](troubleshooting.md#误运行了-fleet-init未发布)操作。
+此步骤是 v0.14.0 加入的功能，v0.13.0 及更早版本中没有。它从本节点的状态中删除机群，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`。如果误运行了 `fleet init`，请按照[故障排除](troubleshooting.md#误运行了-fleet-initv0140-起)操作。
 
 在运行过 `fleet apply` 的节点上，请先删除它写入的内容。`fleet leave` 不写入 SSH 文件，这些内容仍在时会拒绝并提示 `fleet apply --remove`。
 
@@ -265,4 +265,4 @@ ssh-keyflow fleet leave
 
 再次接受同一名册不会做任何更改。名册比 `--max-age`（默认 30 天）更旧，或创建时间超前 5 分钟以上时，会在标准错误中警告并继续处理。在管理节点上运行 `fleet sign` 会更新创建时间。
 
-准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段v0130-起)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段v0130-起)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段v0130-起)，根密钥和移除节点的规则见[第 5 阶段](../reference/application-contract.md#机群同步第-5-阶段v0130-起)，离开机群的规则见[尚未发布的一节](../reference/application-contract.md#离开机群未发布)。
+准确的规则、JSON 和状态格式请参阅[应用契约（中文概要）](../reference/application-contract.md#机群同步第-1-阶段v0120-起)，以及作为正本的[应用契约的机群同步第 1 阶段一节](../../application-contract.md#フリート同期フェーズ1v0120以降)（日语）。应用的规则见[机群同步第 2 阶段](../reference/application-contract.md#机群同步第-2-阶段v0130-起)，加入的规则见[第 3 阶段](../reference/application-contract.md#机群同步第-3-阶段v0130-起)，同步的规则见[第 4 阶段](../reference/application-contract.md#机群同步第-4-阶段v0130-起)，根密钥和移除节点的规则见[第 5 阶段](../reference/application-contract.md#机群同步第-5-阶段v0130-起)，离开机群的规则见[离开机群](../reference/application-contract.md#离开机群v0140-起)。

@@ -1,6 +1,6 @@
 # fleet leave: drop this node's fleet
 
-Status: ready-for-agent
+Status: ready-for-human (merged in PR #59; ships in v0.14.0)
 Branch: `feat/fleet-leave` from `origin/main` `efbabc1`
 Target release: v0.14.0 (compatible feature in 0.x: MINOR)
 

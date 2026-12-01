@@ -49,9 +49,9 @@ SSH KeyFlow does not verify connections. Check the destination's SSH server, the
 
 If you are repeatedly asked for a passphrase, load the key into the OS ssh-agent (`ssh-add <private key path>`). When the agent exits, loaded keys are not kept.
 
-## I ran `fleet init` by mistake (unreleased)
+## I ran `fleet init` by mistake (v0.14.0 and later)
 
-If you run `fleet init` on a machine that should have joined an existing fleet, that machine pins a separate one-node fleet, holds its root key and refuses `fleet join`. With the unreleased `fleet leave` on `main`, leave that fleet and then join again. v0.13.0 and earlier do not have this command.
+If you run `fleet init` on a machine that should have joined an existing fleet, that machine pins a separate one-node fleet, holds its root key and refuses `fleet join`. With `fleet leave` in v0.14.0 and later, leave that fleet and then join again. v0.13.0 and earlier do not have this command.
 
 1. If you ran `fleet apply` on that machine, remove what it wrote.
 

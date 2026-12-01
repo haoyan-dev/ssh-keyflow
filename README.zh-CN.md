@@ -13,6 +13,7 @@
 - 保留密钥文件，仅从管理中移除密钥。
 - v0.12.0 起：以文件形式传递已签名名册的机群同步（`node` / `fleet`，需要 OpenSSH 8.4 或更高版本。[步骤](docs/zh-CN/guides/fleet.md)）。
 - v0.13.0 起：将名册应用到 SSH 文件（`fleet apply`）、用加入口令加入（`fleet approve` / `fleet join`）、通过 HTTPS 同步（`fleet sync`）、移除节点以及备用和轮换根密钥（`fleet remove` / `fleet root`）。
+- v0.14.0 起：离开机群（`fleet leave`），例如恢复误运行了 `fleet init` 的节点。
 
 应用本身不执行 SSH 连接、远程注册，也不编辑 SSH config 或 `authorized_keys`（v0.13.0 起 `fleet apply` 写入的受管块和带标记的 `Include` 除外）。公钥由用户自行部署。从管理中移除与删除密钥文件、吊销 SSH 访问是不同的操作。v0.11.0 已废弃连接目标、手动设置指南、主机密钥固定、TUI 和仅公钥导入（[迁移](docs/zh-CN/guides/data-and-recovery.md#从-v0100-及更早版本迁移)）。
 
