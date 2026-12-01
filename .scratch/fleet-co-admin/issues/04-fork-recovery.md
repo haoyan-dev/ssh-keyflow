@@ -30,3 +30,8 @@ node additions and removals; `fleet sync` never supersedes.
   hint, sync refuses, declined and accepted member supersede, admin
   supersede dry run listing lost nodes, then admin signs chained to the
   superseding version; CLI usage cases. No JSON or exit-code change.
+- 2026-12-01: Spec review found `--supersede` also replaced a same-version
+  fork on schema 1 and 2 fleets, against criterion 6. Fixed in `8870c78`:
+  it applies only to chained fleets; the rejection table in
+  `TestFleetAcceptRejectsAndChangesNothing` now runs with and without the
+  flag (fails without the fix). ADR 0010 now describes the two-sided list.
