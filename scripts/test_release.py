@@ -1,7 +1,9 @@
 import itertools
 import json
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -36,9 +38,9 @@ class FakeGitHub:
 
 
 class ReleaseTests(unittest.TestCase):
-    def publish(self, github, tag='v1.9.1'):
+    def publish(self, github, tag='v1.9.1', notes='Prepared notes.\n'):
         with patch.object(publish_release.subprocess, 'run', side_effect=github.run):
-            publish_release.publish('example/project', tag, [Path('dist/archive.zip')])
+            publish_release.publish('example/project', tag, [Path('dist/archive.zip')], notes)
         return github.commands[-1]
 
     def test_older_maintenance_does_not_replace_newer_latest(self):
@@ -49,7 +51,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(command[:4], ['gh', 'release', 'create', 'v1.9.1'])
         self.assertEqual(command[command.index('--repo') + 1], 'example/project')
         self.assertIn('--verify-tag', command)
-        self.assertIn('--generate-notes', command)
+        self.assertIn('--notes-file', command)
+        self.assertNotIn('--generate-notes', command)
         self.assertIn('dist/archive.zip', [arg.replace('\\', '/') for arg in command])
 
     def test_newer_numeric_version_advances_latest(self):
@@ -119,14 +122,14 @@ class ReleaseTests(unittest.TestCase):
                 with patch.object(publish_release.subprocess, 'run',
                                   return_value=subprocess.CompletedProcess([], 0, output, '')) as run:
                     with self.assertRaises(publish_release.ReleaseError):
-                        publish_release.publish('example/project', 'v1.0.0', [Path('asset')])
+                        publish_release.publish('example/project', 'v1.0.0', [Path('asset')], 'Notes.')
                     self.assertEqual(run.call_count, 1)
 
     def test_transport_error_never_publishes(self):
         with patch.object(publish_release.subprocess, 'run',
                           return_value=subprocess.CompletedProcess([], 1, '', 'network failure')) as run:
             with self.assertRaises(publish_release.ReleaseError):
-                publish_release.publish('example/project', 'v1.0.0', [Path('asset')])
+                publish_release.publish('example/project', 'v1.0.0', [Path('asset')], 'Notes.')
             self.assertEqual(run.call_count, 1)
 
     def test_invalid_listing_never_publishes(self):
@@ -147,7 +150,7 @@ class ReleaseTests(unittest.TestCase):
             return result
 
         with patch.object(publish_release.subprocess, 'run', side_effect=crlf):
-            publish_release.publish('example/project', 'v1.9.1', [Path('asset')])
+            publish_release.publish('example/project', 'v1.9.1', [Path('asset')], 'Notes.')
         self.assertEqual(github.latest['tag_name'], 'v1.10.0')
 
     def test_invalid_candidates_fail_before_api_calls(self):
@@ -181,8 +184,162 @@ class ReleaseTests(unittest.TestCase):
 
         with patch.object(publish_release.subprocess, 'run', side_effect=fail_create):
             with self.assertRaises(subprocess.CalledProcessError):
-                publish_release.publish('example/project', 'v1.9.1', [Path('asset')])
+                publish_release.publish('example/project', 'v1.9.1', [Path('asset')], 'Notes.')
         self.assertEqual(len(github.commands), 2)
+
+    def test_stable_release_without_notes_never_calls_github(self):
+        github = FakeGitHub(release('v1.9.0'))
+        with self.assertRaises(publish_release.ReleaseError):
+            self.publish(github, 'v1.9.1', notes=None)
+        self.assertEqual(github.commands, [])
+
+    def test_prerelease_without_notes_generates_them(self):
+        command = self.publish(FakeGitHub(), 'v2.0.0-rc.1', notes=None)
+        self.assertIn('--generate-notes', command)
+        self.assertNotIn('--notes-file', command)
+
+    def test_notes_file_holds_prepared_notes(self):
+        github = FakeGitHub(release('v1.9.0'))
+        seen = {}
+        original = github.run
+
+        def capture(command, **kwargs):
+            if command[1] == 'release':
+                path = Path(command[command.index('--notes-file') + 1])
+                seen['notes'] = path.read_bytes()
+            return original(command, **kwargs)
+
+        with patch.object(publish_release.subprocess, 'run', side_effect=capture):
+            publish_release.publish('example/project', 'v1.9.1', [Path('asset')], 'Line one\nLine two\n')
+        self.assertEqual(seen['notes'], b'Line one\nLine two\n')
+
+
+COMMIT = 'a' * 40
+TAG_OBJECT = 'b' * 40
+
+
+class TagGitHub:
+    """Answers the tag ref and tag object lookups made by tag_source."""
+
+    def __init__(self, ref, annotation=None, failure=False):
+        self.ref = ref
+        self.annotation = annotation
+        self.failure = failure
+        self.commands = []
+
+    def run(self, command, **kwargs):
+        self.commands.append(command)
+        endpoint = command[2]
+        if self.failure:
+            return subprocess.CompletedProcess(command, 1, '', 'network failure')
+        value = self.ref if '/git/ref/tags/' in endpoint else self.annotation
+        return subprocess.CompletedProcess(command, 0, json.dumps(value), '')
+
+
+def annotated(message='SSH KeyFlow v1.2.0\n\nVersion: v1.2.0\n'):
+    return TagGitHub({'object': {'type': 'tag', 'sha': TAG_OBJECT}},
+                     {'object': {'type': 'commit', 'sha': COMMIT}, 'message': message})
+
+
+class SourceTests(unittest.TestCase):
+    def source(self, github, tag='v1.2.0'):
+        with patch.object(publish_release.subprocess, 'run', side_effect=github.run):
+            return publish_release.tag_source('example/project', tag)
+
+    def test_annotated_tag_returns_commit_and_message(self):
+        github = annotated()
+        self.assertEqual(self.source(github), (COMMIT, 'SSH KeyFlow v1.2.0\n\nVersion: v1.2.0'))
+        self.assertEqual(github.commands[0][2], 'repos/example/project/git/ref/tags/v1.2.0')
+        self.assertEqual(github.commands[1][2], f'repos/example/project/git/tags/{TAG_OBJECT}')
+
+    def test_lightweight_tag_has_no_annotation(self):
+        github = TagGitHub({'object': {'type': 'commit', 'sha': COMMIT}})
+        self.assertEqual(self.source(github), (COMMIT, None))
+        self.assertEqual(len(github.commands), 1)
+
+    def test_invalid_tag_records_fail(self):
+        cases = (
+            TagGitHub({'object': {'type': 'tree', 'sha': COMMIT}}),
+            TagGitHub({'object': {'type': 'commit', 'sha': 'short'}}),
+            TagGitHub({}),
+            TagGitHub({'object': {'type': 'tag', 'sha': TAG_OBJECT}},
+                      {'object': {'type': 'tree', 'sha': COMMIT}, 'message': 'm'}),
+            TagGitHub({'object': {'type': 'tag', 'sha': TAG_OBJECT}},
+                      {'object': {'type': 'commit', 'sha': COMMIT}}),
+            TagGitHub(None, failure=True),
+        )
+        for github in cases:
+            with self.subTest(ref=github.ref, annotation=github.annotation):
+                with self.assertRaises(publish_release.ReleaseError):
+                    self.source(github)
+
+
+class NotesTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def write(self, tag, text):
+        path = self.root / f'release-{tag}' / 'release-notes.md'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(text.encode('utf-8'))
+
+    def test_drops_title_and_normalizes_newlines(self):
+        self.write('v1.2.0', '# SSH KeyFlow v1.2.0\r\n\r\nFixes.\r\n')
+        self.assertEqual(publish_release.read_notes('v1.2.0', self.root), 'Fixes.')
+
+    def test_missing_stable_notes_fail(self):
+        with self.assertRaises(publish_release.ReleaseError):
+            publish_release.read_notes('v1.2.0', self.root)
+
+    def test_missing_prerelease_notes_fall_back(self):
+        self.assertIsNone(publish_release.read_notes('v1.2.0-rc.1', self.root))
+
+    def test_title_only_notes_fail(self):
+        self.write('v1.2.0', '# SSH KeyFlow v1.2.0\n')
+        with self.assertRaises(publish_release.ReleaseError):
+            publish_release.read_notes('v1.2.0', self.root)
+
+    def test_source_section(self):
+        notes = publish_release.with_source('Fixes.', 'v1.2.0', COMMIT, 'SSH KeyFlow v1.2.0',
+                                            'https://github.com/example/project/actions/runs/1')
+        self.assertEqual(notes, 'Fixes.\n\n## Source and verification\n\n'
+                                f'Built from `{COMMIT}` (tag `v1.2.0`) by release workflow run '
+                                'https://github.com/example/project/actions/runs/1.\n\n'
+                                'Tag annotation:\n\n```text\nSSH KeyFlow v1.2.0\n```\n')
+
+    def test_source_section_requires_annotation(self):
+        with self.assertRaises(publish_release.ReleaseError):
+            publish_release.with_source('Fixes.', 'v1.2.0', COMMIT, None, None)
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        (self.root / 'dist').mkdir()
+        (self.root / 'dist' / 'archive.zip').write_bytes(b'zip')
+
+    def main(self, github, tag='v1.2.0', commit=COMMIT):
+        arguments = ['--repository', 'example/project', '--version', tag,
+                     '--assets', str(self.root / 'dist'), '--notes-root', str(self.root),
+                     '--commit', commit]
+        with patch.object(publish_release.subprocess, 'run', side_effect=github.run), \
+                patch('sys.stderr'):
+            return publish_release.main(arguments)
+
+    def test_missing_notes_fail_before_any_api_call(self):
+        github = annotated()
+        self.assertEqual(self.main(github), 1)
+        self.assertEqual(github.commands, [])
+
+    def test_tag_on_other_commit_never_publishes(self):
+        notes = self.root / 'release-v1.2.0' / 'release-notes.md'
+        notes.parent.mkdir()
+        notes.write_text('Fixes.\n', encoding='utf-8')
+        github = annotated()
+        self.assertEqual(self.main(github, commit='c' * 40), 1)
+        self.assertTrue(all(command[1] == 'api' for command in github.commands))
 
 
 if __name__ == '__main__':

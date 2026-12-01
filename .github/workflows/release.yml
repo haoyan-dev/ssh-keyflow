@@ -38,8 +38,16 @@ jobs:
       - name: Build six Portable archives and SHA256SUMS
         shell: bash
         run: python scripts/package_release.py --version "$GITHUB_REF_NAME"
+      # Stable tags publish .scratch/release-<tag>/release-notes.md from the
+      # tagged commit, plus the commit, tag annotation and this run's URL.
       - name: Publish to the actual repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/publish_release.py --version "$GITHUB_REF_NAME" --repository "$GITHUB_REPOSITORY"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          python scripts/publish_release.py
+          --version "$GITHUB_REF_NAME"
+          --repository "$GITHUB_REPOSITORY"
+          --commit "$GITHUB_SHA"
+          --run-url "$RUN_URL"
