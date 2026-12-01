@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.15.0
@@ -28,3 +28,5 @@ Also set the merged `fleet-co-admin` spec to `ready-for-human`.
     the known loss correctly.
   - Details are in the preparation record. Remaining: merge PR #64 after CI
     passes.
+- 2026-12-01: PR #64 merged as `9a346f8` after CI run 46638939611 passed on
+  `0ec16f2`; the user merged it. Done.

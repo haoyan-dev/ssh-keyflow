@@ -1,6 +1,8 @@
 # Release v0.15.0
 
-Status: ready-for-agent
+Status: ready-for-human
+Published: 2026-12-01T12:08:12Z, release workflow run 46641708086, tag
+`v0.15.0` → `9a346f8f6e5010282f44d89082d985ada400a764`; audit PR pending
 Previous release: v0.14.0 (tag `v0.14.0`,
 `79f06c2b4bc80b3c870851eb85b7f7880f300aec`)
 Tested source: `0a613b7db04046fd729c4ac7d3e973508bec0b3c`
