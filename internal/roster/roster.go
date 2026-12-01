@@ -64,10 +64,10 @@ type Node struct {
 
 // Roster is the signed fleet document, fields in canonical order.
 type Roster struct {
-	Format       string `json:"format"`
-	Schema       int    `json:"schema"`
-	FleetID      string `json:"fleet_id"`
-	Version      int64  `json:"version"`
+	Format  string `json:"format"`
+	Schema  int    `json:"schema"`
+	FleetID string `json:"fleet_id"`
+	Version int64  `json:"version"`
 	// PreviousSHA256 is the hex SHA-256 of the accepted roster this version
 	// was signed on top of (schema 3, every version but 1).
 	PreviousSHA256 string `json:"previous_sha256,omitempty"`
