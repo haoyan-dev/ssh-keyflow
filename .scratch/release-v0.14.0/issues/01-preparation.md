@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.14.0
@@ -18,3 +18,6 @@ that still say `ready-for-agent` to `ready-for-human`.
   `b47f1b5` found no hard violations or scope creep; the notes' refusal list,
   the restore wording, the record's evidence details and step 8 wording were
   fixed. Merge of #61 is pending.
+- 2026-12-01: PR #61 merged as `79f06c2` after CI run 46610165842 passed on
+  `d924b1e`; the user authorized merging the preparation and audit PRs.
+  Done.
