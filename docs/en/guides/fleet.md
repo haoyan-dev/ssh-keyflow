@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 (phase 2), joining with a code (phase 3), step 6 (phase 4) and step 7 (phase 5) were added in v0.13.0 and are not in v0.12.0 or earlier.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 (phase 2), joining with a code (phase 3), step 6 (phase 4) and step 7 (phase 5) were added in v0.13.0 and are not in v0.12.0 or earlier. Step 8 is unreleased on `main`.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
@@ -235,6 +235,26 @@ A node that did not accept the version adding a new root, and then receives a ve
 ssh-keyflow fleet accept --repin ./roster
 ```
 
+## 8. Leave a fleet (unreleased)
+
+This step is unreleased on `main` and is not in v0.13.0 or earlier. It removes this node's fleet from its state so the node can run `fleet init` or `fleet join` for another fleet. If you ran `fleet init` by mistake, follow [Troubleshooting](troubleshooting.md#i-ran-fleet-init-by-mistake-unreleased).
+
+On a node where you ran `fleet apply`, remove what it wrote first. `fleet leave` writes no SSH files, and while they remain it refuses and points to `fleet apply --remove`.
+
+```sh
+ssh-keyflow fleet apply --remove
+ssh-keyflow fleet leave --dry-run
+ssh-keyflow fleet leave
+```
+
+Review the plan, then type `yes`.
+
+- Only the fleet (pinned roots, accepted roster, root key record) is removed from the state. Keys, the node description and unfinished creations are kept.
+- On the admin node, the root key files in `~/.ssh/ssh-keyflow/fleet/` are moved into `fleet/left-<fleet-id>-<UTC time>/` and the path is printed. They are not deleted. A key outside `fleet/` (such as one given to `fleet root use`) is not moved; its path is shown so you can secure it yourself.
+- An admin node of a fleet with other nodes and no other root that can sign is refused, because after it leaves nobody can sign the fleet. First add a backup root (step 7) and run `fleet root use` on another node, or add `--abandon-fleet` to abandon the fleet.
+- Leaving does not change the roster, and other nodes are not notified. In a fleet with other nodes, run `fleet remove <this node's name>` as the plan says, on the admin node (or, if this node was an admin node, on a node that can still sign).
+- On Windows, an Administrators-group account without elevation continues with a note that `administrators_authorized_keys` was not checked. If you applied to that file, run `fleet apply --remove` from a terminal run as administrator first.
+
 ## Rejections and warnings
 
 In the following cases, `fleet accept` changes nothing and exits with code 1.
@@ -245,4 +265,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-v0130-and-later); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-v0130-and-later); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-v0130-and-later); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-v0130-and-later).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-v0130-and-later); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-v0130-and-later); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-v0130-and-later); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-v0130-and-later); for leaving a fleet, [the unreleased section](../reference/application-contract.md#leaving-a-fleet-unreleased).
