@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -69,6 +70,16 @@ type FleetOptions struct {
 	AbandonFleet bool
 	// System is the platform `fleet apply` writes for; nil is this machine.
 	System *ApplySystem
+	// Offline is --offline of the signing commands: sign without first
+	// fetching the version published at the roster's publish_url.
+	Offline bool
+	// Supersede is `fleet accept --supersede`: replace this node's accepted
+	// version with a forked one, after a yes.
+	Supersede bool
+	// Client replaces the HTTPS client of fleet sync and of the fetch before
+	// signing, such as a TLS test server's; its redirect policy is replaced
+	// by sync's.
+	Client *http.Client
 }
 
 // requireMaxAge rejects a missing MaxAge (fleet accept, join and sync).
@@ -319,6 +330,9 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	}
 	if err := checkRootKey(*fleet); err != nil {
 		return err
+	}
+	if next.Chained() && (fleet.Accepted == nil || next.PreviousSHA256 != fleet.Accepted.SHA256) {
+		return fmt.Errorf("roster version %d does not chain to the accepted roster; nothing was saved", next.Version)
 	}
 	next.CreatedAt = time.Now().UTC().Format(roster.TimeLayout)
 	data, err := next.Marshal()
@@ -672,7 +686,19 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	}
 	// The pins follow the accepted roster; the next one lists them, as
 	// schema 1 while the signing root is the only one.
-	return current.WithRoots(pinnedKeys(*fleet), signing.PublicKey), nil
+	return chainNext(current.WithRoots(pinnedKeys(*fleet), signing.PublicKey), fleet.Accepted.SHA256), nil
+}
+
+// chainNext prepares next, a version signed on top of the accepted roster
+// with digest accepted: with a publish_url it names accepted as
+// previous_sha256, and it has the lowest schema that holds its content.
+func chainNext(next roster.Roster, accepted string) roster.Roster {
+	next.PreviousSHA256 = ""
+	if next.Chained() {
+		next.PreviousSHA256 = accepted
+	}
+	next.Schema = next.LowestSchema()
+	return next
 }
 
 // planNext adds or replaces node (by id) in current and checks version + 1.
@@ -735,6 +761,7 @@ func (plan signPlan) describe(output io.Writer) error {
 	if plan.added {
 		fmt.Fprintf(&text, "Compare the name, roles and fingerprints with node show on %s before typing yes.\n", plan.node.Name)
 	}
+	text.WriteString(publishNote(plan.next))
 	text.WriteString("No SSH file is written.\n")
 	_, err := io.WriteString(output, text.String())
 	return err
@@ -761,10 +788,10 @@ func SignFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
-	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+	return runSigningChange(ctx, options, func(document state.State) (fleetChange, error) {
 		plan, err := options.planSign(ctx, document)
 		return plan, err
-	})(ctx)
+	})
 }
 
 // FleetView is the automation-facing `fleet show --json` document
@@ -839,6 +866,9 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 	}
 	fmt.Fprintf(&text, "Admin node: %t\nRoster version: %d, created %s (%s)\nSHA-256: %s\nCommon login account: %s\nNodes: %d\n",
 		record.IsAdmin, parsed.Version, parsed.CreatedAt, age, record.SHA256, parsed.LoginAccount, len(parsed.Nodes))
+	if parsed.Chained() {
+		fmt.Fprintf(&text, "Publish URL: %s\n", parsed.PublishURL)
+	}
 	for _, node := range parsed.Nodes {
 		describeRosterNode(&text, "  ", node)
 	}

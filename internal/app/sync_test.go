@@ -43,7 +43,8 @@ func syncOptions(t *testing.T, home, url string, client *http.Client) (app.SyncO
 	options, out, errs := acceptOptions(t, home, "", false)
 	options.Confirm = noPrompt(t)
 	options.RequireTerminal = func() error { t.Error("fleet sync asked for a terminal"); return errors.New("no terminal") }
-	return app.SyncOptions{FleetOptions: options, URL: url, Client: client}, out, errs
+	options.Client = client
+	return app.SyncOptions{FleetOptions: options, URL: url}, out, errs
 }
 
 // syncedHome is a node that accepted version 5 of signer's fleet.
@@ -212,7 +213,9 @@ func TestFleetSyncRejectsAndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestFleetSyncRefusesUnpinnedAndAdminNodes(t *testing.T) {
+// An admin node may sync (ADR 0010); TestCoAdminCatchesUpBeforeSigning
+// covers it.
+func TestFleetSyncRefusesUnpinnedNodes(t *testing.T) {
 	signer := newSigner(t)
 	url, client, requests := serveDir(t, rosterDir(t, signer, testRoster(t, 6, now())))
 
@@ -221,14 +224,8 @@ func TestFleetSyncRefusesUnpinnedAndAdminNodes(t *testing.T) {
 	if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "pins no fleet") {
 		t.Fatal(err)
 	}
-	admin, _ := joinAdmin(t)
-	before := read(t, statePath(admin))
-	options, _, _ = syncOptions(t, admin, url, client)
-	if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "admin node") {
-		t.Fatal(err)
-	}
-	if requests.Load() != 0 || !bytes.Equal(before, read(t, statePath(admin))) {
-		t.Fatal("a refused sync made a request or changed state", requests.Load())
+	if requests.Load() != 0 {
+		t.Fatal("a refused sync made a request", requests.Load())
 	}
 }
 

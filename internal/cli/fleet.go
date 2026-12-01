@@ -26,8 +26,18 @@ func fleetCommand(options Options) *cobra.Command {
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
 		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options),
 		targetCommand(options, signingTerminal, "remove <node-name-or-id>", "Sign the next roster version without the node (admin node)", nil, app.RemoveNode),
-		fleetRootCommand(options), fleetLeaveCommand(options))
+		fleetRootCommand(options), fleetPublishURLCommand(options), fleetLeaveCommand(options))
 	return fleet
+}
+
+func fleetPublishURLCommand(options Options) *cobra.Command {
+	publish := &cobra.Command{
+		Use: "publish-url", Short: "Set the https:// URL the fleet export is published at", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
+	}
+	publish.AddCommand(targetCommand(options, signingTerminal, "set <https-url>",
+		"Sign the next roster version with this publish URL; admin nodes fetch the export there before signing (admin node)", app.CheckPublishURL, app.SetPublishURL))
+	return publish
 }
 
 func fleetLeaveCommand(options Options) *cobra.Command {
@@ -70,7 +80,15 @@ func targetCommand(options Options, need terminalNeed, use, short string, check 
 		command.PreRunE = func(_ *cobra.Command, arguments []string) error { return check(arguments[0]) }
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	if need == signingTerminal {
+		offlineFlag(command, request)
+	}
 	return command
+}
+
+// offlineFlag adds --offline to a signing command.
+func offlineFlag(command *cobra.Command, request *app.FleetOptions) {
+	command.Flags().BoolVar(&request.Offline, "offline", false, "Sign without first fetching the version published at the roster's publish URL; risks a fork")
 }
 
 // maxAgeFlag adds --max-age and returns a check that converts it; a value
@@ -128,6 +146,9 @@ func directoryCommand(options Options, request *app.FleetOptions, need terminalN
 		}),
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	if need == signingTerminal {
+		offlineFlag(command, request)
+	}
 	return command
 }
 
@@ -140,6 +161,7 @@ func fleetAcceptCommand(options Options) *cobra.Command {
 	request := &app.FleetOptions{}
 	command := directoryCommand(options, request, confirmationTerminal, "accept <dir>", "Verify and accept the roster exported to <dir>", app.AcceptFleet)
 	command.Flags().BoolVar(&request.Repin, "repin", false, "Accept a roster signed by a root this node does not pin, after a yes, and pin its roots")
+	command.Flags().BoolVar(&request.Supersede, "supersede", false, "Replace the accepted roster with one that forks from it, after a yes; an admin node lists the node changes it loses")
 	readMaxAge, checkDir := maxAgeFlag(command), command.PreRunE
 	command.PreRunE = func(command *cobra.Command, arguments []string) (err error) {
 		if request.MaxAge, err = readMaxAge(); err != nil {
@@ -245,6 +267,7 @@ func fleetSignCommand(options Options) *cobra.Command {
 		}),
 	}
 	command.Flags().BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
+	offlineFlag(command, request)
 	return command
 }
 
@@ -310,6 +333,7 @@ func fleetApproveCommand(options Options) *cobra.Command {
 	}
 	command.Flags().StringVar(&request.Listen, "listen", fmt.Sprintf(":%d", app.JoinPort), "TCP address to listen on")
 	command.Flags().DurationVar(&request.Timeout, "timeout", defaultJoinTimeout, "How long to wait for the joining node (1m to 1h)")
+	offlineFlag(command, &request.FleetOptions)
 	return command
 }
 

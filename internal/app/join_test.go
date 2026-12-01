@@ -45,10 +45,13 @@ type session struct {
 }
 
 // joinSession runs fleet approve (code joinCode) and fleet join (typing
-// typed) over loopback.
-func joinSession(t *testing.T, admin string, adminRunner app.Runner, adminYes bool, member, typed string, memberYes bool) session {
+// typed) over loopback; configure, if any, adjusts the approving side.
+func joinSession(t *testing.T, admin string, adminRunner app.Runner, adminYes bool, member, typed string, memberYes bool, configure ...func(*app.FleetOptions)) session {
 	t.Helper()
 	approve, approveOut, _ := fleetOptions(admin, adminRunner, adminYes)
+	for _, change := range configure {
+		change(&approve)
+	}
 	ready := make(chan net.Addr, 1)
 	done := make(chan error, 1)
 	go func() {

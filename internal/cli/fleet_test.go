@@ -52,9 +52,24 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "root", "retire", "laptop", "--dry-run"},
 		{"fleet", "root", "use"},
 		{"fleet", "root", "use", "a", "b"},
+		{"fleet", "publish-url", "set"},
+		{"fleet", "publish-url", "set", "http://keys.example/fleet/"},
+		{"fleet", "publish-url", "set", "https://keys.example/fleet/?v=1"},
+		{"fleet", "publish-url", "set", "https://u@keys.example/fleet/"},
+		{"fleet", "publish-url", "set", "https://keys.example/", "extra"},
 		{"fleet", "accept", "--repin"},
 		{"fleet", "leave", "extra"},
 		{"fleet", "leave", "--bogus"},
+		// --offline belongs only to commands that sign on top of an accepted roster.
+		{"fleet", "init", "--login-account", "admin", "--offline"},
+		{"fleet", "accept", "dir", "--offline"},
+		{"fleet", "sync", "https://keys.example/fleet/", "--offline"},
+		{"fleet", "join", "admin.lan", "--offline"},
+		{"fleet", "root", "use", "key", "--offline"},
+		{"fleet", "leave", "--offline"},
+		// fleet sync never supersedes.
+		{"fleet", "sync", "https://keys.example/fleet/", "--supersede"},
+		{"fleet", "accept", "--supersede"},
 	} {
 		home := test.TempDir()
 		code, output, diagnostics := run(test, home, arguments...)
@@ -67,7 +82,12 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 
 func TestFleetChangesNeedATerminal(test *testing.T) {
 	for _, arguments := range [][]string{{"fleet", "init", "--login-account", "admin"}, {"fleet", "sign"}, {"fleet", "approve"}, {"fleet", "join", "admin.lan"},
-		{"fleet", "remove", "desk"}, {"fleet", "root", "add", "backup.pub"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43)}} {
+		{"fleet", "remove", "desk"}, {"fleet", "root", "add", "backup.pub"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43)},
+		{"fleet", "publish-url", "set", "https://keys.example/fleet"},
+		// --offline parses on every signing command.
+		{"fleet", "sign", "--offline"}, {"fleet", "approve", "--offline"}, {"fleet", "remove", "desk", "--offline"},
+		{"fleet", "root", "add", "backup.pub", "--offline"}, {"fleet", "root", "retire", "SHA256:" + strings.Repeat("a", 43), "--offline"},
+		{"fleet", "publish-url", "set", "https://keys.example/fleet", "--offline"}} {
 		home := test.TempDir()
 		code, _, diagnostics := run(test, home, arguments...)
 		if code != 1 || !strings.Contains(diagnostics, "real terminal") || strings.Contains(diagnostics, "Usage:") {

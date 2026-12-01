@@ -218,14 +218,15 @@ func readRegular(path string, limit int64) ([]byte, error) {
 // AddNode adds or replaces the node in `<dir>/node.json` on the admin node
 // and signs the next roster version, after a terminal yes.
 func AddNode(ctx context.Context, options FleetOptions) error {
-	return runDirectoryChange(ctx, options, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, true, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAdd(ctx, document, directory)
 		return plan, err
 	})
 }
 
-// runDirectoryChange runs a fleet change that reads `<dir>`, after checking it.
-func runDirectoryChange(ctx context.Context, options FleetOptions, plan func(state.State, string) (fleetChange, error)) error {
+// runDirectoryChange runs a fleet change that reads `<dir>`, after checking
+// it. A signing change first catches up with the published roster.
+func runDirectoryChange(ctx context.Context, options FleetOptions, signing bool, plan func(state.State, string) (fleetChange, error)) error {
 	if err := options.defaults(); err != nil {
 		return err
 	}
@@ -233,9 +234,13 @@ func runDirectoryChange(ctx context.Context, options FleetOptions, plan func(sta
 	if err != nil {
 		return err
 	}
-	return runFleetChange(options, func(document state.State) (fleetChange, error) {
+	planned := func(document state.State) (fleetChange, error) {
 		return plan(document, directory)
-	})(ctx)
+	}
+	if signing {
+		return runSigningChange(ctx, options, planned)
+	}
+	return runFleetChange(options, planned)(ctx)
 }
 
 func (options FleetOptions) planAdd(ctx context.Context, document state.State, directory string) (signPlan, error) {
@@ -340,7 +345,12 @@ type acceptPlan struct {
 	// previous is the accepted roster, if any.
 	previous *roster.Roster
 	// same is set when the roster is the accepted one: nothing to do.
-	same    bool
+	same bool
+	// allowSupersede is --supersede; superseding is set when the roster forks
+	// from the accepted one in a chained fleet and replaces it.
+	allowSupersede, superseding bool
+	// admin is set when this node signs (it has a root key).
+	admin   bool
 	warning string
 	// stderr receives the age warning (roster-format 2 rule 6).
 	stderr io.Writer
@@ -348,6 +358,63 @@ type acceptPlan struct {
 }
 
 func (options FleetOptions) planAccept(ctx context.Context, document state.State, directory string) (acceptPlan, error) {
+	plan, err := options.verifyRoster(ctx, document, directory)
+	if err != nil {
+		return acceptPlan{}, err
+	}
+	if err := plan.checkVersion(document.Fleet); err != nil {
+		return acceptPlan{}, err
+	}
+	plan.warning = roster.AgeWarning(plan.received, options.MaxAge, time.Now())
+	return plan, nil
+}
+
+// checkVersion compares the verified roster with the accepted one, if any,
+// and sets same, previous and superseding. An older version is a rollback.
+// Two cases are forks: the same version with other bytes, and, in a chained
+// fleet (ADR 0010), a version N+1 that does not name the accepted digest as
+// previous_sha256. A fork in a chained fleet is accepted only with
+// --supersede (plan.allowSupersede); schema 1 and 2 fleets reject it as in
+// v0.14.0.
+func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
+	if fleet == nil || fleet.Accepted == nil {
+		return nil
+	}
+	accepted := fleet.Accepted
+	if plan.received.Version < accepted.Version {
+		return fmt.Errorf("roster version %d is older than the accepted version %d (rollback); rejected", plan.received.Version, accepted.Version)
+	}
+	previous, err := roster.Parse([]byte(accepted.Roster))
+	if err != nil {
+		return fmt.Errorf("accepted roster: %w", err)
+	}
+	digest := rosterDigest(plan.data)
+	// A chained fleet: either roster has a publish URL (schema 3).
+	chained := previous.Chained() || plan.received.Chained()
+	var fork string
+	switch {
+	case plan.received.Version == accepted.Version && digest != accepted.SHA256:
+		fork = fmt.Sprintf("roster version %d differs from the accepted roster of the same version (SHA-256 %s)", accepted.Version, accepted.SHA256)
+	case chained && plan.received.Version == accepted.Version+1 && plan.received.PreviousSHA256 != accepted.SHA256:
+		fork = fmt.Sprintf("roster version %d was not signed on top of the accepted version %d (SHA-256 %s)", plan.received.Version, accepted.Version, accepted.SHA256)
+	}
+	switch {
+	case fork != "" && chained && plan.allowSupersede:
+		plan.superseding = true
+	case fork != "" && chained:
+		return fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)
+	case fork != "":
+		return fmt.Errorf("%s; rejected", fork)
+	}
+	plan.same = digest == accepted.SHA256
+	plan.previous = &previous
+	return nil
+}
+
+// verifyRoster reads the three files in directory and verifies the roster's
+// signature, fleet and roots against the pins of document, without comparing
+// versions.
+func (options FleetOptions) verifyRoster(ctx context.Context, document state.State, directory string) (acceptPlan, error) {
 	files, err := readRosterFiles(directory)
 	if err != nil {
 		return acceptPlan{}, err
@@ -357,7 +424,7 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 		return acceptPlan{}, err
 	}
 	fleet := document.Fleet
-	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error}
+	plan := acceptPlan{data: files.roster, root: root, stderr: options.Error, allowSupersede: options.Supersede, admin: fleet.IsAdmin()}
 	if fleet == nil {
 		plan.pin = pinFirst
 	}
@@ -404,22 +471,6 @@ func (options FleetOptions) planAccept(ctx context.Context, document state.State
 	if plan.change, err = compareRoots(fleet, plan.roots); err != nil {
 		return acceptPlan{}, err
 	}
-	if fleet != nil && fleet.Accepted != nil {
-		accepted := fleet.Accepted
-		switch {
-		case plan.received.Version < accepted.Version:
-			return acceptPlan{}, fmt.Errorf("roster version %d is older than the accepted version %d (rollback); rejected", plan.received.Version, accepted.Version)
-		case plan.received.Version == accepted.Version && rosterDigest(plan.data) != accepted.SHA256:
-			return acceptPlan{}, fmt.Errorf("roster version %d differs from the accepted roster of the same version (SHA-256 %s); rejected", accepted.Version, accepted.SHA256)
-		}
-		plan.same = plan.received.Version == accepted.Version
-		previous, err := roster.Parse([]byte(accepted.Roster))
-		if err != nil {
-			return acceptPlan{}, fmt.Errorf("accepted roster: %w", err)
-		}
-		plan.previous = &previous
-	}
-	plan.warning = roster.AgeWarning(plan.received, options.MaxAge, time.Now())
 	return plan, nil
 }
 
@@ -458,17 +509,35 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		fmt.Fprintf(&text, "Signature verified against pinned root %s.\n", plan.root.Fingerprint)
 		describeRootChange(&text, plan.change)
 	}
-	if plan.previous == nil {
+	switch {
+	case plan.previous == nil:
 		fmt.Fprintf(&text, "Common login account: %s\n", received.LoginAccount)
 		for _, node := range received.Nodes {
 			describeRosterNode(&text, "  ", node)
 		}
-	} else {
+	case plan.superseding:
+		fmt.Fprintf(&text, "Supersede: roster version %d forks from this node's accepted version %d; this replaces the accepted version with it.\n",
+			received.Version, plan.previous.Version)
+		if plan.admin {
+			describeLost(&text, *plan.previous, received)
+		} else {
+			describeChanges(&text, *plan.previous, received)
+		}
+	default:
 		describeChanges(&text, *plan.previous, received)
 	}
 	text.WriteString("Only state.json changes; no SSH file is written.\n")
 	_, err := io.WriteString(output, text.String())
 	return err
+}
+
+// describeCatchUp describes accepting this version, fetched from publishURL,
+// before a signing command signs on top of it.
+func (plan acceptPlan) describeCatchUp(text *strings.Builder, publishURL string) {
+	fmt.Fprintf(text, "Fetched roster version %d from %s, signed by root %s; this accepts it first and signs on top of it.\n",
+		plan.received.Version, publishURL, plan.root.Fingerprint)
+	describeRootChange(text, plan.change)
+	describeChanges(text, *plan.previous, plan.received)
 }
 
 // describeChanges lists how next differs from the accepted roster.
@@ -508,23 +577,83 @@ func describeChanges(text *strings.Builder, previous, next roster.Roster) {
 	}
 }
 
+// describeLost lists, on an admin node that supersedes its own version mine
+// with published, the nodes the two versions disagree on. Without their
+// common version it cannot tell which admin made each change, so it lists
+// both sides for the user to redo this node's changes.
+func describeLost(text *strings.Builder, mine, published roster.Roster) {
+	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; redo the changes this node made with fleet add or fleet remove after accepting:\n",
+		mine.Version, published.Version)
+	theirs := map[string]roster.Node{}
+	for _, node := range published.Nodes {
+		theirs[node.ID] = node
+	}
+	var onlyMine, onlyTheirs, differs strings.Builder
+	for _, node := range mine.Nodes {
+		other, found := theirs[node.ID]
+		delete(theirs, node.ID)
+		switch {
+		case !found:
+			describeRosterNode(&onlyMine, "    ", node)
+		case !reflect.DeepEqual(other, node):
+			describeRosterNode(&differs, "    this node's version: ", node)
+			describeRosterNode(&differs, "    replaced by: ", other)
+		}
+	}
+	for _, node := range published.Nodes {
+		if _, missing := theirs[node.ID]; missing {
+			describeRosterNode(&onlyTheirs, "    ", node)
+		}
+	}
+	changed := false
+	for _, group := range []struct{ title, body string }{
+		{"Only in this node's version (added here, or removed by the other admin node):", onlyMine.String()},
+		{fmt.Sprintf("Only in version %d (removed here, or added by the other admin node):", published.Version), onlyTheirs.String()},
+		{"Changed:", differs.String()},
+	} {
+		if group.body != "" {
+			fmt.Fprintf(text, "  %s\n%s", group.title, group.body)
+			changed = true
+		}
+	}
+	if previous, next := mine.LoginAccount, published.LoginAccount; previous != next {
+		fmt.Fprintf(text, "  Common login account: %s -> %s\n", previous, next)
+		changed = true
+	}
+	if !changed {
+		text.WriteString("  none; no node change is lost\n")
+	}
+}
+
 func (plan acceptPlan) label() string {
+	if plan.superseding {
+		return fmt.Sprintf("Type yes to replace this node's roster version %d with version %d:", plan.previous.Version, plan.received.Version)
+	}
 	if plan.pin != pinKept {
 		return fmt.Sprintf("Type yes to pin root %s and accept roster version %d:", plan.root.Fingerprint, plan.received.Version)
 	}
 	return fmt.Sprintf("Type yes to accept roster version %d:", plan.received.Version)
 }
 
-func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
+// acceptInto makes the verified roster fleet's accepted roster; the pins
+// follow its roots. It does not save.
+func (plan acceptPlan) acceptInto(fleet *state.Fleet) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := followRoots(fleet, plan.roots, now); err != nil {
+		return err
+	}
+	fleet.Accepted = &state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
+		Signature: plan.signature, AcceptedAt: now}
+	return nil
+}
+
+func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
 	if plan.pin == pinFirst {
 		document.Fleet = &state.Fleet{ID: plan.received.FleetID}
 	}
-	if err := followRoots(document.Fleet, plan.roots, now); err != nil {
+	if err := plan.acceptInto(document.Fleet); err != nil {
 		return err
 	}
-	document.Fleet.Accepted = &state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
-		Signature: plan.signature, AcceptedAt: now}
 	if err := store.Save(*document); err != nil {
 		return err
 	}
@@ -543,7 +672,7 @@ func AcceptFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.requireMaxAge(); err != nil {
 		return err
 	}
-	return runDirectoryChange(ctx, options, func(document state.State, directory string) (fleetChange, error) {
+	return runDirectoryChange(ctx, options, false, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAccept(ctx, document, directory)
 		return plan, err
 	})

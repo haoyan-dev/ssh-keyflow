@@ -225,12 +225,15 @@ func TestFleetAcceptRejectsAndChangesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := read(t, statePath(home))
-			for _, dryRun := range []bool{true, false} {
-				options, out, _ := acceptOptions(t, home, test.dir(t), true)
-				options.DryRun, options.Confirm = dryRun, noPrompt(t)
-				err := app.AcceptFleet(context.Background(), options)
-				if err == nil || !strings.Contains(err.Error(), test.want) {
-					t.Fatalf("dry run %t: expected %q, got %v %s", dryRun, test.want, err, out)
+			// --supersede changes nothing for a fleet without a publish_url.
+			for _, supersede := range []bool{false, true} {
+				for _, dryRun := range []bool{true, false} {
+					options, out, _ := acceptOptions(t, home, test.dir(t), true)
+					options.DryRun, options.Supersede, options.Confirm = dryRun, supersede, noPrompt(t)
+					err := app.AcceptFleet(context.Background(), options)
+					if err == nil || !strings.Contains(err.Error(), test.want) {
+						t.Fatalf("dry run %t, supersede %t: expected %q, got %v %s", dryRun, supersede, test.want, err, out)
+					}
 				}
 			}
 			if !bytes.Equal(before, read(t, statePath(home))) {

@@ -80,14 +80,126 @@ func TestParseNeverNormalizes(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Parse([]byte(strings.Replace(text, `"schema": 1`, `"schema": 3`, 1))); !errors.Is(err, ErrNewerSchema) {
-		t.Fatal("schema 3 should ask for an upgrade, got", err)
+	if _, err := Parse([]byte(strings.Replace(text, `"schema": 1`, `"schema": 4`, 1))); !errors.Is(err, ErrNewerSchema) {
+		t.Fatal("schema 4 should ask for an upgrade, got", err)
+	}
+}
+
+const publishURL = "https://keys.example/fleet/"
+
+var digest = strings.Repeat("0f", 32)
+
+// chained is sample() as a schema 3 roster with roots.
+func chained() Roster {
+	roster := sample()
+	roster.PublishURL, roster.PreviousSHA256 = publishURL, digest
+	return roster.WithRoots([]string{key(9), key(8)}, key(8))
+}
+
+func TestSchema3RoundTripsCanonically(t *testing.T) {
+	for name, roster := range map[string]Roster{"with roots": chained(), "without roots": chained().WithRoots([]string{key(8)}, key(8))} {
+		t.Run(name, func(t *testing.T) {
+			if roster.Schema != ChainSchema {
+				t.Fatalf("a publish_url needs schema 3: %+v", roster)
+			}
+			data, err := roster.Marshal()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"\"version\": 3,\n  \"previous_sha256\": \"" + digest + "\",\n  \"created_at\"",
+				"\"login_account\": \"admin\",\n  \"publish_url\": \"" + publishURL + "\",\n  \""} {
+				if !bytes.Contains(data, []byte(want)) {
+					t.Fatalf("lacks %q:\n%s", want, data)
+				}
+			}
+			parsed, err := Parse(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, _ := parsed.Marshal()
+			if !bytes.Equal(again, data) || parsed.PublishURL != publishURL || parsed.PreviousSHA256 != digest {
+				t.Fatal("round trip changed the roster")
+			}
+		})
+	}
+	first := chained()
+	first.Version, first.PreviousSHA256 = 1, ""
+	if _, err := first.Marshal(); err != nil {
+		t.Fatal("version 1 without previous_sha256:", err)
+	}
+}
+
+func TestSchema3Rules(t *testing.T) {
+	for name, change := range map[string]func(*Roster){
+		"schema 3 without publish_url":  func(r *Roster) { r.PublishURL = "" },
+		"publish_url in schema 2":       func(r *Roster) { r.Schema = RootsSchema },
+		"publish_url in schema 1":       func(r *Roster) { *r = r.WithRoots([]string{key(8)}, key(8)); r.Schema = PlainSchema },
+		"previous_sha256 in schema 2":   func(r *Roster) { r.PublishURL, r.Schema = "", RootsSchema },
+		"previous_sha256 in version 1":  func(r *Roster) { r.Version = 1 },
+		"no previous_sha256":            func(r *Roster) { r.PreviousSHA256 = "" },
+		"uppercase previous_sha256":     func(r *Roster) { r.PreviousSHA256 = strings.ToUpper(digest) },
+		"short previous_sha256":         func(r *Roster) { r.PreviousSHA256 = digest[2:] },
+		"http publish_url":              func(r *Roster) { r.PublishURL = "http://keys.example/fleet/" },
+		"publish_url without slash":     func(r *Roster) { r.PublishURL = "https://keys.example/fleet" },
+		"publish_url without host":      func(r *Roster) { r.PublishURL = "https:///fleet/" },
+		"publish_url with user":         func(r *Roster) { r.PublishURL = "https://u@keys.example/fleet/" },
+		"publish_url with query":        func(r *Roster) { r.PublishURL = "https://keys.example/fleet/?a" },
+		"publish_url with empty query":  func(r *Roster) { r.PublishURL = "https://keys.example/fleet/?" },
+		"publish_url with fragment":     func(r *Roster) { r.PublishURL = "https://keys.example/fleet/#a" },
+		"publish_url not in URL form":   func(r *Roster) { r.PublishURL = "https://keys.example/a b/" },
+		"publish_url with control byte": func(r *Roster) { r.PublishURL = "https://keys.example/\n/" },
+		"oversized publish_url":         func(r *Roster) { r.PublishURL = "https://keys.example/" + strings.Repeat("a/", MaxPublishURLBytes) },
+		"schema 3 empty roots":          func(r *Roster) { r.Roots = []string{} },
+		"schema 3 unsorted roots":       func(r *Roster) { r.Roots = []string{key(9), key(8)} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			broken := chained()
+			change(&broken)
+			if _, err := broken.Marshal(); err == nil {
+				t.Fatal("invalid roster marshalled")
+			}
+		})
+	}
+	for _, good := range []string{"https://keys.example/", "https://keys.example:8443/a/b/", "https://keys.example/a%20b/"} {
+		if !ValidPublishURL(good) {
+			t.Errorf("%q rejected", good)
+		}
+	}
+}
+
+func TestLowestSchema(t *testing.T) {
+	plain := sample()
+	for name, test := range map[string]struct {
+		roster Roster
+		want   int
+	}{
+		"plain":           {plain.WithRoots([]string{key(8)}, key(8)), PlainSchema},
+		"roots":           {plain.WithRoots([]string{key(8), key(9)}, key(8)), RootsSchema},
+		"publish_url":     {chained().WithRoots([]string{key(8)}, key(8)), ChainSchema},
+		"publish + roots": {chained(), ChainSchema},
+	} {
+		if test.roster.Schema != test.want || test.roster.LowestSchema() != test.want {
+			t.Errorf("%s: schema %d, want %d", name, test.roster.Schema, test.want)
+		}
+	}
+}
+
+// A reader of schema 2 at most (v0.14.0) refuses schema 3 with the upgrade
+// message, before decoding the new fields.
+func TestSchema2ReaderRefusesSchema3(t *testing.T) {
+	data, err := chained().Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseCanonical(data, "roster", Format, RootsSchema, ErrNotCanonical, Roster.Marshal); !errors.Is(err, ErrNewerSchema) ||
+		err.Error() != "this roster uses a newer schema; upgrade SSH KeyFlow" {
+		t.Fatal("expected the upgrade message, got", err)
 	}
 }
 
 func TestRootsNeedSchema2(t *testing.T) {
 	with := sample().WithRoots([]string{key(9), key(8)}, key(8))
-	if with.Schema != Schema || with.Roots[0] != key(8) {
+	if with.Schema != RootsSchema || with.Roots[0] != key(8) {
 		t.Fatalf("WithRoots: %+v", with)
 	}
 	data, err := with.Marshal()
@@ -114,13 +226,13 @@ func TestRootsNeedSchema2(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Roster){
 		"schema 1 with roots":    func(r *Roster) { r.Roots = []string{key(8)} },
-		"schema 2 without roots": func(r *Roster) { r.Schema = Schema },
-		"schema 2 empty roots":   func(r *Roster) { r.Schema, r.Roots = Schema, []string{} },
-		"unsorted roots":         func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(9), key(8)} },
-		"duplicate roots":        func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(8), key(8)} },
-		"root with comment":      func(r *Roster) { r.Schema, r.Roots = Schema, []string{key(8) + " c"} },
-		"non-ed25519 root":       func(r *Roster) { r.Schema, r.Roots = Schema, []string{rsa} },
-		"too many roots":         func(r *Roster) { r.Schema, r.Roots = Schema, many },
+		"schema 2 without roots": func(r *Roster) { r.Schema = RootsSchema },
+		"schema 2 empty roots":   func(r *Roster) { r.Schema, r.Roots = RootsSchema, []string{} },
+		"unsorted roots":         func(r *Roster) { r.Schema, r.Roots = RootsSchema, []string{key(9), key(8)} },
+		"duplicate roots":        func(r *Roster) { r.Schema, r.Roots = RootsSchema, []string{key(8), key(8)} },
+		"root with comment":      func(r *Roster) { r.Schema, r.Roots = RootsSchema, []string{key(8) + " c"} },
+		"non-ed25519 root":       func(r *Roster) { r.Schema, r.Roots = RootsSchema, []string{rsa} },
+		"too many roots":         func(r *Roster) { r.Schema, r.Roots = RootsSchema, many },
 		"schema 0":               func(r *Roster) { r.Schema = 0 },
 	} {
 		t.Run(name, func(t *testing.T) {

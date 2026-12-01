@@ -79,6 +79,9 @@ type Fleet struct {
 	Accepted *Accepted `json:"accepted,omitempty"`
 }
 
+// IsAdmin reports whether this node signs for the fleet (it holds a root key).
+func (fleet *Fleet) IsAdmin() bool { return fleet != nil && fleet.RootKey != nil }
+
 type Root struct {
 	PublicKey   string `json:"public_key"`
 	Fingerprint string `json:"fingerprint"`
