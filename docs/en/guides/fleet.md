@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md)
 
-> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 (phase 2), joining with a code (phase 3), step 6 (phase 4) and step 7 (phase 5) were added in v0.13.0 and are not in v0.12.0 or earlier. Step 8 (leaving a fleet) was added in v0.14.0 and is not in v0.13.0 or earlier.
+> This page describes fleet sync phase 1, added in v0.12.0. It is not in v0.11.0 or earlier. Step 5 (phase 2), joining with a code (phase 3), step 6 (phase 4) and step 7 (phase 5) were added in v0.13.0 and are not in v0.12.0 or earlier. Step 8 (leaving a fleet) was added in v0.14.0 and is not in v0.13.0 or earlier. Step 9 (several admin nodes) is unreleased on `main`.
 
 A fleet is a set of your machines (nodes) that pin the same fleet root key as their trust anchor. The admin node signs the roster (the list of nodes and public keys), and the other nodes receive the roster as files and accept it after verifying it with the pinned root public key. Phase 1 stops at creating and distributing the roster; it does not write `authorized_keys`, known_hosts or SSH config. Step 5's `fleet apply` applies the roster to them. For terms, see the [glossary](../reference/glossary.md).
 
@@ -217,7 +217,7 @@ ssh-keyflow fleet remove old-admin
 ssh-keyflow fleet root retire SHA256:…
 ```
 
-After `fleet root use`, this node is an admin node: `fleet sign`, `fleet add`, `fleet remove` and `fleet root` sign with the backup key's passphrase. `fleet sync` no longer runs there, so remove any schedule you set up for it. Remove the lost admin node with `fleet remove` and its root with `fleet root retire`, then put the three exported files at the same HTTPS location.
+After `fleet root use`, this node is an admin node: `fleet sign`, `fleet add`, `fleet remove` and `fleet root` sign with the backup key's passphrase. In v0.14.0 and earlier `fleet sync` no longer runs there, so remove any schedule you set up for it (with the unreleased step 9 it does run). Remove the lost admin node with `fleet remove` and its root with `fleet root retire`, then put the three exported files at the same HTTPS location.
 
 ### Remove a node
 
@@ -255,6 +255,80 @@ Review the plan, then type `yes`.
 - Leaving does not change the roster, and other nodes are not notified. In a fleet with other nodes, run `fleet remove <this node's name>` as the plan says, on the admin node (or, if this node was an admin node, on a node that can still sign).
 - On Windows, an Administrators-group account without elevation continues with a note that `administrators_authorized_keys` was not checked. If you applied to that file, run `fleet apply --remove` from a terminal run as administrator first.
 
+## 9. Approve from several admin nodes (unreleased)
+
+This step is unreleased on `main` and is not in v0.14.0 or earlier. It lets chosen machines (co-admin nodes) sign, for example with `fleet approve`. Before signing, each admin node fetches the published roster and signs on top of any version another admin node signed.
+
+> **Upgrade every node first**: v0.14.0 and earlier nodes reject a roster with a publish URL (schema 3) with `upgrade SSH KeyFlow`. Upgrade every node to a release with this feature before running `fleet publish-url set`. Going back to v0.14.0 or earlier needs a copy of `~/.ssh/ssh-keyflow/state.json` made before the upgrade.
+
+### Set up a co-admin node
+
+On the machine that becomes a co-admin node, create a passphrase-protected key. That machine needs a node description from `node set` in step 1, and must have accepted the roster.
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/ssh-keyflow/fleet/co-admin
+```
+
+Copy `co-admin.pub` to the admin node and add it as a root.
+
+```sh
+ssh-keyflow fleet root add ./co-admin.pub
+```
+
+Once the co-admin node has accepted that version, make the key its signing key there.
+
+```sh
+ssh-keyflow fleet root use ~/.ssh/ssh-keyflow/fleet/co-admin
+```
+
+### Set the publish URL
+
+As in step 6, choose the HTTPS location for the roster and set it on an admin node.
+
+```sh
+ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
+```
+
+From this version on the roster is schema 3 and carries the publish URL; `fleet show` prints it on a `Publish URL:` line. From then on, every admin node puts each version it signs at this location with `fleet export` before the next signing. Use the same URL for `fleet sync` on every node.
+
+### Publish through Git
+
+When the location is served from Git, such as GitHub Pages, a rejected push is a natural lock: if the other admin node pushed first, your push is rejected until you pull. Put `* -text` in the repository's `.gitattributes` so that line endings are never converted.
+
+```sh
+ssh-keyflow fleet approve
+ssh-keyflow fleet export --out ./roster-out
+cp ./roster-out/* ~/fleet-publish/
+git -C ~/fleet-publish add roster.json roster.json.sig fleet-root.pub
+git -C ~/fleet-publish commit -m "Publish the fleet roster"
+git -C ~/fleet-publish push
+```
+
+`--out` must be an empty directory, so export first and then copy into the repository. If the push is rejected, the other admin node published first; go to "If the fleet forks" below.
+
+### The fetch before signing
+
+In a fleet with a publish URL, `fleet sign`, `fleet add`, `fleet remove`, `fleet approve`, `fleet root add`, `fleet root retire` and `fleet publish-url set` on an admin node first fetch the published roster, with `--dry-run` too.
+
+- If the published version is a newer version from another admin node, it is accepted first, its changes are shown in the plan, and the new version is signed on top of it.
+- If the published version is the accepted version, signing goes ahead.
+- If the published version is older, this node has an unpublished version. Signing goes ahead, but publish it with `fleet export`.
+- If the fetch fails, the command refuses and changes nothing. To sign where the publish location cannot be reached, add `--offline`. It skips the fetch, so if another admin node has published a newer version, the fleet forks.
+
+`fleet sync` now also works on admin nodes. Between signing and publishing, a scheduled `fleet sync` on that admin node fails because the published version is older; it succeeds once you publish.
+
+### If the fleet forks
+
+When two admin nodes sign from the same version, the fleet forks. A node that accepted the version published first rejects the other with `the fleet forked; rejected` and names `fleet accept --supersede <dir>`. A fork found by the fetch before signing is refused the same way.
+
+Keep the published version, and on the admin node that could not publish, replace its own version. Download only `roster.json`, `roster.json.sig` and `fleet-root.pub` from the publish location into an empty directory and supersede.
+
+```sh
+ssh-keyflow fleet accept --supersede ./published
+```
+
+On an admin node, the plan lists the node changes that are lost (nodes only in this node's version, nodes only in the published version, and nodes that differ). Review it, type `yes`, then redo this node's changes with `fleet add` or `fleet remove` and publish. Other nodes that accepted the unpublished version accept the published one with `--supersede` too. `fleet sync` never supersedes.
+
 ## Rejections and warnings
 
 In the following cases, `fleet accept` changes nothing and exits with code 1.
@@ -265,4 +339,4 @@ In the following cases, `fleet accept` changes nothing and exits with code 1.
 
 Accepting the same roster again changes nothing. If the roster is older than `--max-age` (default 30 days) or its creation time is more than 5 minutes in the future, a warning goes to standard error and processing continues. Running `fleet sign` on the admin node updates the creation time.
 
-For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-v0130-and-later); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-v0130-and-later); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-v0130-and-later); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-v0130-and-later); for leaving a fleet, [leaving a fleet](../reference/application-contract.md#leaving-a-fleet-v0140-and-later).
+For the exact rules, JSON and state format, see the [application contract](../reference/application-contract.md#fleet-sync-phase-1-v0120-and-later) (overview) or its [authoritative section](../../application-contract.md#フリート同期フェーズ1v0120以降) (Japanese). For the apply rules, see [fleet sync phase 2](../reference/application-contract.md#fleet-sync-phase-2-v0130-and-later); for joining, [phase 3](../reference/application-contract.md#fleet-sync-phase-3-v0130-and-later); for sync, [phase 4](../reference/application-contract.md#fleet-sync-phase-4-v0130-and-later); for root keys and node removal, [phase 5](../reference/application-contract.md#fleet-sync-phase-5-v0130-and-later); for leaving a fleet, [leaving a fleet](../reference/application-contract.md#leaving-a-fleet-v0140-and-later); for several admin nodes, [co-admin nodes](../reference/application-contract.md#co-admin-nodes-unreleased).

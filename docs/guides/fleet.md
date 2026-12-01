@@ -4,7 +4,7 @@
 
 [ドキュメント一覧](../README.md)
 
-> このページはv0.12.0で加わったフリート同期フェーズ1を説明します。v0.11.0以前の版にはありません。手順5（フェーズ2）、合言葉による参加（フェーズ3）、手順6（フェーズ4）、手順7（フェーズ5）はv0.13.0で加わり、v0.12.0以前の版にはありません。手順8（フリートを離れる）はv0.14.0で加わり、v0.13.0以前の版にはありません。
+> このページはv0.12.0で加わったフリート同期フェーズ1を説明します。v0.11.0以前の版にはありません。手順5（フェーズ2）、合言葉による参加（フェーズ3）、手順6（フェーズ4）、手順7（フェーズ5）はv0.13.0で加わり、v0.12.0以前の版にはありません。手順8（フリートを離れる）はv0.14.0で加わり、v0.13.0以前の版にはありません。手順9（複数の管理ノード）は `main` の未リリースの機能です。
 
 フリートは、同じフリートルート鍵を信頼の起点として固定した、自分の端末（ノード）の集まりです。管理ノードが名簿（ノードと公開鍵の一覧）に署名し、ほかのノードはファイルで受け取った名簿を、固定したルート公開鍵で検証してから受け入れます。フェーズ1は名簿を作って配るところまでで、`authorized_keys`・known_hosts・SSH configは書き込みません。それらへの適用は手順5の `fleet apply` が行います。用語は[用語集](../../GLOSSARY.md)を参照してください。
 
@@ -217,7 +217,7 @@ ssh-keyflow fleet remove old-admin
 ssh-keyflow fleet root retire SHA256:…
 ```
 
-`fleet root use` の後、このノードは管理ノードになり、`fleet sign`・`fleet add`・`fleet remove`・`fleet root` で予備の鍵のパスフレーズを求めて署名します。`fleet sync` は使えなくなるため、定期的な同期を設定していたら外してください。失った管理ノードは `fleet remove` で、そのルートは `fleet root retire` で除き、書き出した3ファイルを同じHTTPSの場所へ置きます。
+`fleet root use` の後、このノードは管理ノードになり、`fleet sign`・`fleet add`・`fleet remove`・`fleet root` で予備の鍵のパスフレーズを求めて署名します。v0.14.0以前では `fleet sync` は使えなくなるため、定期的な同期を設定していたら外してください（未リリースの手順9の版では使えます）。失った管理ノードは `fleet remove` で、そのルートは `fleet root retire` で除き、書き出した3ファイルを同じHTTPSの場所へ置きます。
 
 ### ノードを除く
 
@@ -255,6 +255,80 @@ ssh-keyflow fleet leave
 - 離れても名簿は変わらず、ほかのノードへは何も通知しません。ほかのノードがあるフリートでは、計画に表示されるとおり `fleet remove <このノードの名前>` を、管理ノード（このノードが管理ノードだった場合は、まだ署名できるノード）で実行してください。
 - WindowsでAdministratorsグループのアカウントが昇格せずに実行すると、`administrators_authorized_keys` を調べなかったことを注記して続けます。そのファイルへ適用していた場合は、先に管理者として実行した端末で `fleet apply --remove` を実行してください。
 
+## 9. 複数の管理ノードで承認する（未リリース）
+
+この手順は `main` の未リリースの機能で、v0.14.0以前の版にはありません。決めた複数の端末（共同管理ノード）から `fleet approve` などで署名できるようにします。各管理ノードは署名の前に公開された名簿を取得し、ほかの管理ノードが署名した版の上に署名します。
+
+> **先に全ノードを更新する**: 公開先URLを設定した名簿（スキーマ3）は、v0.14.0以前のノードが `upgrade SSH KeyFlow` として拒否します。この機能を含む版へすべてのノードを更新してから `fleet publish-url set` を実行してください。v0.14.0以前へ戻すには、更新の前に控えた `~/.ssh/ssh-keyflow/state.json` が必要です。
+
+### 共同管理ノードを用意する
+
+共同管理ノードにする端末で、パスフレーズ付きの鍵を作ります。この端末には手順1の `node set` によるノード記述が必要で、名簿を受け入れている必要があります。
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/ssh-keyflow/fleet/co-admin
+```
+
+`co-admin.pub` を管理ノードへコピーし、ルートとして加えます。
+
+```sh
+ssh-keyflow fleet root add ./co-admin.pub
+```
+
+その版を共同管理ノードが受け入れてから、共同管理ノードで署名鍵にします。
+
+```sh
+ssh-keyflow fleet root use ~/.ssh/ssh-keyflow/fleet/co-admin
+```
+
+### 公開先URLを設定する
+
+手順6と同じく、名簿を置くHTTPSの場所を決め、管理ノードで設定します。
+
+```sh
+ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
+```
+
+この版から名簿はスキーマ3になり、公開先URLを持ちます。`fleet show` は `Publish URL:` の行で表示します。以後、どの管理ノードも、署名した版を `fleet export` でこの場所へ置いてから、次の署名をします。各ノードの `fleet sync` にも同じURLを使います。
+
+### Gitで公開する
+
+GitHub PagesなどGitから配信する場所なら、pushの拒否が自然な排他になります。もう一方の管理ノードが先にpushすると、pullするまで自分のpushは拒否されます。リポジトリには `.gitattributes` に `* -text` を書き、改行を変換させないでください。
+
+```sh
+ssh-keyflow fleet approve
+ssh-keyflow fleet export --out ./roster-out
+cp ./roster-out/* ~/fleet-publish/
+git -C ~/fleet-publish add roster.json roster.json.sig fleet-root.pub
+git -C ~/fleet-publish commit -m "Publish the fleet roster"
+git -C ~/fleet-publish push
+```
+
+`--out` は空のディレクトリにする必要があるため、書き出してからリポジトリへコピーします。pushが拒否されたら、もう一方の管理ノードが先に公開しています。下の「分岐したとき」に進んでください。
+
+### 署名の前の取得
+
+公開先URLを持つフリートでは、管理ノードの `fleet sign`・`fleet add`・`fleet remove`・`fleet approve`・`fleet root add`・`fleet root retire`・`fleet publish-url set` は、まず公開された名簿を取得します。`--dry-run` でも取得します。
+
+- 公開された版がほかの管理ノードの新しい版なら、先にそれを受け入れ、その変更を計画に示してから、その上に署名します。
+- 公開された版が受け入れ済みの版と同じなら、そのまま署名します。
+- 公開された版が古いなら、このノードに未公開の版があります。署名は続けますが、`fleet export` で公開してください。
+- 取得できない場合は何も変更せず拒否します。公開先に届かない場所で署名するときは `--offline` を付けます。取得を省くため、ほかの管理ノードが新しい版を公開していると、フリートが分岐します。
+
+管理ノードの `fleet sync` も使えるようになりました。署名してから公開するまでの間、その管理ノードの定期的な `fleet sync` は公開された版が古いため失敗しますが、公開すれば成功します。
+
+### 分岐したとき
+
+2台の管理ノードが同じ版から署名すると、フリートが分岐します。先に公開された版を受け入れたノードは、もう一方の版を `the fleet forked; rejected` として拒否し、`fleet accept --supersede <dir>` を案内します。署名前の取得で分岐を見つけた場合も、同じく拒否します。
+
+公開されている版を残し、公開できなかった方の管理ノードで自分の版を置き換えます。公開先の `roster.json`・`roster.json.sig`・`fleet-root.pub` だけを空のディレクトリへダウンロードし、置き換えます。
+
+```sh
+ssh-keyflow fleet accept --supersede ./published
+```
+
+管理ノードでは、計画に失われるノードの変更（このノードの版だけにあるノード、公開された版だけにあるノード、両方で異なるノード）が表示されます。確認してから `yes` と入力し、このノードで行った変更を `fleet add` や `fleet remove` でやり直して、公開してください。公開されていない版を受け入れたほかのノードも、同じく `--supersede` で公開された版を受け入れます。`fleet sync` は置き換えません。
+
 ## 拒否と警告
 
 次の場合、`fleet accept` は何も変更せず終了コード1で終了します。
@@ -265,4 +339,4 @@ ssh-keyflow fleet leave
 
 同じ名簿を再び受け入れても何も変更しません。名簿が `--max-age`（既定30日）より古い場合や作成時刻が5分を超えて未来の場合は、標準エラーに警告して処理を続けます。管理ノードで `fleet sign` を実行すると作成時刻が更新されます。
 
-正確な規則・JSON・状態の形式は[アプリケーション契約](../application-contract.md#フリート同期フェーズ1v0120以降)を、適用の規則は[フェーズ2の節](../application-contract.md#フリート同期フェーズ2v0130以降)を、参加の規則は[フェーズ3の節](../application-contract.md#フリート同期フェーズ3v0130以降)を、同期の規則は[フェーズ4の節](../application-contract.md#フリート同期フェーズ4v0130以降)を、ルート鍵とノードの除外の規則は[フェーズ5の節](../application-contract.md#フリート同期フェーズ5v0130以降)を、フリートを離れる規則は[フリートを離れる節](../application-contract.md#フリートを離れるv0140以降)を参照してください。
+正確な規則・JSON・状態の形式は[アプリケーション契約](../application-contract.md#フリート同期フェーズ1v0120以降)を、適用の規則は[フェーズ2の節](../application-contract.md#フリート同期フェーズ2v0130以降)を、参加の規則は[フェーズ3の節](../application-contract.md#フリート同期フェーズ3v0130以降)を、同期の規則は[フェーズ4の節](../application-contract.md#フリート同期フェーズ4v0130以降)を、ルート鍵とノードの除外の規則は[フェーズ5の節](../application-contract.md#フリート同期フェーズ5v0130以降)を、フリートを離れる規則は[フリートを離れる節](../application-contract.md#フリートを離れるv0140以降)を、複数の管理ノードの規則は[共同管理ノードの節](../application-contract.md#共同管理ノード未リリース)を参照してください。

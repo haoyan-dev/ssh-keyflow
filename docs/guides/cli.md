@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-v0.13.0以降のフェーズ2では、`fleet apply` が受け入れた名簿を `authorized_keys`・専用のknown_hosts・SSH configへ適用します（`--dry-run`、`--remove`）。フェーズ3では、`fleet approve` と `fleet join <host[:port]>` が合言葉で認証した1回の接続で新しいノードを加えます。フェーズ4では、`fleet sync <https-url>` がHTTPSで配信された名簿の新しい版を確認なしで受け入れます。フェーズ5では、`fleet remove <node-name-or-id>` がノードを除き、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>` がルートを加え・除いた版に署名し、`fleet root use <private-key-file>` が署名に使うルート鍵を切り替え、`fleet accept --repin <dir>` が固定していないルートの名簿を受け入れます。v0.14.0以降の `fleet leave` は、このノードのフリートを状態から除き、ルート鍵ファイルを移して、別のフリートで `fleet init` または `fleet join` を実行できるようにします（`--dry-run`、`--abandon-fleet`）。
+v0.13.0以降のフェーズ2では、`fleet apply` が受け入れた名簿を `authorized_keys`・専用のknown_hosts・SSH configへ適用します（`--dry-run`、`--remove`）。フェーズ3では、`fleet approve` と `fleet join <host[:port]>` が合言葉で認証した1回の接続で新しいノードを加えます。フェーズ4では、`fleet sync <https-url>` がHTTPSで配信された名簿の新しい版を確認なしで受け入れます。フェーズ5では、`fleet remove <node-name-or-id>` がノードを除き、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>` がルートを加え・除いた版に署名し、`fleet root use <private-key-file>` が署名に使うルート鍵を切り替え、`fleet accept --repin <dir>` が固定していないルートの名簿を受け入れます。v0.14.0以降の `fleet leave` は、このノードのフリートを状態から除き、ルート鍵ファイルを移して、別のフリートで `fleet init` または `fleet join` を実行できるようにします（`--dry-run`、`--abandon-fleet`）。`main` の未リリースの版では、`fleet publish-url set <https-url>` が名簿に公開先URLを記録し、管理ノードの署名コマンドが署名の前に公開版を取得します（`--offline` で省略）。`fleet accept --supersede <dir>` は分岐したフリートでこのノードの版を公開版に置き換え、`fleet sync` は管理ノードでも使えます。
 
 手順は[フリートの名簿を作成・受け入れる](fleet.md)を参照してください。
 
