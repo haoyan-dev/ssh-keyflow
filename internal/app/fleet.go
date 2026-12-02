@@ -808,6 +808,8 @@ type FleetRecord struct {
 	Parsed roster.Roster `json:"-"`
 	// IsAdmin reports whether this node holds the fleet root key.
 	IsAdmin bool `json:"-"`
+	// Self is this machine's node id, empty without a node description.
+	Self string `json:"-"`
 }
 
 type FleetRoot struct {
@@ -846,31 +848,11 @@ func ShowFleet(home string, maxAge time.Duration, now time.Time) (FleetView, []s
 	for _, root := range fleet.Roots {
 		record.Roots = append(record.Roots, FleetRoot{Fingerprint: root.Fingerprint})
 	}
+	if document.Node != nil {
+		record.Self = document.Node.ID
+	}
 	if warning := roster.AgeWarning(parsed, maxAge, now); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	return FleetView{Fleet: record}, warnings, nil
-}
-
-// DescribeRoster is the text view of `fleet show`, with the roster's age at now.
-func DescribeRoster(record FleetRecord, now time.Time) string {
-	var text strings.Builder
-	parsed := record.Parsed
-	fmt.Fprintf(&text, "Fleet: %s\n", parsed.FleetID)
-	for _, root := range record.Roots {
-		fmt.Fprintf(&text, "Root key: %s\n", root.Fingerprint)
-	}
-	age := "age unknown"
-	if created, err := time.Parse(roster.TimeLayout, parsed.CreatedAt); err == nil {
-		age = fmt.Sprintf("%d days old", int(now.Sub(created).Hours()/24))
-	}
-	fmt.Fprintf(&text, "Admin node: %t\nRoster version: %d, created %s (%s)\nSHA-256: %s\nCommon login account: %s\nNodes: %d\n",
-		record.IsAdmin, parsed.Version, parsed.CreatedAt, age, record.SHA256, parsed.LoginAccount, len(parsed.Nodes))
-	if parsed.Chained() {
-		fmt.Fprintf(&text, "Publish URL: %s\n", parsed.PublishURL)
-	}
-	for _, node := range parsed.Nodes {
-		describeRosterNode(&text, "  ", node)
-	}
-	return text.String()
 }

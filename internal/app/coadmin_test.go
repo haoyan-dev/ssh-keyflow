@@ -102,7 +102,7 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 		t.Fatalf("publish-url set should sign schema 3 chained to version 2: %+v", signed)
 	}
 	view, _, err := app.ShowFleet(admin, 30*24*time.Hour, time.Now())
-	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "Publish URL: https://keys.example/fleet/\n") {
+	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "\n  Publish URL    https://keys.example/fleet/\n") {
 		t.Fatal("fleet show should name the publish URL:", err)
 	}
 
