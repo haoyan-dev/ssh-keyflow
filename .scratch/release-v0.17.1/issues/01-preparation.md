@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.17.1
@@ -24,3 +24,5 @@ Reuse evidence only when the inputs and conditions support it.
 - 2026-12-02: second follow-up check of `c563dd0` resolved them; the
   workaround now says only fleet-managed entries are removed and warns
   against running it over a fleet-managed key.
+- 2026-12-02: PR #81 merged as `6974bff`, the final candidate, after CI run
+  46897811657 passed on `dc82373`. Done.
