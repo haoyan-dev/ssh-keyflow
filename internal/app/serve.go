@@ -98,10 +98,11 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(requestLog, "", 0),
 	}
+	interval := serveCheckInterval
 	checker.Add(1)
 	go func() {
 		defer checker.Done()
-		checkStillInFleet(serving, options.Home, serveCheckInterval, left)
+		checkStillInFleet(serving, options.Home, interval, left)
 	}()
 	// On cancellation or leaving, let running requests finish (and log)
 	// before closing.

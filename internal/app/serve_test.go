@@ -19,39 +19,6 @@ import (
 	"ssh-keyflow/internal/app"
 )
 
-// serving runs fleet serve for home on a loopback port and returns its base
-// URL, its stdout, and a stop function that returns its stderr.
-func serving(t *testing.T, home string) (string, string, func() string) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	out, errs := &bytes.Buffer{}, &bytes.Buffer{}
-	ready, done := make(chan net.Addr, 1), make(chan error, 1)
-	go func() {
-		done <- app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: out, Error: errs,
-			Ready: func(address net.Addr) { ready <- address }})
-	}()
-	var address net.Addr
-	select {
-	case address = <-ready:
-	case err := <-done:
-		cancel()
-		t.Fatal("fleet serve ended:", err, errs)
-	}
-	stopped := false
-	stop := func() string {
-		if !stopped {
-			stopped = true
-			cancel()
-			if err := <-done; err != nil {
-				t.Error("fleet serve:", err)
-			}
-		}
-		return errs.String()
-	}
-	t.Cleanup(func() { stop() })
-	return "http://" + address.String() + "/", out.String(), stop
-}
-
 // request sends method to url and returns the status and body.
 func request(t *testing.T, method, url string) (int, []byte) {
 	t.Helper()
@@ -74,7 +41,8 @@ func request(t *testing.T, method, url string) (int, []byte) {
 func TestFleetServeServesTheAcceptedExport(t *testing.T) {
 	signer := newSigner(t)
 	home := syncedHome(t, signer)
-	url, out, stop := serving(t, home)
+	run := startServe(t, home)
+	url, out := run.url, run.out.String()
 	port := strings.TrimSuffix(url[strings.LastIndex(url, ":")+1:], "/")
 	for _, want := range []string{"now version 5", "http://127.0.0.1:" + port + "/", "firewall", "node names, addresses and public keys"} {
 		if !strings.Contains(out, want) {
@@ -128,7 +96,11 @@ func TestFleetServeServesTheAcceptedExport(t *testing.T) {
 		t.Fatal(err, syncOut)
 	}
 
-	log := stop()
+	run.stop()
+	if err := run.result(); err != nil {
+		t.Fatal("fleet serve:", err)
+	}
+	log := run.errs.String()
 	for _, want := range []string{`GET "/roster.json" 200`, `HEAD "/fleet-root.pub" 200`, `GET "/state.json" 404`, `POST "/roster.json" 405`} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("request log lacks %q:\n%s", want, log)
@@ -251,7 +223,8 @@ func TestFleetServeServesWhatTheAdminSigns(t *testing.T) {
 	if err := app.InitFleet(context.Background(), options); err != nil {
 		t.Fatal(err, out)
 	}
-	url, banner, _ := serving(t, home)
+	run := startServe(t, home)
+	url, banner := run.url, run.out.String()
 	if !strings.Contains(banner, "now version 1") {
 		t.Fatal(banner)
 	}
@@ -298,20 +271,7 @@ func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
 		once.Do(func() { close(entered) })
 		<-release
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	errs := &bytes.Buffer{}
-	ready, done := make(chan net.Addr, 1), make(chan error, 1)
-	go func() {
-		done <- app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: io.Discard, Error: errs,
-			Ready: func(address net.Addr) { ready <- address }})
-	}()
-	var address net.Addr
-	select {
-	case address = <-ready:
-	case err := <-done:
-		t.Fatal("fleet serve ended:", err)
-	}
+	run := startServe(t, home)
 	type result struct {
 		status int
 		body   []byte
@@ -319,7 +279,7 @@ func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
 	}
 	got := make(chan result, 1)
 	go func() {
-		response, err := http.Get("http://" + address.String() + "/roster.json")
+		response, err := http.Get(run.url + "roster.json")
 		if err != nil {
 			got <- result{err: err}
 			return
@@ -330,11 +290,11 @@ func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
 	}()
 
 	<-entered
-	cancel()
+	run.stop()
 	select {
-	case err := <-done:
+	case <-run.done:
 		close(release)
-		t.Fatal("fleet serve returned with a request in flight:", err)
+		t.Fatal("fleet serve returned with a request in flight:", run.result())
 	case <-time.After(300 * time.Millisecond):
 	}
 	close(release)
@@ -342,27 +302,34 @@ func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
 	if response.err != nil || response.status != http.StatusOK || string(response.body) != load(t, home).Fleet.Accepted.Roster {
 		t.Fatalf("request in flight: %d %v %q", response.status, response.err, response.body)
 	}
-	if err := <-done; err != nil {
+	if err := run.result(); err != nil {
 		t.Fatal(err)
 	}
-	if log := errs.String(); !strings.Contains(log, `GET "/roster.json" 200`) {
+	if log := run.errs.String(); !strings.Contains(log, `GET "/roster.json" 200`) {
 		t.Fatalf("request in flight not logged before return:\n%s", log)
 	}
 }
 
+// serveRun is a fleet serve started by startServe.
+type serveRun struct {
+	url       string        // base URL, ending in /
+	out, errs *lockedBuffer // stdout and stderr
+	done      <-chan struct{}
+	stop      func()       // cancels it
+	result    func() error // waits for it and returns its error
+}
 
-// startServe runs fleet serve for home on a loopback port. It returns the
-// base URL, its stderr, a channel closed when ServeRoster returns, and that
-// result. Cleanup cancels it and waits, whether or not the test did.
-func startServe(t *testing.T, home string) (string, *lockedBuffer, <-chan struct{}, func() error) {
+// startServe runs fleet serve for home on a loopback port. Cleanup cancels it
+// and waits up to 10 s, whether or not the test did.
+func startServe(t *testing.T, home string) *serveRun {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	errs := &lockedBuffer{}
+	out, errs := &lockedBuffer{}, &lockedBuffer{}
 	ready, done := make(chan net.Addr, 1), make(chan struct{})
 	var result error
 	go func() {
 		defer close(done)
-		result = app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: io.Discard, Error: errs,
+		result = app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: out, Error: errs,
 			Ready: func(address net.Addr) { ready <- address }})
 	}()
 	t.Cleanup(func() {
@@ -375,10 +342,11 @@ func startServe(t *testing.T, home string) (string, *lockedBuffer, <-chan struct
 	})
 	select {
 	case address := <-ready:
-		return "http://" + address.String() + "/", errs, done, func() error { <-done; return result }
+		return &serveRun{url: "http://" + address.String() + "/", out: out, errs: errs, done: done, stop: cancel,
+			result: func() error { <-done; return result }}
 	case <-done:
 		t.Fatal("fleet serve ended:", result, errs)
-		return "", nil, nil, nil
+		return nil
 	}
 }
 
@@ -409,7 +377,7 @@ func leaveFleet(t *testing.T, home string) {
 }
 
 // After this node leaves its fleet, the next request gets 404 and fleet
-// serve stops with ErrLeftFleet (decided by the user, 2026-12-02), letting
+// serve stops with ErrLeftFleet, letting
 // a request in flight finish first. The caller reports ErrLeftFleet; the
 // server logs no second line about it.
 func TestFleetServeStopsWhenTheNodeLeavesItsFleet(t *testing.T) {
@@ -422,7 +390,8 @@ func TestFleetServeStopsWhenTheNodeLeavesItsFleet(t *testing.T) {
 			<-release
 		}
 	})
-	url, errs, done, result := startServe(t, home)
+	run := startServe(t, home)
+	url, errs, done, result := run.url, run.errs, run.done, run.result
 	inFlight := make(chan int, 1)
 	go func() {
 		response, err := http.Get(url + "roster.json.sig")
@@ -474,7 +443,8 @@ func TestFleetServeStopsWhenTheNodeLeavesItsFleet(t *testing.T) {
 func TestFleetServeStopsWhenIdleAfterLeaving(t *testing.T) {
 	app.SetServeCheckInterval(t, 20*time.Millisecond)
 	home := syncedHome(t, newSigner(t))
-	_, errs, done, result := startServe(t, home)
+	run := startServe(t, home)
+	errs, done, result := run.errs, run.done, run.result
 	select {
 	case <-done:
 		t.Fatal("fleet serve stopped while in the fleet:", result())
@@ -497,7 +467,8 @@ func TestFleetServeStopsWhenIdleAfterLeaving(t *testing.T) {
 // A missing state.json counts as no fleet: 404, then fleet serve stops.
 func TestFleetServeStopsWhenStateIsRemoved(t *testing.T) {
 	home := syncedHome(t, newSigner(t))
-	url, _, done, result := startServe(t, home)
+	run := startServe(t, home)
+	url, done, result := run.url, run.done, run.result
 	if err := os.Remove(statePath(home)); err != nil {
 		t.Fatal(err)
 	}
@@ -518,13 +489,16 @@ func TestFleetServeStopsWhenStateIsRemoved(t *testing.T) {
 func TestFleetServeKeepsServingWhenStateIsUnreadable(t *testing.T) {
 	app.SetServeCheckInterval(t, 20*time.Millisecond)
 	home := syncedHome(t, newSigner(t))
-	url, _, done, result := startServe(t, home)
+	run := startServe(t, home)
+	url, done, result := run.url, run.done, run.result
 	valid := read(t, statePath(home))
 	write(t, statePath(home), "{not json")
 	if status, _ := request(t, http.MethodGet, url+"roster.json"); status != http.StatusInternalServerError {
 		t.Fatalf("unreadable state: %d", status)
 	}
-	time.Sleep(100 * time.Millisecond) // several periodic checks
+	// About five periodic checks see the unreadable state; none may stop
+	// serving. A wait is the only way to show something does not happen.
+	time.Sleep(100 * time.Millisecond)
 	write(t, statePath(home), string(valid))
 	if status, body := request(t, http.MethodGet, url+"roster.json"); status != http.StatusOK || string(body) != load(t, home).Fleet.Accepted.Roster {
 		t.Fatalf("after the state is readable again: %d", status)

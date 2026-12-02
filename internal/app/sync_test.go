@@ -235,7 +235,7 @@ func TestCheckSyncURL(t *testing.T) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	// http:// is accepted from v0.17.0 (ADR 0011).
+	// http:// is accepted (ADR 0011).
 	for _, good := range []string{"https://keys.example", "https://keys.example/fleet", "https://keys.example:8443/a/b/", "http://192.0.2.10:7423/", "http://keys.example"} {
 		if err := app.CheckSyncURL(good); err != nil {
 			t.Errorf("%q: %v", good, err)

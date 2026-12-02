@@ -35,7 +35,9 @@ func TestSaveWhileStateIsOpenForReading(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Rename(other, path); err == nil {
-		t.Fatal("expected a plain rename onto an open state.json to fail on Windows")
+		// os.Open no longer omits FILE_SHARE_DELETE, so readers cannot block
+		// a save and the retry has nothing to cover here.
+		t.Skip("a plain rename onto an open state.json succeeded; os.Open now allows it")
 	}
 
 	closed := make(chan struct{})

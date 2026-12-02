@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -8,11 +9,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -108,7 +111,7 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 // fleet sync needs no terminal: without a pinned fleet it fails on the state,
 // not on the terminal, and makes no request.
 func TestFleetSyncNeedsNoTerminal(test *testing.T) {
-	// http:// is accepted from v0.17.0 (ADR 0011).
+	// http:// is accepted (ADR 0011).
 	for _, url := range []string{"https://keys.invalid/fleet/", "http://keys.invalid:7423/"} {
 		home := test.TempDir()
 		code, _, diagnostics := run(test, home, "fleet", "sync", url)
@@ -130,29 +133,38 @@ func TestFleetServeDefaultListenAddress(test *testing.T) {
 	assertEmptyHome(test, home)
 }
 
-// fleet serve exits 1 once this node leaves its fleet while it runs (the
-// user's decision, 2026-12-02).
+// fleet serve exits 1 once this node leaves its fleet while it runs.
 func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
 	home, _ := acceptedFleet(test)
-	free, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		test.Fatal(err)
-	}
-	address := free.Addr().String()
-	free.Close()
 	type result struct {
-		code                int
-		output, diagnostics string
+		code        int
+		diagnostics string
 	}
 	// Its own context, so a failing test still stops the server.
 	ctx, cancel := context.WithCancel(context.Background())
 	finished, exited := make(chan result, 1), make(chan struct{})
+	// The banner names the bound port, so no port is picked in advance.
+	banner, output := io.Pipe()
 	go func() {
 		defer close(exited)
-		var output, diagnostics bytes.Buffer
-		code := cli.Run(ctx, []string{"fleet", "serve", "--listen", address}, cli.Options{
-			Home: home, Input: strings.NewReader(""), Output: &output, Error: &diagnostics, Runner: forbiddenSSH{test}})
-		finished <- result{code, output.String(), diagnostics.String()}
+		var diagnostics bytes.Buffer
+		code := cli.Run(ctx, []string{"fleet", "serve", "--listen", "127.0.0.1:0"}, cli.Options{
+			Home: home, Input: strings.NewReader(""), Output: output, Error: &diagnostics, Runner: forbiddenSSH{test}})
+		output.Close()
+		finished <- result{code, diagnostics.String()}
+	}()
+	ports := make(chan string, 1)
+	go func() {
+		port := regexp.MustCompile(`on TCP port (\d+)`)
+		lines := bufio.NewScanner(banner)
+		for lines.Scan() {
+			if match := port.FindStringSubmatch(lines.Text()); match != nil {
+				ports <- match[1]
+				break
+			}
+		}
+		close(ports)
+		io.Copy(io.Discard, banner)
 	}()
 	test.Cleanup(func() {
 		cancel()
@@ -162,22 +174,21 @@ func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
 			test.Error("fleet serve did not stop within 10 s of cancellation")
 		}
 	})
-	url := "http://" + address + "/roster.json"
-	for deadline := time.Now().Add(10 * time.Second); ; {
-		response, err := http.Get(url)
-		if err == nil {
-			response.Body.Close()
-			break
+	var url string
+	select {
+	case port, ok := <-ports:
+		if !ok {
+			done := <-finished
+			test.Fatalf("fleet serve printed no port: exit=%d stderr=%s", done.code, done.diagnostics)
 		}
-		select {
-		case done := <-finished:
-			test.Fatalf("fleet serve ended early: exit=%d stderr=%s", done.code, done.diagnostics)
-		default:
-		}
-		if time.Now().After(deadline) {
-			test.Fatal("fleet serve did not start:", err)
-		}
-		time.Sleep(20 * time.Millisecond)
+		url = "http://127.0.0.1:" + port + "/roster.json"
+	case <-time.After(10 * time.Second):
+		test.Fatal("fleet serve did not start within 10 s")
+	}
+	if response, err := http.Get(url); err != nil {
+		test.Fatal("request while in the fleet:", err)
+	} else {
+		response.Body.Close()
 	}
 
 	document, err := state.Load(home)
@@ -188,10 +199,13 @@ func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
 	if err := state.WithLock(home, func(store *state.LockedStore) error { return store.Save(document) }); err != nil {
 		test.Fatal(err)
 	}
-	if response, err := http.Get(url); err != nil || response.StatusCode != http.StatusNotFound {
-		test.Fatal("request after leaving:", response, err)
-	} else {
-		response.Body.Close()
+	response, err := http.Get(url)
+	if err != nil {
+		test.Fatal("request after leaving:", err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		test.Fatal("request after leaving:", response.Status)
 	}
 	select {
 	case done := <-finished:
