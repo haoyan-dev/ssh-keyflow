@@ -1,7 +1,8 @@
 # node update: change some fields of the node description
 
 Status: ready-for-agent
-Branch: not started
+Branch: `feat/node-update` from `32bc8b5` (PR #74), integrated with
+`feat/fleet-rejoin` on `feat/node-and-join-updates`
 Target release: next MINOR (compatible feature in 0.x)
 
 ## Background (2026-12-02)
@@ -98,4 +99,13 @@ this tedious. They expected to edit the existing record.
 - `.scratch/fleet-rejoin`: getting a changed description into the roster
   without copying files.
 
+## Dependencies
+
+01 triage → 02 command → 03 docs.
+
 ## Comments
+
+- 2026-12-02: PR #74 review. The exit code of an invalid merged result
+  (2), the terminal check after the plan (as `fleet accept`), the
+  reminder wording per node type and the missing tests are settled in
+  "Decisions made while implementing" on `feat/node-update`.

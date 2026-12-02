@@ -1,7 +1,7 @@
 # fleet serve: sync the roster from a node on the LAN, without an HTTPS host
 
 Status: ready-for-agent
-Branch: not started
+Branch: `feat/fleet-serve` from `b234e66` (PR #74)
 Target release: next MINOR (compatible feature in 0.x)
 
 ## Background (2026-12-02)
@@ -140,4 +140,14 @@ because it would be an Internet-facing service.
 - `.scratch/fleet-rejoin`: updating a node's entry over the network.
 - `docs/adr/0009-static-roster-distribution.md`.
 
+## Dependencies
+
+01 triage → 02 ADR → 03 serve, 04 sync over http:// → 05 docs.
+
 ## Comments
+
+- 2026-12-02: PR #74 review. The full redirect rule (refuse `http://`
+  once any earlier hop was `https://`), the other URL rules for
+  `http://`, the listening port in the contract's network statement,
+  `--listen` errors (exit 1, as `fleet approve`) and the all-interfaces
+  default (justified in ADR 0011) are settled on `feat/fleet-serve`.
