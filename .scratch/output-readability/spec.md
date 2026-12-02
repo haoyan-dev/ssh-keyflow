@@ -1,8 +1,12 @@
 # Output readability: polish the human-readable output
 
 Status: ready-for-agent
-Branch: not started
-Target release: a MINOR after the node update, fleet join update and fleet serve work (text output changes are called out in the release notes)
+Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02;
+03-07 not started
+Target release: a MINOR after the node update, fleet join update and
+fleet serve work. Relaxing the contract-pinned text lines is a breaking
+change to text output (MINOR in 0.x); the release notes name it and give
+the migration: parse `--json` output instead of text.
 
 ## Background (2026-12-02)
 
@@ -80,9 +84,37 @@ session:
   follow under `Next:` as numbered lines, one command each. Exit codes
   do not change.
 - **Unchanged.** JSON output byte for byte, exit codes, the stderr /
-  stdout split, `keys public`, and the confirmation word `yes`.
+  stdout split, `--version` output, `keys public`, and the confirmation
+  word `yes`.
 - **Guides.** Sample outputs in the guides (ja, en, zh-CN) are updated
   in the same change.
+
+## Acceptance criteria
+
+1. Every command in scope follows the style rules above, through one
+   shared formatter: sections, aligned label/value lines, tables, and
+   full (never shortened) values.
+2. `fleet show` marks this node with `*`, shows each node's roles and has
+   the "SSH aliases on this node" section; `node show` notes when other
+   nodes cannot connect to this node.
+3. Refusals state the reason first and list the next commands under
+   `Next:`, one per line; exit codes are unchanged.
+4. Plans show `old -> new` for changed fields; the closing line and the
+   `yes` prompt come last.
+5. JSON output, exit codes, the stdout/stderr split, `--version` output,
+   `keys public` and the confirmation word `yes` are unchanged; tests pin
+   the new text output.
+6. The contract states that text output is for people (scripts rely on
+   `--json` output, exit codes, `--version` output and `keys public`);
+   guides (ja, en, zh-CN) show the new output; `go vet ./...`,
+   `go test ./...` and the docs checks pass.
+
+## Dependencies
+
+01 triage → 02 formatter and contract → 03 show, 04 plans, 05 refusals,
+06 keys list → 07 docs. Tickets 03-07 start after the node update,
+fleet join update and fleet serve work merges into `main`, because those
+add output that these tickets convert.
 
 ## Related
 
@@ -140,3 +172,9 @@ session:
   "v0.17.0 and later" / "v0.17.0 起" markers during release preparation.
 
 ## Comments
+
+- 2026-12-02: PR #74 review. `--version` output joins the script-facing
+  list: the contract pins `SSH KeyFlow <version>` and the release audit
+  and CI parse it (decided while implementing ticket 02, PR #75). The
+  acceptance criteria lost in the triage edit are restored. Scope of
+  `--help`/usage text is decided in tickets 03-05.

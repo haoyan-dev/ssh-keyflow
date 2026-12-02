@@ -1,7 +1,8 @@
 # fleet join as an update: send a joined node's new entry over the network
 
 Status: ready-for-agent
-Branch: not started
+Branch: `feat/fleet-rejoin` from `b234e66` (PR #74), integrated with
+`feat/node-update` on `feat/node-and-join-updates`
 Target release: next MINOR (compatible feature in 0.x)
 
 ## Background (2026-12-02)
@@ -91,4 +92,15 @@ roster it receives (`join.go:404`).
 - `.scratch/node-set-update`: `node update`, which this usually follows.
 - `.scratch/fleet-pull`: getting later versions without the code.
 
+## Dependencies
+
+01 triage → 02 command → 03 docs. Ships together with
+`.scratch/node-set-update` (each one's text names the other).
+
 ## Comments
+
+- 2026-12-02: PR #74 review. The node still confirms the new version
+  with `yes`; the older-admin message, the publish reminder and the
+  other-fleet refusals are settled and tested in "Decisions made while
+  implementing" on `feat/fleet-rejoin`. Criterion 1 depends on
+  `.scratch/node-set-update` (see Dependencies).
