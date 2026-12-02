@@ -85,13 +85,16 @@ because it would be an Internet-facing service.
   path; only a `GET`/`HEAD` of an unknown path gets 404.
 - **Roster gone while serving (decided by the user, 2026-12-02).** If the
   node leaves its fleet while `fleet serve` runs, the request that finds
-  no fleet or no accepted roster gets 404, one line goes to stderr, and
-  the server stops gracefully (running requests finish) and exits 1
-  (`ErrLeftFleet`). Without requests, a check about every 30 s stops an
-  idle server the same way. A state that cannot be read is not leaving:
-  it gets 500 and serving continues (the check skips it too). An accepted
-  roster whose signing root is missing from the pins, which a valid state
-  never holds, gets 500 instead of the earlier 404. This replaces the
+  no fleet or no accepted roster (a missing `state.json` included) gets
+  404, and the server stops gracefully (running requests get at most 5 s
+  to finish) and returns `ErrLeftFleet`, which the CLI prints as the one
+  stderr line before exiting 1; the server logs no line of its own about
+  it. Without requests, a check about every 30 s stops an idle server the
+  same way. A state that cannot be read is not leaving: it gets 500 and
+  serving continues (the check skips it too). An accepted roster whose
+  signing root is missing from the pins (the app never writes such a
+  state) gets 500 with the export error logged, instead of the earlier
+  404. This replaces the
   earlier decision that requests get 404 and the server keeps running.
 - **Downgrade rule.** A redirect to `http://` is refused once any hop so
   far was `https://` (covers `https://` → `http://` and

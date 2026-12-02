@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: 03, 04
 
 # 05: document fleet serve and http sync

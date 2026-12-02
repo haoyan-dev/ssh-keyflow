@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: none
 
 # 02: ADR 0011, LAN roster serving

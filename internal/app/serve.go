@@ -73,12 +73,19 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 	requestLog := &serveLog{writer: options.Error}
 	// serving ends on the caller's cancellation, or with ErrLeftFleet when a
 	// request or the idle check finds that this node left its fleet.
+	// Deferred first so it runs last: the checker has ended before return.
+	var checker sync.WaitGroup
+	defer checker.Wait()
 	serving, end := context.WithCancelCause(ctx)
 	defer end(nil)
+	// left ends serving with ErrLeftFleet, which the caller reports as the
+	// one stderr line; after a cancellation it does nothing.
 	var leaveOnce sync.Once
 	left := func() {
 		leaveOnce.Do(func() {
-			requestLog.line("%s", "this node no longer has an accepted roster (it left its fleet); stopping fleet serve")
+			if serving.Err() != nil {
+				return
+			}
 			end(ErrLeftFleet)
 		})
 	}
@@ -91,7 +98,11 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(requestLog, "", 0),
 	}
-	go checkStillInFleet(serving, options.Home, left)
+	checker.Add(1)
+	go func() {
+		defer checker.Done()
+		checkStillInFleet(serving, options.Home, serveCheckInterval, left)
+	}()
 	// On cancellation or leaving, let running requests finish (and log)
 	// before closing.
 	stopped := make(chan struct{})
@@ -130,17 +141,20 @@ const serveShutdownTimeout = 5 * time.Second
 // that this node still has an accepted roster; tests shorten it.
 var serveCheckInterval = 30 * time.Second
 
-// checkStillInFleet calls left once the state at home, read successfully,
-// has no accepted roster. A state that cannot be read is skipped, as a
-// request answers it with 500 and keeps serving.
-func checkStillInFleet(ctx context.Context, home string, left func()) {
-	ticker := time.NewTicker(serveCheckInterval)
+// checkStillInFleet calls left once the state at home, read successfully
+// every interval, has no accepted roster. A state that cannot be read is
+// skipped, as a request answers it with 500 and keeps serving.
+func checkStillInFleet(ctx context.Context, home string, interval time.Duration, left func()) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
 			if document, err := state.Load(home); err == nil && !hasAcceptedRoster(document) {
 				left()
 				return
@@ -220,7 +234,7 @@ var beforeServe = func() {}
 func rosterHandler(home string, requestLog *serveLog, left func()) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		beforeServe()
-		status, gone := serveFile(home, writer, request)
+		status, gone := serveFile(home, writer, request, requestLog)
 		requestLog.line("%s %s %q %d", request.RemoteAddr, request.Method, request.URL.Path, status)
 		if gone {
 			left()
@@ -229,8 +243,9 @@ func rosterHandler(home string, requestLog *serveLog, left func()) http.Handler 
 }
 
 // serveFile writes one response and returns its status, and whether the
-// state it read has no accepted roster.
-func serveFile(home string, writer http.ResponseWriter, request *http.Request) (int, bool) {
+// state it read has no accepted roster. An accepted roster it cannot export
+// is logged to requestLog.
+func serveFile(home string, writer http.ResponseWriter, request *http.Request, requestLog *serveLog) (int, bool) {
 	header := writer.Header()
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Content-Type-Options", "nosniff")
@@ -258,6 +273,9 @@ func serveFile(home string, writer http.ResponseWriter, request *http.Request) (
 	}
 	files, _, err := fleetExportFiles(document, "serve")
 	if err != nil {
+		// Such as a signing root missing from the pins; the app never writes
+		// such a state.
+		requestLog.line("cannot export the accepted roster: %s", strconv.Quote(err.Error()))
 		http.Error(writer, "cannot export this node's roster", http.StatusInternalServerError)
 		return http.StatusInternalServerError, false
 	}

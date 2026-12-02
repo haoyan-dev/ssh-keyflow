@@ -184,7 +184,7 @@ v0.17.0 起，无需准备 HTTPS 位置，已接受名册的节点（不必是�
 ssh-keyflow fleet serve
 ```
 
-它在所有接口的 TCP 端口 7423 上监听，并为本机的每个地址输出一个用于 `fleet sync` 的 URL。`--listen 192.0.2.10:8080` 可更改监听的地址和端口。它在前台运行直到被中断（Ctrl+C），每个请求在 stderr 记录一行。它只提供已接受版本的 3 个文件，并在每次请求时从状态读取，因此 `fleet sign` 或 `fleet sync` 更改版本后无需重启。没有已接受的名册或端口被占用时，以退出码 1 结束。运行期间在本节点上执行 `fleet leave` 时，它会在下一个请求时（没有请求时约 30 秒内）发现，等正在处理的请求结束后以退出码 1 结束。如果按下文设置了常驻运行，离开后请删除该设置。
+它在所有接口的 TCP 端口 7423 上监听，并为本机的每个地址输出一个用于 `fleet sync` 的 URL。`--listen 192.0.2.10:8080` 可更改监听的地址和端口。它在前台运行直到被中断（Ctrl+C），每个请求在 stderr 记录一行。它只提供已接受版本的 3 个文件，并在每次请求时从状态读取，因此 `fleet sign` 或 `fleet sync` 更改版本后无需重启。没有已接受的名册或端口被占用时，以退出码 1 结束。运行期间在本节点上执行 `fleet leave` 时，它会在下一个请求时（没有请求时约 30 秒内）发现，正在处理的请求最多有 5 秒完成，然后以退出码 1 结束。如果按下文设置了常驻运行，除非还会再次加入机群，离开后请按下面每个示例之后的步骤删除该设置。
 
 在其他节点上使用输出的 URL。要定期运行，只需替换上面示例中的 URL。
 
@@ -213,6 +213,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   WantedBy=default.target
   ```
 
+  离开机群后，除非还会再次加入机群，用 `systemctl --user disable --now ssh-keyflow-serve` 停止它，然后删除 `~/.config/systemd/user/ssh-keyflow-serve.service`。
+
 - macOS（launchd）：保存为 `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist`，用 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` 加载。
 
   ```xml
@@ -232,6 +234,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   </plist>
   ```
 
+  离开机群后，除非还会再次加入机群，用 `launchctl bootout gui/$(id -u)/net.example.ssh-keyflow-serve` 停止它，然后删除 `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist`。
+
 - Windows（任务计划程序，PowerShell）：在登录时启动，并取消运行时间上限。
 
   ```powershell
@@ -240,6 +244,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
   Register-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Action $action -Trigger $trigger -Settings $settings
   ```
+
+  离开机群后，除非还会再次加入机群，用 `Unregister-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Confirm:$false` 删除它。
 
 ## 7. 备份和轮换根密钥，移除节点（v0.13.0 起）
 

@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"ssh-keyflow/internal/cli"
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
 )
@@ -142,11 +144,24 @@ func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
 		code                int
 		output, diagnostics string
 	}
-	finished := make(chan result, 1)
+	// Its own context, so a failing test still stops the server.
+	ctx, cancel := context.WithCancel(context.Background())
+	finished, exited := make(chan result, 1), make(chan struct{})
 	go func() {
-		code, output, diagnostics := run(test, home, "fleet", "serve", "--listen", address)
-		finished <- result{code, output, diagnostics}
+		defer close(exited)
+		var output, diagnostics bytes.Buffer
+		code := cli.Run(ctx, []string{"fleet", "serve", "--listen", address}, cli.Options{
+			Home: home, Input: strings.NewReader(""), Output: &output, Error: &diagnostics, Runner: forbiddenSSH{test}})
+		finished <- result{code, output.String(), diagnostics.String()}
 	}()
+	test.Cleanup(func() {
+		cancel()
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			test.Error("fleet serve did not stop within 10 s of cancellation")
+		}
+	})
 	url := "http://" + address + "/roster.json"
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		response, err := http.Get(url)
@@ -180,7 +195,8 @@ func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
 	}
 	select {
 	case done := <-finished:
-		if done.code != 1 || !strings.Contains(done.diagnostics, "left its fleet") || strings.Contains(done.diagnostics, "Usage:") {
+		// One stderr line: the CLI's error; the server adds none.
+		if done.code != 1 || strings.Count(done.diagnostics, "left its fleet") != 1 || strings.Contains(done.diagnostics, "Usage:") {
 			test.Fatalf("exit=%d stderr=%s", done.code, done.diagnostics)
 		}
 	case <-time.After(10 * time.Second):

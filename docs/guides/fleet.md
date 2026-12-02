@@ -184,7 +184,7 @@ v0.17.0以降は、HTTPSの配信場所を用意する代わりに、名簿を�
 ssh-keyflow fleet serve
 ```
 
-すべてのインターフェースのTCPポート7423で待ち受け、`fleet sync` に渡すURLをこのマシンのアドレスごとに表示します。`--listen 192.0.2.10:8080` のように待ち受けるアドレスとポートを変えられます。中断する（Ctrl+C）まで前面で動き、要求ごとに1行を標準エラーへ記録します。配信するのは受け入れ済みの版の3ファイルだけで、要求ごとに状態から読むため、`fleet sign` や `fleet sync` で版が変わっても再起動は要りません。名簿を受け入れていない場合や、ポートが使用中の場合は終了コード1で終わります。実行中にこのノードで `fleet leave` を実行した場合も、次の要求（要求がなければ約30秒以内）で気づき、実行中の要求を終えてから終了コード1で終わります。常駐させている場合は、離れた後に下の設定も削除してください。
+すべてのインターフェースのTCPポート7423で待ち受け、`fleet sync` に渡すURLをこのマシンのアドレスごとに表示します。`--listen 192.0.2.10:8080` のように待ち受けるアドレスとポートを変えられます。中断する（Ctrl+C）まで前面で動き、要求ごとに1行を標準エラーへ記録します。配信するのは受け入れ済みの版の3ファイルだけで、要求ごとに状態から読むため、`fleet sign` や `fleet sync` で版が変わっても再起動は要りません。名簿を受け入れていない場合や、ポートが使用中の場合は終了コード1で終わります。実行中にこのノードで `fleet leave` を実行した場合も、次の要求（要求がなければ約30秒以内）で気づき、実行中の要求を最大5秒待って終えてから終了コード1で終わります。常駐させている場合は、再びフリートに加わる予定がなければ、離れた後に下の各設定例の後にある手順で設定も削除してください。
 
 ほかのノードでは、表示されたURLを使います。定期的な実行は上の設定例のURLを置き換えるだけです。
 
@@ -213,6 +213,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   WantedBy=default.target
   ```
 
+  フリートを離れ、再び加わる予定がなければ、`systemctl --user disable --now ssh-keyflow-serve` で止めてから `~/.config/systemd/user/ssh-keyflow-serve.service` を削除します。
+
 - macOS（launchd）: `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` に保存し、`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` で読み込みます。
 
   ```xml
@@ -232,6 +234,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   </plist>
   ```
 
+  フリートを離れ、再び加わる予定がなければ、`launchctl bootout gui/$(id -u)/net.example.ssh-keyflow-serve` で止めてから `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` を削除します。
+
 - Windows（タスクスケジューラー、PowerShell）: ログオン時に起動し、実行時間の上限をなくします。
 
   ```powershell
@@ -240,6 +244,8 @@ ssh-keyflow fleet sync http://192.0.2.10:7423/
   $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
   Register-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Action $action -Trigger $trigger -Settings $settings
   ```
+
+  フリートを離れ、再び加わる予定がなければ、`Unregister-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Confirm:$false` で削除します。
 
 ## 7. ルート鍵を予備・更新し、ノードを除く（v0.13.0以降）
 

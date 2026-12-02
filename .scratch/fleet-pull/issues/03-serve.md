@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: 02
 
 # 03: fleet serve command
@@ -31,4 +31,10 @@ state change, 404/405, no roster, port in use.
   - An unreadable state still gets 500 and serving continues.
   - Tests: `TestFleetServeStopsWhenTheNodeLeavesItsFleet` (404 after leaving, a held in-flight request completes before return, `ErrLeftFleet` naming "left its fleet", the log line), `TestFleetServeStopsWhenIdleAfterLeaving`, `TestFleetServeKeepsServingWhenStateIsUnreadable` (500, then 200 once readable, server still running) and the CLI test `TestFleetServeExitsOneAfterLeavingTheFleet` (exit 1).
   - Docs: contract (ja/en/zh-CN), ADR 0011 待ち受け bullet, guide step 6 subsection (ja/en/zh-CN, including a note to remove the keep-running setup after leaving, since systemd `Restart=on-failure` and launchd `KeepAlive` would restart it).
-  - Checks (`go vet ./...`, `go test ./... -count=1`, `go test ./internal/app -run 'Serve|SyncOverHTTP' -count=3`, `check_docs.py`, `test_docs.py`) passed on the docs commit that follows f16a33e; see the report for its SHA.
+  - Checks (`go vet ./...`, `go test ./... -count=1`, `go test ./internal/app -run 'Serve|SyncOverHTTP' -count=3`, `check_docs.py`, `test_docs.py`) passed on 1846b9b, the docs commit that follows f16a33e.
+- 2026-12-02 (review fixes after 1846b9b):
+  - One stderr line on leaving: `left()` no longer logs; the CLI prints `ErrLeftFleet` as the only line. `left()` does nothing once serving was already cancelled. The idle check reads `ctx.Err()` before `state.Load`, `ServeRoster` waits for the check goroutine before returning, and the check interval is read once and passed in (no data race with the test hook).
+  - An accepted roster that cannot be exported (such as a signing root missing from the pins; the app never writes such a state) still gets 500, and the export error is now logged.
+  - Tests: `startServe` cleanup cancels and waits at most 10 s; new `TestFleetServeStopsWhenStateIsRemoved` (a missing `state.json` gets 404, then `ErrLeftFleet`); the leave tests assert the server logs no line of its own; the CLI test runs `cli.Run` on its own context with a bounded cleanup, so a failing run cannot leak the server, and asserts exactly one "left its fleet" line.
+  - Docs: contract (ja/en/zh-CN) states the single stderr line, at most 5 s for running requests on a stop, a missing `state.json` as no fleet, and the export-failure 500; guides (ja/en/zh-CN) give the removal command after each keep-running example ("unless you join a fleet again"); spec updated.
+  - Checks on Windows 11, go1.26.2 windows/amd64, loopback only: `go vet ./...`, `go test ./... -count=1` and `go test ./internal/app ./internal/cli -run 'Serve|SyncOverHTTP' -count=5` passed on the working tree committed with this comment. `-race` was not run (it needs cgo, which is off here).
