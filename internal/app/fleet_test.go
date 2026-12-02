@@ -147,7 +147,7 @@ func TestFleetInitSignAndShow(t *testing.T) {
 	if err := app.InitFleet(context.Background(), options); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Dry run: no changes made.") || !strings.Contains(out.String(), "ssh-keygen: ") || !strings.Contains(out.String(), "OpenSSH") {
+	if !strings.Contains(out.String(), "Dry run: no changes made.") || !hasField(out.String(), "ssh-keygen", "") || !strings.Contains(out.String(), "OpenSSH") {
 		t.Fatal("dry run output:", out)
 	}
 	if !bytes.Equal(read(t, statePath(home)), before) || fleetEntries(t, home) != nil {

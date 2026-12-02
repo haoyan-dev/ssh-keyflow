@@ -148,36 +148,21 @@ func sameNode(a, b state.Node) bool {
 		slices.Equal(a.HostKeys, b.HostKeys) && a.SSHDConfig == b.SSHDConfig
 }
 
-// describeUpdate prints each changed field as old -> new.
+// describeUpdate prints the description with each changed field as
+// old -> new and each unchanged field once.
 func (plan nodePlan) describeUpdate(output io.Writer, document state.State) error {
 	previous := *document.Node
-	var text strings.Builder
-	fmt.Fprintf(&text, "Update this machine's node description %s (%q)\n", previous.ID, previous.Name)
-	before, after := nodeFields(document, previous), nodeFields(document, plan.node)
-	for index, field := range after {
-		if field[1] != before[index][1] {
-			fmt.Fprintf(&text, "%s: %s -> %s\n", field[0], before[index][1], field[1])
-		}
-	}
-	for _, path := range plan.skipped {
-		fmt.Fprintf(&text, "Not found, skipped: %s\n", path)
-	}
-	text.WriteString("Only state.json changes; no SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text := planText{summary: fmt.Sprintf("Update this machine's node description %s (%q)", previous.ID, previous.Name)}
+	lines := changedFields(nodeFields(document, previous), nodeFields(document, plan.node))
+	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
+	text.closing = []string{"Only state.json changes; no SSH file is written."}
+	return text.write(output)
 }
 
-// nodeFields lists a node's fields as label and shown value, in plan order.
-// Host keys are shown by fingerprint.
-func nodeFields(document state.State, node state.Node) [][2]string {
-	const none = "(none)"
-	list := func(items []string) string {
-		if len(items) == 0 {
-			return none
-		}
-		return strings.Join(items, ", ")
-	}
-	keys := []string{}
+// nodeFields lists a node's fields in plan order. Host keys are shown by
+// fingerprint; the fields of the remote role are (none) without it.
+func nodeFields(document state.State, node state.Node) []planField {
+	var keys []string
 	for _, id := range node.ClientKeyIDs {
 		shown := id
 		for _, key := range document.Keys {
@@ -187,23 +172,15 @@ func nodeFields(document state.State, node state.Node) [][2]string {
 		}
 		keys = append(keys, shown)
 	}
-	hostKeys := []string{}
-	for _, line := range node.HostKeys {
-		if key, err := roster.ParsePublicKey(line, true); err == nil {
-			hostKeys = append(hostKeys, key.Type+" "+key.Fingerprint)
-		} else {
-			hostKeys = append(hostKeys, "unreadable")
-		}
-	}
-	port, account, config := none, none, none
+	var port, account, config []string
 	if slices.Contains(node.Roles, roster.RoleRemote) {
-		port, account = remoteShown(node)
-		config = node.SSHDConfig
+		shownPort, shownAccount := remoteShown(node)
+		port, account, config = []string{shownPort}, []string{shownAccount}, []string{node.SSHDConfig}
 	}
-	return [][2]string{
-		{"Name", node.Name}, {"Roles", strings.Join(node.Roles, ",")}, {"Client key", list(keys)},
-		{"Addresses", list(node.Addresses)}, {"Port", port}, {"Login account", account},
-		{"sshd config", config}, {"Host keys", list(hostKeys)},
+	return []planField{
+		{"Name", []string{node.Name}}, {"Roles", []string{strings.Join(node.Roles, ",")}}, {"Client key", keys},
+		{"Addresses", node.Addresses}, {"Port", port}, {"Login account", account},
+		{"sshd config", config}, {"Host keys", keyFingerprints(node.HostKeys, true)},
 	}
 }
 

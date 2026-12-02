@@ -511,98 +511,76 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		}
 	}
 	received := plan.received
-	var text strings.Builder
 	if plan.same {
-		fmt.Fprintf(&text, "Roster version %d of fleet %s is already accepted; nothing to do.\n", received.Version, received.FleetID)
-		_, err := io.WriteString(output, text.String())
-		return err
+		return planText{summary: fmt.Sprintf("Roster version %d of fleet %s is already accepted; nothing to do.", received.Version, received.FleetID)}.write(output)
 	}
-	fmt.Fprintf(&text, "Accept roster version %d of fleet %s, created %s (%d nodes)\nssh-keygen: %s\n", received.Version, received.FleetID, received.CreatedAt, len(received.Nodes), plan.keygen)
+	text := planText{summary: fmt.Sprintf("Accept roster version %d of fleet %s (%d nodes)", received.Version, received.FleetID, len(received.Nodes))}
+	if plan.superseding {
+		text.summary = fmt.Sprintf("Supersede: replace this node's accepted roster version %d with version %d of fleet %s, which forks from it (%d nodes)",
+			plan.previous.Version, received.Version, received.FleetID, len(received.Nodes))
+	}
+	// A version or common login account that changes shows as old -> new
+	// from the accepted roster.
+	version, account := fmt.Sprint(received.Version), received.LoginAccount
+	if plan.previous != nil {
+		version = textout.Change(fmt.Sprintf("%d (accepted)", plan.previous.Version), version)
+		account = textout.Change(plan.previous.LoginAccount, account)
+	}
+	text.sections = append(text.sections, textout.Section{Title: "Roster", Lines: textout.Fields(
+		textout.Field{Label: "Fleet ID", Value: received.FleetID},
+		textout.Field{Label: "Version", Value: version},
+		textout.Field{Label: "Created", Value: received.CreatedAt},
+		textout.Field{Label: "SHA-256", Value: rosterDigest(plan.data)},
+		textout.Field{Label: "Common login account", Value: account},
+		textout.Field{Label: "ssh-keygen", Value: plan.keygen.String()},
+	)})
+	var roots []textout.Field
 	switch plan.pin {
-	case pinFirst, pinRepin:
-		if plan.pin == pinFirst {
-			fmt.Fprintf(&text, "First acceptance: this pins fleet root key %s for fleet %s.\n", plan.root.Fingerprint, received.FleetID)
-		} else {
-			fmt.Fprintf(&text, "Repin: root %s, which signed this roster, is not pinned on this node. This pins it for fleet %s.\n", plan.root.Fingerprint, received.FleetID)
-		}
-		for _, key := range plan.change.added {
-			if key.Text != plan.root.Text {
-				fmt.Fprintf(&text, "The roster also lists root %s, which this pins.\n", key.Fingerprint)
-			}
-		}
-		// Added roots are described above; a first pin removes nothing.
-		describeRootChange(&text, rootChange{removed: plan.change.removed, retiresKey: plan.change.retiresKey})
-		text.WriteString("Compare the root fingerprints and fleet id with fleet show on the admin node before typing yes.\n")
+	case pinFirst:
+		roots = append(roots, textout.Field{Label: "Signing root", Value: plan.root.Fingerprint + ", pinned now (first acceptance)"})
+	case pinRepin:
+		roots = append(roots, textout.Field{Label: "Signing root", Value: plan.root.Fingerprint + ", not pinned on this node; pinned now (--repin)"})
 	default:
-		fmt.Fprintf(&text, "Signature verified against pinned root %s.\n", plan.root.Fingerprint)
-		describeRootChange(&text, plan.change)
+		roots = append(roots, textout.Field{Label: "Signing root", Value: plan.root.Fingerprint + ", pinned; signature verified"})
 	}
+	// The signing root is described above.
+	roots = append(roots, rootChangeFields(plan.change, plan.root.Text)...)
+	text.sections = append(text.sections, textout.Section{Title: "Roots", Lines: textout.Fields(roots...)})
 	switch {
 	case plan.previous == nil:
-		fmt.Fprintf(&text, "Common login account: %s\n", received.LoginAccount)
 		for _, node := range received.Nodes {
-			describeRosterNode(&text, "  ", node)
+			text.sections = append(text.sections, nodeSection("Node "+node.Name, node))
 		}
-	case plan.superseding:
-		fmt.Fprintf(&text, "Supersede: roster version %d forks from this node's accepted version %d; this replaces the accepted version with it.\n",
-			received.Version, plan.previous.Version)
-		if plan.admin {
-			describeLost(&text, *plan.previous, received, "redo the changes this node made with fleet add or fleet remove after accepting")
-		} else {
-			describeChanges(&text, *plan.previous, received)
-		}
+	case plan.superseding && plan.admin:
+		text.sections = append(text.sections, lostSections(*plan.previous, received)...)
+		text.closing = append(text.closing, "Redo the changes this node made with fleet add or fleet remove after accepting.")
 	default:
-		describeChanges(&text, *plan.previous, received)
+		text.sections = append(text.sections, rosterChangeSections("", *plan.previous, received)...)
 	}
-	text.WriteString("Only state.json changes; no SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	if plan.change.retiresKey {
+		text.closing = append(text.closing, retiredKeyNote)
+	}
+	if plan.pin != pinKept {
+		text.closing = append(text.closing, "Compare the root fingerprints and fleet id with fleet show on the admin node before typing yes.")
+	}
+	text.closing = append(text.closing, "Only state.json changes; no SSH file is written.")
+	return text.write(output)
 }
 
-// describeCatchUp describes accepting this version, fetched from publishURL,
+// catchUpSections describe accepting this version, fetched from publishURL,
 // before a signing command signs on top of it.
-func (plan acceptPlan) describeCatchUp(text *strings.Builder, publishURL string) {
-	fmt.Fprintf(text, "Fetched roster version %d from %s, signed by root %s; this accepts it first and signs on top of it.\n",
-		plan.received.Version, publishURL, plan.root.Fingerprint)
-	describeRootChange(text, plan.change)
-	describeChanges(text, *plan.previous, plan.received)
-}
-
-// describeChanges lists how next differs from the accepted roster.
-func describeChanges(text *strings.Builder, previous, next roster.Roster) {
-	fmt.Fprintf(text, "Changes since accepted version %d:\n", previous.Version)
-	before := map[string]roster.Node{}
-	for _, node := range previous.Nodes {
-		before[node.ID] = node
+func (plan acceptPlan) catchUpSections(publishURL string) []textout.Section {
+	fields := []textout.Field{
+		{Label: "Publish URL", Value: publishURL},
+		{Label: "Fetched", Value: fmt.Sprintf("roster version %d, signed by root %s", plan.received.Version, plan.root.Fingerprint)},
+		{Label: "Version", Value: textout.Change(fmt.Sprintf("%d (accepted)", plan.previous.Version), fmt.Sprint(plan.received.Version))},
+		{Label: "Common login account", Value: textout.Change(plan.previous.LoginAccount, plan.received.LoginAccount)},
+		{Label: "Action", Value: "accepts it first and signs on top of it"},
 	}
-	changed := false
-	if previous.LoginAccount != next.LoginAccount {
-		fmt.Fprintf(text, "  Common login account: %s -> %s\n", previous.LoginAccount, next.LoginAccount)
-		changed = true
-	}
-	for _, node := range next.Nodes {
-		old, found := before[node.ID]
-		delete(before, node.ID)
-		switch {
-		case !found:
-			describeRosterNode(text, "  added: ", node)
-		case !reflect.DeepEqual(old, node):
-			describeRosterNode(text, "  was: ", old)
-			describeRosterNode(text, "  now: ", node)
-		default:
-			continue
-		}
-		changed = true
-	}
-	for _, node := range previous.Nodes {
-		if _, removed := before[node.ID]; removed {
-			fmt.Fprintf(text, "  removed: %s %s\n", node.Name, node.ID)
-			changed = true
-		}
-	}
-	if !changed {
-		text.WriteString("  none; the roster was re-signed\n")
-	}
+	fields = append(fields, rootChangeFields(plan.change, "")...)
+	prefix := fmt.Sprintf("Fetched version %d: ", plan.received.Version)
+	return append([]textout.Section{{Title: "Catch up with the published version", Lines: textout.Fields(fields...)}},
+		rosterChangeSections(prefix, *plan.previous, plan.received)...)
 }
 
 // describeLost lists the nodes this node's version mine and another admin

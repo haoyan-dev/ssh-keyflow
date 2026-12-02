@@ -195,16 +195,28 @@ type caughtUp struct {
 	notice     string
 }
 
+// textPlan is a signing change whose plan a catch-up extends.
+type textPlan interface {
+	text() planText
+}
+
+// describe prints the signing plan with the catch-up sections, or the
+// notice about the published version, after its summary.
 func (change caughtUp) describe(output io.Writer) error {
-	var text strings.Builder
-	text.WriteString(change.notice)
+	inner, ok := change.fleetChange.(textPlan)
+	if !ok {
+		return fmt.Errorf("internal error: %T has no plan text", change.fleetChange)
+	}
+	text := inner.text()
+	var sections []textout.Section
+	if change.notice != "" {
+		sections = append(sections, textout.Section{Title: "Published version", Lines: []string{strings.TrimSuffix(change.notice, "\n")}})
+	}
 	if change.fetched != nil {
-		change.fetched.describeCatchUp(&text, change.publishURL)
+		sections = append(sections, change.fetched.catchUpSections(change.publishURL)...)
 	}
-	if _, err := io.WriteString(output, text.String()); err != nil {
-		return err
-	}
-	return change.fleetChange.describe(output)
+	text.sections = append(sections, text.sections...)
+	return text.write(output)
 }
 
 func (change caughtUp) apply(ctx context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
@@ -221,5 +233,5 @@ func publishNote(next roster.Roster) string {
 	if !next.Chained() {
 		return ""
 	}
-	return fmt.Sprintf("After signing, publish this version at %s with fleet export before any admin node signs again.\n", next.PublishURL)
+	return fmt.Sprintf("After signing, publish this version at %s with fleet export before any admin node signs again.", next.PublishURL)
 }

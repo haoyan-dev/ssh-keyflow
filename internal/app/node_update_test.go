@@ -54,8 +54,9 @@ func TestNodeUpdateAddsRemoteRoleKeepingTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(out, err)
 	}
-	for _, want := range []string{"Update this machine's node description " + before.ID, "Roles: client -> client,remote",
-		"Addresses: (none) -> desk.lan", "Port: (none) -> 22", "Host keys: (none) -> ssh-ed25519 SHA256:",
+	wantFields(t, out, "Roles", "client -> client,remote\n", "Addresses", "(none) -> desk.lan\n", "Port", "(none) -> 22\n",
+		"Host keys", "(none) -> ssh-ed25519 SHA256:", "Name", "desk\n")
+	for _, want := range []string{"Update this machine's node description " + before.ID,
 		"Only state.json changes", "Node description " + before.ID + " updated."} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
@@ -92,7 +93,7 @@ func TestNodeUpdateKeepsOmittedFieldsAndClearsGivenOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err := updateNode(t, home, app.NodeUpdate{Addresses: listPtr("vps.example", "192.0.2.1"), SSHDir: dir}, true); err != nil ||
-		!strings.Contains(out, "Addresses: vps.lan -> 192.0.2.1, vps.example") {
+		!hasField(out, "Addresses", "vps.lan -> 192.0.2.1, vps.example\n") || !hasField(out, "Port", "2222\n") {
 		t.Fatal(out, err)
 	}
 	node := load(t, home).Node
@@ -100,7 +101,8 @@ func TestNodeUpdateKeepsOmittedFieldsAndClearsGivenOnes(t *testing.T) {
 		t.Fatalf("omitted fields not kept %+v", node)
 	}
 	out, err := updateNode(t, home, app.NodeUpdate{LoginAccount: strPtr(""), SSHDConfig: strPtr(""), Port: intPtr(22), SSHDir: dir}, true)
-	if err != nil || !strings.Contains(out, "Port: 2222 -> 22") || !strings.Contains(out, "Login account: deploy -> (the fleet's common account)") {
+	if err != nil || !hasField(out, "Port", "2222 -> 22\n") || !hasField(out, "Login account", "deploy -> (the fleet's common account)\n") ||
+		!hasField(out, "Addresses", "192.0.2.1\n                 vps.example\n") {
 		t.Fatal(out, err)
 	}
 	node = load(t, home).Node
@@ -124,7 +126,8 @@ func TestNodeUpdateRereadsHostKeysWithoutRemoteChanges(t *testing.T) {
 	write(t, second+".pub", ed25519Line(4)+" root@host\n")
 	write(t, config, "HostKey "+filepath.Join(dir, "ssh_host_ed25519_key")+"\nHostKey "+second+"\n")
 	out, err := updateNode(t, home, app.NodeUpdate{Name: strPtr("vps"), SSHDir: dir}, true)
-	if err != nil || !strings.Contains(out, "Host keys: ssh-ed25519 SHA256:") || strings.Contains(out, "Name:") {
+	if err != nil || !hasField(out, "Host keys", "ssh-ed25519 SHA256:") || !strings.Contains(out, ", ssh-ed25519 SHA256:") ||
+		!hasField(out, "Name", "vps\n") {
 		t.Fatal(out, err)
 	}
 	if keys := load(t, home).Node.HostKeys; len(keys) != 2 || !strings.Contains(strings.Join(keys, "\n"), ed25519Line(4)) {
@@ -151,7 +154,7 @@ func TestNodeUpdateDroppingARoleDropsItsFields(t *testing.T) {
 	if _, err := setNode(t, home, full, true); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !strings.Contains(out, "Client key: \"laptop-key\"") {
+	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !hasField(out, "Client key", "\"laptop-key\"") {
 		t.Fatal(out, err)
 	}
 	if node := load(t, home).Node; node.ClientKeyIDs != nil || node.Port != 2222 || node.LoginAccount != "deploy" || node.HostKeys[0] != hostKeyFixture {
@@ -249,7 +252,7 @@ func TestNodeUpdateUnchangedDryRunNoTerminalAndCancel(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	if out, err := run(app.NodeUpdate{Name: strPtr("laptop"), DryRun: true}, false); err != nil ||
-		!strings.Contains(out, "Name: desk -> laptop") || !strings.Contains(out, "Dry run: no changes made.") || strings.Contains(out, "Type yes") {
+		!hasField(out, "Name", "desk -> laptop\n") || !strings.Contains(out, "Dry run: no changes made.") || strings.Contains(out, "Type yes") {
 		t.Fatal(out, err)
 	}
 	if out, err := run(app.NodeUpdate{Name: strPtr("laptop")}, false); !errors.Is(err, noTerminal) || out != "" {

@@ -116,8 +116,28 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if err := app.AddNode(context.Background(), options); err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "Adds node desk:") || !strings.Contains(out.String(), "Compare the name, roles and fingerprints with node show on desk") || !bytes.Equal(before, read(t, statePath(admin))) {
-		t.Fatal("fleet add --dry-run:", out)
+	deskID := load(t, member).Node.ID
+	addPlan := planLines(
+		`Adds node desk`,
+		`  Name           desk`,
+		`  ID             `+deskID,
+		`  Roles          client`,
+		`  Addresses      (none)`,
+		`  Port           (none)`,
+		`  Login account  (none)`,
+		`  Client keys    ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
+		`  Host keys      (none)`,
+		``,
+		`Signing`,
+		`  ssh-keygen  <ssh-keygen>`,
+		``,
+		`Compare the name, roles and fingerprints with node show on desk before typing yes.`,
+		`No SSH file is written.`,
+		`Dry run: no changes made.`,
+	)
+	if got := keygenShown(out.String()); !strings.HasPrefix(got, "Sign roster version 2 of fleet ") || !strings.HasSuffix(got, " (2 nodes)\n\n"+addPlan) ||
+		!bytes.Equal(before, read(t, statePath(admin))) {
+		t.Fatalf("fleet add --dry-run:\n%s\nwant suffix\n%s", got, addPlan)
 	}
 	options, out, _ = fleetOptions(admin, adminRunner, true)
 	options.Dir = nodeDir
@@ -146,7 +166,7 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if err := app.AcceptFleet(context.Background(), accept); err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "First acceptance: this pins fleet root key "+fleet.Roots[0].Fingerprint) || !strings.Contains(out.String(), "Dry run: no changes made.") ||
+	if !hasField(out.String(), "Signing root", fleet.Roots[0].Fingerprint+", pinned now (first acceptance)\n") || !strings.Contains(out.String(), "Dry run: no changes made.") ||
 		!bytes.Equal(before, read(t, statePath(member))) {
 		t.Fatal("fleet accept --dry-run:", out)
 	}
@@ -252,7 +272,7 @@ func TestFleetAcceptRejectsAndChangesNothing(t *testing.T) {
 		t.Fatal("an accept that needs a prompt must require a terminal before describing:", err, out)
 	}
 	options, out, _ = acceptOptions(t, home, rosterDir(t, signer, testRoster(t, 7, now())), false)
-	if err := app.AcceptFleet(context.Background(), options); !errors.Is(err, app.ErrCancelled) || !strings.Contains(out.String(), "Changes since accepted version 5:") {
+	if err := app.AcceptFleet(context.Background(), options); !errors.Is(err, app.ErrCancelled) || !hasField(out.String(), "Version", "5 (accepted) -> 7\n") {
 		t.Fatal("declined accept:", err, out)
 	}
 	if load(t, home).Fleet.Accepted.Version != 5 {
@@ -366,7 +386,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	if err := app.AddNode(context.Background(), options); !errors.Is(err, app.ErrCancelled) {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "Replaces the entry of node desk2:") || !strings.Contains(out.String(), "was: desk ") || !strings.Contains(out.String(), "now: desk2 ") ||
+	if !strings.Contains(out.String(), "\nReplaces the entry of node desk2\n") || !hasField(out.String(), "Name", "desk -> desk2\n") ||
 		!strings.Contains(out.String()+label, "replace node desk2") {
 		t.Fatal("replacement plan:", out, label)
 	}

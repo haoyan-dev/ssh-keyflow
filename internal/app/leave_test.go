@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,8 @@ func TestFleetLeaveOneNodeAdminMovesTheRootKey(t *testing.T) {
 	private := before.Fleet.RootKey.PrivatePath
 
 	out, err := leave(t, home, false, true, false)
-	if err != nil || !strings.Contains(out, "Leave fleet "+testFleetID) || !strings.Contains(out, "Moves root key file "+private) ||
+	if err != nil || !strings.Contains(out, "Leave fleet "+testFleetID) || !regexp.MustCompile(`(?m)^  `+regexp.QuoteMeta(private)+` +moved$`).MatchString(out) ||
+		!strings.Contains(out, "\n  Moved files go to "+filepath.Join(filepath.Dir(private), "left-"+testFleetID+"-")) ||
 		!strings.Contains(out, "Dry run: no changes made.") || !strings.Contains(out, "fleet join") {
 		t.Fatal("dry run:", err, out)
 	}
@@ -294,7 +296,7 @@ func TestFleetLeaveNotesAnUncheckedAdministratorFile(t *testing.T) {
 	if err := app.LeaveFleet(context.Background(), options); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out.String(), "Note: "+filepath.Join(home, "sshd", "administrators_authorized_keys")+" was not checked") ||
+	if !strings.Contains(out.String(), "Notes\n  "+filepath.Join(home, "sshd", "administrators_authorized_keys")+" was not checked") ||
 		!strings.Contains(out.String(), "Left fleet "+testFleetID) || load(t, home).Fleet != nil {
 		t.Fatalf("output=%s", out)
 	}
@@ -368,8 +370,11 @@ func TestFleetLeaveReportsAMissingKeyOutsideTheFleetDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := leave(t, home, true, false, false)
-	if err != nil || !strings.Contains(out, "Root key file "+outside+" is already missing") || strings.Contains(out, outside+" is outside") ||
-		!strings.Contains(out, outside+".pub is outside") {
+	row := func(path, action string) bool {
+		return regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(path) + ` +` + regexp.QuoteMeta(action)).MatchString(out)
+	}
+	if err != nil || !row(outside, "already missing; nothing to move") || row(outside, "outside") ||
+		!row(outside+".pub", "outside the fleet directory; not moved") {
 		t.Fatal(err, out)
 	}
 }

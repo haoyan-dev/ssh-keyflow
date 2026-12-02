@@ -85,7 +85,11 @@ func createKey(ctx context.Context, options Options, store *state.LockedStore, d
 			break
 		}
 	}
-	if _, err := fmt.Fprintf(options.Output, "Create Ed25519 %q\nPrivate: %s\nPublic: %s.pub\nEnter passphrase in native ssh-keygen; an empty passphrase is allowed.\n", name, privatePath, privatePath); err != nil {
+	plan := planText{summary: fmt.Sprintf("Create Ed25519 %q", name), sections: []textout.Section{{Title: "Key files", Lines: textout.Fields(
+		textout.Field{Label: "Private", Value: privatePath},
+		textout.Field{Label: "Public", Value: privatePath + ".pub"},
+	)}}, closing: []string{"Enter passphrase in native ssh-keygen; an empty passphrase is allowed."}}
+	if err := plan.write(options.Output); err != nil {
 		return state.Key{}, err
 	}
 	answer, err := prompt(options, "Type yes to create:")

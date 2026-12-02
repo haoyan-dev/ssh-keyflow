@@ -83,7 +83,7 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 
 	before := read(t, statePath(admin))
 	out, err := edit(t, app.SetPublishURL, admin, runner, "https://keys.example/fleet", true, true)
-	if err != nil || !strings.Contains(out, "Sets the publish URL to https://keys.example/fleet/") || !strings.Contains(out, "upgrade every node first") ||
+	if err != nil || !strings.Contains(out, "Publish URL\n  (none) -> https://keys.example/fleet/\n") || !strings.Contains(out, "upgrade every node first") ||
 		!strings.Contains(out, "Dry run: no changes made.") {
 		t.Fatal(err, out)
 	}
@@ -190,7 +190,8 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// B fetches version 5, shows A's change, accepts it and chains version 6.
 	third := memberHome(t, "third", edKey(6)+" third@example")
 	out, _, err = signOn(t, b, runnerB, addNode(nodeExport(t, third)), app.AddNode)
-	for _, want := range []string{"Fetched roster version 5 from " + url + ", signed by root " + rootA, "Changes since accepted version 4:", "added: spare",
+	for _, want := range []string{"Catch up with the published version", url, "roster version 5, signed by root " + rootA, "4 (accepted) -> 5",
+		"Fetched version 5: Adds node spare\n",
 		"Signed and accepted roster version 6"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("B lacks %q: %v\n%s", want, err, out)
@@ -213,7 +214,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	for _, want := range []string{"Fetched roster version 6 from " + url, "added: third", "The new node accepted roster version 7."} {
+	for _, want := range []string{"Catch up with the published version", "roster version 6, signed by root ", "Fetched version 6: Adds node third\n", "The new node accepted roster version 7."} {
 		if !strings.Contains(result.approveOut, want) {
 			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
 		}
@@ -297,8 +298,8 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal("a declined supersede succeeded", out)
 	}
 	unchanged(t, phone, before, "a declined supersede")
-	if out, err := supersede(phone, true, false); err != nil || !strings.Contains(out, "Supersede: roster version 9 forks from this node's accepted version 8") ||
-		!strings.Contains(out, "Changes since accepted version 8:") || accepted(t, phone).Version != 9 {
+	if out, err := supersede(phone, true, false); err != nil || !strings.HasPrefix(out, "Supersede: replace this node's accepted roster version 8 with version 9 of fleet ") ||
+		!hasField(out, "Version", "8 (accepted) -> 9\n") || !strings.Contains(out, "\nRemoves node phone\n") || accepted(t, phone).Version != 9 {
 		t.Fatal(err, out)
 	}
 
@@ -306,9 +307,11 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// signs on top of version 9 again.
 	before = read(t, statePath(a))
 	out, err = supersede(a, true, true)
-	for _, want := range []string{"Supersede: roster version 9 forks from this node's accepted version 8",
-		"Nodes that differ between this node's version 8 and version 9", "Only in this node's version (added here, or removed by the other admin node):\n", "\n    third ", "\n    phone ",
-		"Only in version 9 (removed here, or added by the other admin node):\n    spare ", "Dry run: no changes made."} {
+	for _, want := range []string{"Supersede: replace this node's accepted roster version 8 with version 9 of fleet ",
+		"\nOnly in this node's version 8: node third (added here, or removed by the other admin node)\n",
+		"\nOnly in this node's version 8: node phone (added here, or removed by the other admin node)\n",
+		"\nOnly in version 9: node spare (removed here, or added by the other admin node)\n",
+		"Redo the changes this node made with fleet add or fleet remove after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("A's supersede lacks %q: %v\n%s", want, err, out)
 		}

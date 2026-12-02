@@ -87,14 +87,14 @@ func TestFleetJoinAndApproveEndToEnd(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	for _, want := range []string{"One-time code: 4821-9067-3315", "Adds node desk:", "Compare the name, roles and fingerprints with node show on desk",
+	for _, want := range []string{"One-time code: 4821-9067-3315", "\nAdds node desk\n", "Compare the name, roles and fingerprints with node show on desk",
 		"Authenticated connection from 127.0.0.1:", "Signed and accepted roster version 2", "The new node accepted roster version 2."} {
 		if !strings.Contains(result.approveOut, want) {
 			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
 		}
 	}
 	adminFleet := load(t, admin).Fleet
-	for _, want := range []string{"Sent this node's description", "First acceptance: this pins fleet root key " + adminFleet.Roots[0].Fingerprint,
+	for _, want := range []string{"Sent this node's description", adminFleet.Roots[0].Fingerprint + ", pinned now (first acceptance)",
 		"Run fleet apply to write the roster to this node's SSH files."} {
 		if !strings.Contains(result.joinOut, want) {
 			t.Fatalf("join output lacks %q:\n%s", want, result.joinOut)
@@ -155,7 +155,7 @@ func TestFleetJoinUpdatesTheEntryOfAPinnedNode(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	for _, want := range []string{"Replaces the entry of node desk:", "  was: ", "  now: ", "Type yes to replace node desk and sign roster version 3:",
+	for _, want := range []string{"\nReplaces the entry of node desk\n", " -> ", "Type yes to replace node desk and sign roster version 3:",
 		"The new node accepted roster version 3."} {
 		if !strings.Contains(result.approveOut, want) {
 			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
@@ -164,13 +164,13 @@ func TestFleetJoinUpdatesTheEntryOfAPinnedNode(t *testing.T) {
 	if strings.Contains(result.approveOut, "Publish roster version") {
 		t.Fatalf("a fleet without a publish URL was told to publish:\n%s", result.approveOut)
 	}
-	for _, want := range []string{"as an update of its entry in fleet " + load(t, admin).Fleet.ID, "Signature verified against pinned root",
-		"Changes since accepted version 2:", "Run fleet apply to write the roster to this node's SSH files."} {
+	for _, want := range []string{"as an update of its entry in fleet " + load(t, admin).Fleet.ID, ", pinned; signature verified",
+		"2 (accepted) -> 3\n", "Run fleet apply to write the roster to this node's SSH files."} {
 		if !strings.Contains(result.joinOut, want) {
 			t.Fatalf("join output lacks %q:\n%s", want, result.joinOut)
 		}
 	}
-	if strings.Contains(result.joinOut, "First acceptance") || strings.Contains(result.joinOut, "Repin") {
+	if strings.Contains(result.joinOut, "first acceptance") || strings.Contains(result.joinOut, "--repin") {
 		t.Fatalf("an update asked to pin a root:\n%s", result.joinOut)
 	}
 	fleet := load(t, member).Fleet
@@ -183,7 +183,7 @@ func TestFleetJoinUpdatesTheEntryOfAPinnedNode(t *testing.T) {
 
 	// An unchanged entry is signed again with a fresh created_at.
 	result = joinSession(t, admin, runner, true, member, joinCode, true)
-	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "The entry of node desk is unchanged; signing refreshes created_at.") {
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "\nEntry of node desk (unchanged)\n") || !strings.Contains(result.approveOut, "The entry is unchanged; signing refreshes created_at.") {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
 	if accepted(t, member).Version != 4 {
@@ -199,7 +199,7 @@ func TestFleetJoinUpdatesTheEntryOfAPinnedNode(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	result = joinSession(t, admin, runner, true, member, joinCode, true)
-	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "Replaces the entry of node desk:") {
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "\nReplaces the entry of node desk\n") {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
 	if node := entry(t, admin, id); len(node.ClientKeys) != 1 || slices.Equal(node.ClientKeys, oldKeys) || !strings.HasPrefix(string(read(t, rotated+".pub")), node.ClientKeys[0]) {
@@ -236,7 +236,7 @@ func TestNodeUpdateThenFleetJoinUpdatesTheAdminRoster(t *testing.T) {
 	}
 
 	result := joinSession(t, admin, runner, true, member, joinCode, true)
-	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "Replaces the entry of node desk:") {
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "\nReplaces the entry of node desk\n") {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
 	node := entry(t, admin, id)
@@ -283,7 +283,7 @@ func TestFleetJoinUpdateRemindsToPublish(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	result = joinSession(t, admin, runner, true, newcomer, joinCode, true, func(options *app.FleetOptions) { options.Client = client })
-	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.joinOut, "First acceptance") ||
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.joinOut, "pinned now (first acceptance)") ||
 		!strings.Contains(result.approveOut, "The new node accepted roster version 5.\nPublish roster version 5 at "+url+" with fleet export") {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}

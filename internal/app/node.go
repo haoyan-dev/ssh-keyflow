@@ -13,6 +13,7 @@ import (
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/sshd"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // NodeRequest describes this machine as a node. Each `node set` gives the
@@ -185,31 +186,35 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 	return plan, nil
 }
 
-func (plan nodePlan) describe(output io.Writer, previous *state.Node) error {
-	node := plan.node
-	var text strings.Builder
-	if previous == nil {
-		fmt.Fprintf(&text, "Set this machine's node description (new node id)\n")
-	} else {
-		fmt.Fprintf(&text, "Replace this machine's node description %s (was %q, roles %s)\n", previous.ID, previous.Name, strings.Join(previous.Roles, ","))
+// describe prints the `node set` plan: the new description, or the
+// replacement of document's description with changed fields as old -> new.
+func (plan nodePlan) describe(output io.Writer, document state.State) error {
+	text := planText{summary: "Set this machine's node description (new node id)"}
+	after := nodeFields(document, plan.node)
+	lines := shownFields(after)
+	if previous := document.Node; previous != nil {
+		text.summary = fmt.Sprintf("Replace this machine's node description %s (%q)", previous.ID, previous.Name)
+		lines = changedFields(nodeFields(document, *previous), after)
 	}
-	fmt.Fprintf(&text, "Name: %s\nRoles: %s\n", node.Name, strings.Join(node.Roles, ","))
-	if plan.key != nil {
-		fmt.Fprintf(&text, "Client key: %q [%s] %s\n", plan.key.Name, plan.key.ID, plan.key.Fingerprint)
+	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
+	text.closing = []string{"Only state.json changes; no SSH file is written."}
+	return text.write(output)
+}
+
+// hostKeySections lists the host key files read from sshd's configuration
+// for the remote role, and those skipped because they do not exist.
+func (plan nodePlan) hostKeySections() []textout.Section {
+	if !slices.Contains(plan.node.Roles, roster.RoleRemote) {
+		return nil
 	}
-	if slices.Contains(node.Roles, roster.RoleRemote) {
-		port, account := remoteShown(node)
-		fmt.Fprintf(&text, "Addresses: %s\nPort: %s\nLogin account: %s\nsshd config: %s\n", strings.Join(node.Addresses, ", "), port, account, node.SSHDConfig)
-		for _, key := range plan.hostKeys {
-			fmt.Fprintf(&text, "Host key: %s %s (%s)\n", key.Key.Type, key.Key.Fingerprint, key.Path)
-		}
-		for _, path := range plan.skipped {
-			fmt.Fprintf(&text, "Not found, skipped: %s\n", path)
-		}
+	var rows [][]string
+	for _, key := range plan.hostKeys {
+		rows = append(rows, []string{key.Path, key.Key.Type + " " + key.Key.Fingerprint})
 	}
-	text.WriteString("Only state.json changes; no SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	for _, path := range plan.skipped {
+		rows = append(rows, []string{path, "not found, skipped"})
+	}
+	return []textout.Section{{Title: "Host key files", Lines: textout.Table([]string{"File", "Key"}, rows...)}}
 }
 
 // SetNode creates or replaces this machine's node description after a
@@ -240,7 +245,7 @@ func SetNode(options NodeOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := plan.describe(options.Output, document.Node); err != nil {
+		if err := plan.describe(options.Output, document); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(options.Output, "Dry run: no changes made.")
@@ -264,7 +269,7 @@ func SetNode(options NodeOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := plan.describe(options.Output, document.Node); err != nil {
+		if err := plan.describe(options.Output, document); err != nil {
 			return err
 		}
 		if _, err := prompt(Options{Output: options.Output, Confirm: options.Confirm}, "Type yes to save this node description:"); err != nil {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -113,7 +114,7 @@ func TestNodeSetDryRunNeedsNoTerminalAndWritesNothing(test *testing.T) {
 	}
 	before := tree(test, home)
 	code, output, diagnostics := run(test, home, "node", "set", "--name", "laptop", "--roles", "client", "--key", "known", "--dry-run")
-	if code != 0 || !strings.Contains(output, "Dry run: no changes made.") || !strings.Contains(output, `Client key: "known" [key-known] SHA256:`) {
+	if code != 0 || !strings.Contains(output, "Dry run: no changes made.") || !regexp.MustCompile(`(?m)^  Client key +"known" \[key-known\] SHA256:`).MatchString(output) {
 		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
 	if !strings.Contains(diagnostics, "schema v3") || strings.Contains(output, "schema v3") {

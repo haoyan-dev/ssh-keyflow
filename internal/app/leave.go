@@ -59,38 +59,48 @@ func (plan leavePlan) describe(output io.Writer) error {
 		_, err := fmt.Fprintln(output, "This node pins no fleet; nothing to leave.")
 		return err
 	}
-	var text strings.Builder
-	fmt.Fprintf(&text, "Leave fleet %s: remove it from this node's state", plan.fleetID)
+	text := planText{summary: fmt.Sprintf("Leave fleet %s: remove it from this node's state", plan.fleetID)}
+	keyFiles := len(plan.moves) + len(plan.kept) + len(plan.missing)
+	removed := []string{"Pinned roots"}
 	if plan.version > 0 {
-		fmt.Fprintf(&text, " (pinned roots, accepted roster version %d", plan.version)
-	} else {
-		text.WriteString(" (pinned roots")
+		removed = append(removed, fmt.Sprintf("Accepted roster version %d", plan.version))
 	}
-	if len(plan.moves)+len(plan.kept)+len(plan.missing) > 0 {
-		text.WriteString(", root key")
+	if keyFiles > 0 {
+		removed = append(removed, "Root key")
 	}
-	text.WriteString(")\nKeys, the node description and key creations are kept.\n")
-	for _, move := range plan.moves {
-		fmt.Fprintf(&text, "Moves root key file %s to %s; it is never deleted.\n", move.from, plan.keyDir)
+	text.sections = []textout.Section{
+		{Title: "Removed from state", Lines: removed},
+		{Title: "Kept", Lines: []string{"Keys, the node description and key creations"}},
 	}
-	for _, path := range plan.missing {
-		fmt.Fprintf(&text, "Root key file %s is already missing; nothing to move.\n", path)
+	if keyFiles > 0 {
+		var rows [][]string
+		for _, move := range plan.moves {
+			rows = append(rows, []string{move.from, "moved"})
+		}
+		for _, path := range plan.missing {
+			rows = append(rows, []string{path, "already missing; nothing to move"})
+		}
+		for _, path := range plan.kept {
+			rows = append(rows, []string{path, "outside the fleet directory; not moved: secure or delete it yourself"})
+		}
+		lines := textout.Table([]string{"File", "Action"}, rows...)
+		if plan.keyDir != "" {
+			lines = append(lines, "", "Moved files go to "+plan.keyDir+"; they are never deleted.")
+		}
+		text.sections = append(text.sections, textout.Section{Title: "Root key files", Lines: lines})
 	}
-	for _, path := range plan.kept {
-		fmt.Fprintf(&text, "Root key file %s is outside the fleet directory and is not moved; secure or delete it yourself.\n", path)
+	if len(plan.notes) > 0 {
+		text.sections = append(text.sections, textout.Section{Title: "Notes", Lines: plan.notes})
 	}
 	if plan.abandoned {
-		fmt.Fprintf(&text, "--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.\n", plan.fleetID)
+		text.closing = append(text.closing, fmt.Sprintf("--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.", plan.fleetID))
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Leaving does not change the roster: run fleet remove %s on %s so other nodes drop this node.\n", plan.member, plan.signer)
+		text.closing = append(text.closing, fmt.Sprintf("Leaving does not change the roster: run fleet remove %s on %s so other nodes drop this node.", plan.member, plan.signer))
 	}
-	for _, note := range plan.notes {
-		text.WriteString("Note: " + note + "\n")
-	}
-	text.WriteString("Afterwards fleet init creates a new fleet and fleet join joins an existing one. No SSH file is written and no other node is contacted.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, "Afterwards fleet init creates a new fleet and fleet join joins an existing one.",
+		"No SSH file is written and no other node is contacted.")
+	return text.write(output)
 }
 
 // within reports whether path is inside directory.

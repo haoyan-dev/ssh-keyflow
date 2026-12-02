@@ -81,7 +81,7 @@ func TestNodeUpdateOnAStoredNodeWithoutTerminal(test *testing.T) {
 		{[]string{"node", "update", "--roles", "client", "--addresses", "desk.lan"}, 2, "", "remote role"},
 		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 0, "The node description is unchanged; nothing to save.\nDry run: no changes made.\n", ""},
 		{[]string{"node", "update", "--name", "desk", "--key", "known"}, 0, "The node description is unchanged; nothing to save.\n", ""},
-		{[]string{"node", "update", "--name", "laptop", "--dry-run"}, 0, "Name: desk -> laptop", ""},
+		{[]string{"node", "update", "--name", "laptop", "--dry-run"}, 0, "desk -> laptop\n", ""},
 	}
 	for _, example := range cases {
 		test.Run(strings.Join(example.arguments, " "), func(test *testing.T) {
