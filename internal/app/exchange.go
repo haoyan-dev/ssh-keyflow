@@ -229,6 +229,10 @@ func readRegular(path string, limit int64) ([]byte, error) {
 // AddNode adds or replaces the node in `<dir>/node.json` on the admin node
 // and signs the next roster version, after a terminal yes.
 func AddNode(ctx context.Context, options FleetOptions) error {
+	// Default before the closure captures options: the plan needs the Runner.
+	if err := options.defaults(); err != nil {
+		return err
+	}
 	return runDirectoryChange(ctx, options, true, func(document state.State, directory string) (fleetChange, error) {
 		plan, err := options.planAdd(ctx, document, directory)
 		return plan, err
@@ -624,6 +628,10 @@ func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *sta
 // after a terminal yes. Any failure changes nothing.
 func AcceptFleet(ctx context.Context, options FleetOptions) error {
 	if err := options.requireMaxAge(); err != nil {
+		return err
+	}
+	// Default before the closure captures options: the plan needs the Runner.
+	if err := options.defaults(); err != nil {
 		return err
 	}
 	return runDirectoryChange(ctx, options, false, func(document state.State, directory string) (fleetChange, error) {
