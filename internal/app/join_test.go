@@ -428,10 +428,11 @@ func TestFleetJoinRejectsARosterOfAnotherFleet(t *testing.T) {
 	})
 	before := read(t, statePath(member))
 	err = fakeJoin(t, member, address)
+	request := exchanged(t, done)
 	if err == nil || !strings.Contains(err.Error(), "this node pins fleet "+load(t, admin).Fleet.ID) || !strings.Contains(err.Error(), "run fleet leave first") {
 		t.Fatal(err)
 	}
-	if request := exchanged(t, done); !strings.Contains(string(request), `"fleet_id":"`+load(t, admin).Fleet.ID+`"`) {
+	if !strings.Contains(string(request), `"fleet_id":"`+load(t, admin).Fleet.ID+`"`) {
 		t.Fatalf("the request did not name the pinned fleet: %s", request)
 	}
 	unchanged(t, member, before, "a roster of another fleet")
@@ -445,11 +446,13 @@ func TestFleetFirstJoinSendsNoFleetID(t *testing.T) {
 		}
 		return nil
 	})
-	if err := fakeJoin(t, joinMember(t, "desk"), address); err == nil || !strings.Contains(err.Error(), "test") {
+	err := fakeJoin(t, joinMember(t, "desk"), address)
+	request := exchanged(t, done)
+	if err == nil || !strings.Contains(err.Error(), "test") {
 		t.Fatal(err)
 	}
 	var fields map[string]any
-	if err := json.Unmarshal(exchanged(t, done), &fields); err != nil || len(fields) != 1 || fields["node"] == nil {
+	if err := json.Unmarshal(request, &fields); err != nil || len(fields) != 1 || fields["node"] == nil {
 		t.Fatalf("a first join request should hold only node: %v %v", fields, err)
 	}
 }
@@ -463,7 +466,7 @@ func TestFleetJoinUpdateExplainsAnOlderAdminNode(t *testing.T) {
 	before := read(t, statePath(member))
 	err := fakeJoin(t, member, address)
 	exchanged(t, done)
-	if err == nil || !strings.Contains(err.Error(), "before v0.17.0 cannot read an update") ||
+	if err == nil || !strings.Contains(err.Error(), "closed the connection without a decision") ||
 		!strings.Contains(err.Error(), "node export here, fleet add on the admin node, then fleet export and fleet accept") {
 		t.Fatal(err)
 	}

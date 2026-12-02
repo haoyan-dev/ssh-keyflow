@@ -414,7 +414,7 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	var decision joinDecision
 	if err := receiveJSON(channel, decisionTimeout, &decision); err != nil {
 		if pinned != "" && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
-			return fmt.Errorf("the admin node closed the connection: %w. An admin node before v0.17.0 cannot read an update of a joined node; upgrade it, or update this node's entry with node export here, fleet add on the admin node, then fleet export and fleet accept; nothing was changed", err)
+			return fmt.Errorf("the admin node closed the connection without a decision (%w); if it runs a version before v0.17.0, it cannot read an update of a joined node: upgrade it, or update this node's entry with node export here, fleet add on the admin node, then fleet export and fleet accept; nothing was changed", err)
 		}
 		return err
 	}
