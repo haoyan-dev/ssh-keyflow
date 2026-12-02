@@ -1,5 +1,5 @@
-Status: needs-triage
-Blocked by: 04
+Status: ready-for-agent
+Blocked by: none
 
 # 06: Detect lost changes when an admin holds two or more unpublished versions
 
@@ -31,3 +31,25 @@ Documented as a known limit in the contract (ja, en, zh-CN, "分岐と置き換�
 and the fleet guide ("署名の前の取得").
 
 ## Comments
+
+- 2026-12-02: triaged as ready-for-agent, scoped to the cheap check. Ticket 04
+  merged in PR #60 and shipped in v0.15.0, so nothing blocks it.
+  - The check needs no new state. The accepted roster is stored in full, and
+    its `previous_sha256` is the digest of this node's version N-1.
+  - That covers the case where the loss starts: with exactly two unpublished
+    versions, A's fetch sees B's published version P = accepted - 1. If
+    `sha256(P)` differs from the accepted roster's `previous_sha256`, refuse
+    the signing as a fork, as `checkVersion` does for N+1, and say that
+    B's published changes would be dropped. Publishing A's N+2 directly is
+    still safe: members on B's N+1 see the chain break and get the fork
+    error.
+  - When P is two or more behind, it cannot be checked. Replace the plain
+    "older" notice with a warning that the published version could not be
+    checked against this node's chain.
+  - Acceptance: a test with two admin nodes on temporary homes and the local
+    TLS test server reproduces steps 1-3 and is refused; P = accepted - 1
+    from this node's own chain still gets the notice; `--offline` skips the
+    fetch as now. Update the known-limit text in the contract and the fleet
+    guide (ja, en, zh-CN) to the narrower limit.
+  - The complete check (needs a state schema change) is split into ticket 07
+    and waits for a maintainer decision.
