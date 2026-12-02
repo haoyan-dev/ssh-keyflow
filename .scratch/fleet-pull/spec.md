@@ -79,6 +79,33 @@ because it would be an Internet-facing service.
    guides (ja, en, zh-CN; step 6 and a LAN alternative) and tests are
    updated; `go vet ./...`, `go test ./...` and the docs checks pass.
 
+## Decisions made while implementing (2026-12-02)
+
+- **Method before path.** A method other than `GET`/`HEAD` gets 405 on any
+  path; only a `GET`/`HEAD` of an unknown path gets 404.
+- **Roster gone while serving.** If the node leaves its fleet while
+  `fleet serve` runs, requests get 404 instead of the server stopping.
+- **Downgrade rule.** A redirect to `http://` is refused once any hop so
+  far was `https://` (covers `https://` → `http://` and
+  `http://` → `https://` → `http://`). `http://` → `http://` and
+  `http://` → `https://` are followed.
+- **Interrupt.** No signal handling was added; Ctrl+C ends the process as
+  the OS does and that exit code is not in the contract. `ServeRoster`
+  returns nil when its context is cancelled (used by tests).
+- **`--listen` validation.** Not checked as a usage error; an address that
+  cannot be bound exits 1, as with `fleet approve --listen`.
+- **Response headers.** `Cache-Control: no-store`,
+  `X-Content-Type-Options: nosniff`, `application/json` for
+  `roster.json` and `text/plain; charset=utf-8` for the other two.
+- **Existing tests.** Two assertions that listed `fleet sync http://...`
+  as invalid had to change, since that is the feature (`TestCheckSyncURL`,
+  one usage-error case in `internal/cli/fleet_test.go`). The HTTPS
+  behaviour tests are unchanged.
+- **`docs/guides/cli.md`** (ja/en/zh-CN) was not updated, to avoid a
+  conflict on the command-summary line that other v0.17.0 branches edit.
+  It still says `fleet sync <https-url>` and omits `fleet serve`;
+  update it when integrating.
+
 ## Related
 
 - `.scratch/fleet-rejoin`: updating a node's entry over the network.
