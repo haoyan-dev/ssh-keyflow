@@ -94,7 +94,7 @@ func TestFleetAcceptFirstAcceptancePlan(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	want := planLines(
-		`Accept roster version 5 of fleet `+testFleetID+` (1 nodes)`,
+		`Accept roster version 5 of fleet `+testFleetID+` (1 node)`,
 		``,
 		`Roster`,
 		`  Fleet ID              `+testFleetID,
@@ -159,7 +159,8 @@ func TestFleetAcceptChangesPlan(t *testing.T) {
 			`  Port           (none) -> 22`,
 			`  Login account  (none) -> admin (the fleet's common account)`,
 			`  Client keys    ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
-			`  Host keys      (none) -> ssh-ed25519 `+fingerprintOf(t, edKey(8)),
+			`  Host keys      old  (none)`,
+			`                 new  ssh-ed25519 `+fingerprintOf(t, edKey(8)),
 		),
 		planLines(
 			``,
@@ -170,7 +171,6 @@ func TestFleetAcceptChangesPlan(t *testing.T) {
 			`  Addresses      10.0.0.5`,
 			`  Port           2222`,
 			`  Login account  ops`,
-			`  Client keys    (none)`,
 			`  Host keys      ssh-ed25519 `+fingerprintOf(t, edKey(9)),
 		),
 	} {

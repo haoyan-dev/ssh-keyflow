@@ -102,7 +102,7 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 		t.Fatalf("publish-url set should sign schema 3 chained to version 2: %+v", signed)
 	}
 	view, _, err := app.ShowFleet(admin, 30*24*time.Hour, time.Now())
-	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "\n  Publish URL    https://keys.example/fleet/\n") {
+	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "\n  Publish URL           https://keys.example/fleet/\n") {
 		t.Fatal("fleet show should name the publish URL:", err)
 	}
 
@@ -161,7 +161,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	if out, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = url }), app.SetPublishURL); err != nil ||
-		!strings.Contains(out, "After signing, publish this version at "+url+" with ssh-keyflow fleet export") {
+		!strings.Contains(out, "\nAfter signing, publish this version at "+url+" with ssh-keyflow fleet export --out <dir> before any admin node signs again.\nNo SSH file is written.\n") {
 		t.Fatal(err, out)
 	}
 	if requests.Load() != 0 {
@@ -243,7 +243,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// --offline signs without fetching, with a warning.
 	fetched := requests.Load()
 	out, errs, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Offline, options.Target = true, "spare" }, app.RemoveNode)
-	if err != nil || !strings.Contains(errs, "warning: --offline: the version published at "+url+" is not checked") ||
+	if err != nil || !strings.Contains(errs, "warning: --offline: the version published at "+url+" is not checked; if another admin node signed a newer version there, this version forks the fleet and one of the two must be superseded\n") ||
 		accepted(t, a).Version != 8 || requests.Load() != fetched {
 		t.Fatal(err, out, errs)
 	}
@@ -467,7 +467,7 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err = signOn(t, a, fixture.runnerA, dryRun, app.RemoveNode)
-	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked") ||
+	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked against the versions this node recorded. If another admin node published it, signing here loses its changes. Publish this node's version there with ssh-keyflow fleet export --out <dir>.\n") ||
 		!strings.Contains(out, "Sign roster version 9") {
 		t.Fatal(err, out)
 	}

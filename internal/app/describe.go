@@ -79,32 +79,73 @@ func commonAccount(document state.State) string {
 	return ""
 }
 
+// shownAccount is accountValue for fleet show and node show: an own account
+// equal to the common one shows as the common one. Plans use accountValue, so
+// that setting or clearing such an own account still shows as a change.
+func shownAccount(own, common string) string {
+	if own == common {
+		own = ""
+	}
+	return accountValue(own, common)
+}
+
+// counted is count with noun, in the plural unless count is 1.
+func counted(count int, noun string) string {
+	if count != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", count, noun)
+}
+
 // listedFields is which role-specific fields a view or plan lists for a
 // node, by its descriptions (in a plan, the old and the new one): the
 // remote-only fields (addresses, port, login account, sshd config) when one
-// has the remote role, and Host keys then too or when one has host keys.
+// has the remote role, Host keys then too or when one has host keys, and
+// Client keys when one has the client role or client keys.
 // A listed field is (none) for a description without it.
-type listedFields struct{ remote, hostKeys bool }
+type listedFields struct{ remote, clientKeys, hostKeys bool }
 
-// with adds a description with roles and host keys.
-func (listed listedFields) with(roles, hostKeys []string) listedFields {
+// with adds a description with roles, client keys (or their ids) and host keys.
+func (listed listedFields) with(roles, clientKeys, hostKeys []string) listedFields {
+	listed.clientKeys = listed.clientKeys || slices.Contains(roles, roster.RoleClient) || len(clientKeys) > 0
 	listed.remote = listed.remote || hasRemote(roles)
 	listed.hostKeys = listed.hostKeys || listed.remote || len(hostKeys) > 0
 	return listed
 }
 
-// noRosterSteps are the next steps on a node without an accepted roster,
-// the same wherever that state stops a command, followed by more.
-func noRosterSteps(more ...string) []string {
-	return append([]string{
-		"to start a fleet, here: ssh-keyflow fleet init --login-account <name>",
-		"or, to join a fleet, on its admin node: ssh-keyflow fleet approve",
-		"then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)",
-	}, more...)
+// noRosterSteps are the next steps on a node without an accepted roster for a
+// command that works after starting or joining a fleet, then followUp, the
+// command to run after that ("" for none).
+func noRosterSteps(followUp string) []string {
+	steps := joinSteps(followUp)
+	steps[0] = "or, " + steps[0]
+	return append([]string{"to start a fleet, here: " + fleetInitCommand}, steps...)
 }
 
+// joinSteps are noRosterSteps for a command that only makes sense in a fleet
+// another node started.
+func joinSteps(followUp string) []string {
+	steps := []string{
+		"to join a fleet, on its admin node: ssh-keyflow fleet approve",
+		"then, here: ssh-keyflow fleet join <host[:port]>",
+		"or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>",
+	}
+	if followUp != "" {
+		// Says when, so it does not read as part of the last alternative.
+		steps = append(steps, "then, once this node has accepted a roster, here: "+followUp)
+	}
+	return steps
+}
+
+// fleetInitCommand starts a fleet, or finishes an unfinished fleet init.
+const fleetInitCommand = "ssh-keyflow fleet init --login-account <name>"
+
+// errUnfinishedInit refuses on a node whose fleet init pinned the root key but
+// did not sign version 1; such a node cannot join a fleet.
+var errUnfinishedInit = textout.Refuse("fleet init is unfinished", "to sign version 1, here: "+fleetInitCommand)
+
 // noNodeStep is the next step on a machine without a node description.
-const noNodeStep = "ssh-keyflow node set --name <name> --roles <roles>"
+const noNodeStep = "here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)"
 
 // effectivePort is port, or the default SSH port when it is zero.
 func effectivePort(port int) int {

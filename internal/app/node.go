@@ -74,7 +74,7 @@ func (request *NodeRequest) Validate() error {
 		return invalid("--roles: %v", err)
 	}
 	request.Roles = roles
-	client, remote := slices.Contains(roles, roster.RoleClient), slices.Contains(roles, roster.RoleRemote)
+	client, remote := slices.Contains(roles, roster.RoleClient), hasRemote(roles)
 	if client != (request.Key != "") {
 		return invalid("--key is required for, and only allowed with, the client role")
 	}
@@ -178,10 +178,10 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 // replacement of document's description with changed fields as old -> new.
 func (plan nodePlan) describe(output io.Writer, document state.State) error {
 	text := planText{summary: "Set this machine's node description (new node id)"}
-	lines := shownFields(nodeFields(document, plan.node, listedFields{}.with(plan.node.Roles, plan.node.HostKeys)))
+	lines := shownFields(nodeFields(document, plan.node, listedFields{}.with(plan.node.Roles, plan.node.ClientKeyIDs, plan.node.HostKeys)))
 	if previous := document.Node; previous != nil {
 		text.summary = fmt.Sprintf("Replace this machine's node description %s (%q)", previous.ID, previous.Name)
-		listed := listedFields{}.with(previous.Roles, previous.HostKeys).with(plan.node.Roles, plan.node.HostKeys)
+		listed := listedFields{}.with(previous.Roles, previous.ClientKeyIDs, previous.HostKeys).with(plan.node.Roles, plan.node.ClientKeyIDs, plan.node.HostKeys)
 		lines = changedFields(nodeFields(document, *previous, listed), nodeFields(document, plan.node, listed))
 	}
 	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)

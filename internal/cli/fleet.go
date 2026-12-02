@@ -218,10 +218,10 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 	return func(command *cobra.Command, _ []string) error {
 		if !request.DryRun && need == signingTerminal && !terminal(options.Input) {
 			return executionError{textout.Refuse("this operation requires a real terminal for explicit confirmation and the passphrase",
-				"rerun it in a real terminal (or with --dry-run, which needs no terminal)")}
+				rerunOrDryRun)}
 		}
 		if need == sessionTerminal && !terminal(options.Input) {
-			return executionError{fmt.Errorf("this operation requires a real terminal for the one-time code and explicit confirmation")}
+			return executionError{textout.Refuse("this operation requires a real terminal for the one-time code and explicit confirmation", rerunInTerminal)}
 		}
 		home, err := userHome(options)
 		if err != nil {

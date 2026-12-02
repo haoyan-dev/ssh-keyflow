@@ -37,3 +37,18 @@ func assertRefusalSteps(t *testing.T, err error, steps ...string) {
 		t.Fatalf("refusal steps %q, want %q:\n%s", got, steps, err)
 	}
 }
+
+// An ambiguous key name is still a usage error (exit 2), now with steps.
+func TestAmbiguousKeyNameIsAUsageErrorWithSteps(t *testing.T) {
+	home := tempHome(t)
+	imported(t, home, "one", publicKey)
+	imported(t, home, "two", otherPublicKey)
+	document := load(t, home)
+	document.Keys[1].Name = "one"
+	saveFixture(t, home, document)
+	_, err := app.PublicKey(home, "one")
+	want := "invalid operation input: ambiguous managed key \"one\"\nNext:\n  1. to find its fixed ID, here: ssh-keyflow keys list\n  2. then, here: rerun the same command with the fixed ID"
+	if !errors.Is(err, app.ErrInvalidInput) || err.Error() != want {
+		t.Fatalf("got %v\nwant %s", err, want)
+	}
+}

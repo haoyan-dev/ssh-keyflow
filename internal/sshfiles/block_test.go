@@ -91,8 +91,9 @@ func TestEditKeysRefusesEditedAndForeignBlocks(t *testing.T) {
 	if err != nil || !keys.Blocks[0].Edited() {
 		t.Fatalf("edit not detected: %v", err)
 	}
-	if _, err := EditKeys(keys, BlockEdit{FleetID: fleetA, Version: 2, Body: []string{"k"}}); err == nil {
-		t.Fatal("replaced an edited block")
+	if _, err := EditKeys(keys, BlockEdit{FleetID: fleetA, Version: 2, Body: []string{"k"}}); err == nil ||
+		err.Error() != "requires review: the managed block of fleet "+fleetA+" was edited by hand\nNext:\n  1. to replace it: ssh-keyflow fleet apply --overwrite-edited" {
+		t.Fatal("replaced an edited block:", err)
 	}
 	if _, err := EditKeys(keys, BlockEdit{FleetID: fleetA}); err == nil {
 		t.Fatal("removed an edited block")
@@ -101,8 +102,9 @@ func TestEditKeysRefusesEditedAndForeignBlocks(t *testing.T) {
 		t.Fatalf("overwrite: %q %v", result, err)
 	}
 	foreign, _ := ParseKeys([]byte(RenderBlock(fleetB, 1, []string{"k"}, "\n")))
-	if _, err := EditKeys(foreign, BlockEdit{FleetID: fleetA, Version: 1, Body: []string{"k"}}); err == nil {
-		t.Fatal("wrote beside another fleet's block")
+	if _, err := EditKeys(foreign, BlockEdit{FleetID: fleetA, Version: 1, Body: []string{"k"}}); err == nil ||
+		err.Error() != "requires review: a managed block of another fleet ("+fleetB+") is present\nNext:\n  1. here: ssh-keyflow fleet apply --remove (or remove it by hand)" {
+		t.Fatal("wrote beside another fleet's block:", err)
 	}
 	if result, err := EditKeys(foreign, BlockEdit{FleetID: fleetA}); err != nil || len(result) == 0 {
 		t.Fatalf("removing our absent block must leave another fleet's block alone: %q %v", result, err)
@@ -208,8 +210,9 @@ func TestCommitIsAtomicAndKeepsBackup(t *testing.T) {
 	// A file that changed since the plan stops the write.
 	stale, _ := Read(path)
 	os.WriteFile(path, []byte("someone else\n"), 0600)
-	if err := Commit(Change{Before: stale, After: []byte("mine\n")}); err == nil {
-		t.Fatal("overwrote a file changed after the plan")
+	if err := Commit(Change{Before: stale, After: []byte("mine\n")}); err == nil ||
+		err.Error() != "requires review: "+path+" changed after the plan was shown; nothing more was written\nNext:\n  1. to plan again, here: ssh-keyflow fleet apply" {
+		t.Fatal("overwrote a file changed after the plan:", err)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "someone else\n" {
 		t.Fatalf("%q", data)
@@ -243,5 +246,17 @@ func TestReadRefusesLinks(t *testing.T) {
 	}
 	if _, err := Read(link); err == nil {
 		t.Fatal("followed a link")
+	}
+}
+
+func TestEditKeysRefusesTwoBlocksOfTheFleet(t *testing.T) {
+	block := RenderBlock(fleetA, 1, []string{"k"}, "\n")
+	keys, err := ParseKeys([]byte(block + block))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EditKeys(keys, BlockEdit{FleetID: fleetA, Version: 2, Body: []string{"k"}}); err == nil ||
+		err.Error() != "requires review: fleet "+fleetA+" has more than one managed block\nNext:\n  1. here: ssh-keyflow fleet apply --remove (or remove the extra one by hand)" {
+		t.Fatal(err)
 	}
 }

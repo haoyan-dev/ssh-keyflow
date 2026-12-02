@@ -32,7 +32,7 @@ func DescribeNode(view NodeView) string {
 
 	client := textout.Section{Title: "Client role"}
 	if roles[roster.RoleClient] {
-		client.Lines = shownFields([]planField{{"Client keys", keyFingerprints(node.ClientKeys, false)}})
+		client.Lines = shownFields([]planField{{label: "Client keys", values: keyFingerprints(node.ClientKeys, false)}})
 	} else {
 		client.Lines = []string{"Not set: this node does not connect to other nodes; fleet apply writes no SSH aliases here."}
 	}
@@ -40,10 +40,10 @@ func DescribeNode(view NodeView) string {
 	remote := textout.Section{Title: "Remote role"}
 	if roles[roster.RoleRemote] {
 		remote.Lines = shownFields([]planField{
-			{"Addresses", addressValues(node.Addresses)},
-			{"Port", []string{strconv.Itoa(effectivePort(node.Port))}},
-			{"Login account", []string{accountValue(node.LoginAccount, view.CommonAccount)}},
-			{"Host keys", keyFingerprints(node.HostKeys, true)},
+			{label: "Addresses", values: addressValues(node.Addresses)},
+			{label: "Port", values: []string{strconv.Itoa(effectivePort(node.Port))}},
+			{label: "Login account", values: []string{shownAccount(node.LoginAccount, view.CommonAccount)}},
+			{label: "Host keys", values: keyFingerprints(node.HostKeys, true)},
 		})
 	} else {
 		withRemote, _ := roster.Roles(append(append([]string{}, node.Roles...), roster.RoleRemote))

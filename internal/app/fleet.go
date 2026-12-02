@@ -349,7 +349,7 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if err := store.Save(*document); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(options.Output, "Signed and accepted roster version %d (%d nodes, SHA-256 %s).\n", next.Version, len(next.Nodes), fleet.Accepted.SHA256)
+	_, err = fmt.Fprintf(options.Output, "Signed and accepted roster version %d (%s, SHA-256 %s).\n", next.Version, counted(len(next.Nodes), "node"), fleet.Accepted.SHA256)
 	return err
 }
 
@@ -649,11 +649,11 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
 	switch {
 	case fleet == nil:
-		return roster.Roster{}, textout.Refuse("no fleet", noRosterSteps()...)
+		return roster.Roster{}, textout.Refuse("no fleet", "here: "+fleetInitCommand)
 	case fleet.RootKey == nil:
 		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
 	case fleet.Accepted == nil:
-		return roster.Roster{}, textout.Refuse("fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
+		return roster.Roster{}, errUnfinishedInit
 	}
 	if err := checkRootKey(*fleet); err != nil {
 		return roster.Roster{}, err
@@ -727,7 +727,7 @@ func (plan signPlan) subject() string {
 }
 
 func (plan signPlan) text() planText {
-	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%d nodes)", plan.next.Version, plan.next.FleetID, len(plan.next.Nodes))}
+	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%s)", plan.next.Version, plan.next.FleetID, counted(len(plan.next.Nodes), "node"))}
 	switch {
 	case plan.previous == nil:
 		text.sections = append(text.sections, nodeSection("Adds "+plan.subject(), plan.node, plan.next.LoginAccount))
@@ -821,7 +821,7 @@ func ShowFleet(home string, maxAge time.Duration, now time.Time) (FleetView, []s
 	}
 	if fleet.Accepted == nil {
 		if fleet.RootKey != nil {
-			warnings = append(warnings, fmt.Sprintf("fleet init is unfinished: root key %s is pinned but no roster is signed; rerun fleet init --login-account <name>", fleet.RootKey.Fingerprint))
+			warnings = append(warnings, fmt.Sprintf("fleet init is unfinished: root key %s is pinned but no roster is signed; rerun ssh-keyflow fleet init --login-account <name>", fleet.RootKey.Fingerprint))
 		}
 		return FleetView{}, warnings, nil
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 // NoRosterText is the text view of `fleet show` before any roster is accepted.
-var NoRosterText = textout.Guidance("No accepted roster yet.", noRosterSteps()...)
+var NoRosterText = textout.Guidance("No accepted roster yet.", noRosterSteps("")...)
 
 // DescribeRoster is the text view of `fleet show`, with the roster's age at
 // now: the fleet, its roots, the nodes with this node marked "*", the SSH
@@ -22,14 +22,14 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 	parsed := record.Parsed
 	age := "age unknown"
 	if created, err := time.Parse(roster.TimeLayout, parsed.CreatedAt); err == nil {
-		age = fmt.Sprintf("%d days old", int(now.Sub(created).Hours()/24))
+		age = counted(int(now.Sub(created).Hours()/24), "day") + " old"
 	}
 	fields := []textout.Field{
 		{Label: "ID", Value: parsed.FleetID},
 		{Label: "Version", Value: strconv.FormatInt(parsed.Version, 10)},
 		{Label: "Created", Value: fmt.Sprintf("%s (%s)", parsed.CreatedAt, age)},
 		{Label: "SHA-256", Value: record.SHA256},
-		{Label: "Login account", Value: parsed.LoginAccount},
+		{Label: "Common login account", Value: parsed.LoginAccount},
 	}
 	if parsed.Chained() {
 		fields = append(fields, textout.Field{Label: "Publish URL", Value: parsed.PublishURL})
@@ -91,22 +91,21 @@ func aliasLines(current roster.Roster, self string) []string {
 }
 
 // rosterNodeFields are a roster node's connection details and keys, one
-// key per line: the role-specific fields as listedFields says, and the
-// client keys for the client role or when the node has some.
+// key per line, the role-specific ones as listedFields says.
 func rosterNodeFields(current roster.Roster, node roster.Node) []planField {
 	var fields []planField
-	listed := listedFields{}.with(node.Roles, node.HostKeys)
+	listed := listedFields{}.with(node.Roles, node.ClientKeys, node.HostKeys)
 	if listed.remote {
 		fields = append(fields,
-			planField{"Addresses", addressValues(node.Addresses)},
-			planField{"Port", []string{strconv.Itoa(effectivePort(node.Port))}},
-			planField{"Login account", []string{accountValue(node.LoginAccount, current.LoginAccount)}})
+			planField{label: "Addresses", values: addressValues(node.Addresses)},
+			planField{label: "Port", values: []string{strconv.Itoa(effectivePort(node.Port))}},
+			planField{label: "Login account", values: []string{shownAccount(node.LoginAccount, current.LoginAccount)}})
 	}
-	if slices.Contains(node.Roles, roster.RoleClient) || len(node.ClientKeys) > 0 {
-		fields = append(fields, planField{"Client keys", keyFingerprints(node.ClientKeys, false)})
+	if listed.clientKeys {
+		fields = append(fields, planField{label: "Client keys", values: keyFingerprints(node.ClientKeys, false)})
 	}
 	if listed.hostKeys {
-		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
+		fields = append(fields, planField{label: "Host keys", values: keyFingerprints(node.HostKeys, true)})
 	}
 	return fields
 }

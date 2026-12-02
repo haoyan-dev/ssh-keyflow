@@ -131,11 +131,13 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 	} {
 		if out, err := edit(t, app.AddRoot, admin, runner, target, true, false); err == nil {
 			t.Fatalf("root add %s: accepted\n%s", name, out)
+		} else if name == "private key" {
+			assertRefusal(t, err, backup+" is a private key", "here, with its .pub file: ssh-keyflow fleet root add <public-key-file>")
 		}
 		unchanged(t, admin, before, "a refused root add")
 	}
 	out1, err := edit(t, app.AddRoot, admin, runner, backup+".pub", false, true)
-	if err != nil || !hasField(out1, "Adds root", "SHA256:") || !strings.Contains(out1, "2 roots") || !strings.Contains(out1, "Dry run: no changes made.") {
+	if err != nil || !hasField(out1, "Adds root", "SHA256:") || !strings.Contains(out1, " (2 nodes, 2 roots)\n") || !strings.Contains(out1, "Dry run: no changes made.") {
 		t.Fatal("root add --dry-run:", err, out1)
 	}
 	unchanged(t, admin, before, "root add --dry-run")
@@ -194,7 +196,7 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 	if out, err := acceptExport(t, spare, v3, false); err != nil {
 		t.Fatal(err, out)
 	}
-	if out, err := edit(t, app.UseRoot, spare, runner, backup, true, false); err != nil || !strings.Contains(out, "becomes an admin node") {
+	if out, err := edit(t, app.UseRoot, spare, runner, backup, true, false); err != nil || !strings.Contains(out, "\nThis node becomes an admin node. These commands then sign with this key: ssh-keyflow fleet sign, ssh-keyflow fleet add, ssh-keyflow fleet remove, ssh-keyflow fleet approve, ssh-keyflow fleet root add, ssh-keyflow fleet root retire and ssh-keyflow fleet publish-url set. ssh-keyflow fleet sync accepts other admin nodes' newer versions.\n") {
 		t.Fatal("spare root use:", err, out)
 	}
 	options, out, _ = fleetOptions(spare, runner, true)
@@ -247,6 +249,10 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 	for _, target := range []string{backupKey.Fingerprint, "SHA256:" + strings.Repeat("A", 43)} {
 		if out, err := edit(t, app.RetireRoot, admin, runner, target, true, false); err == nil {
 			t.Fatal("retired", target, out)
+		} else if target == backupKey.Fingerprint {
+			assertRefusal(t, err, "root "+target+" signs on this node", "first, with another root's private key: ssh-keyflow fleet root use <private-key-file>")
+		} else {
+			assertRefusal(t, err, "root "+target+" is not a root of fleet "+fleet.ID, "to list the roots, here: ssh-keyflow fleet show")
 		}
 		unchanged(t, admin, before, "a refused retire")
 	}
@@ -313,6 +319,8 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 	for _, target := range []string{"laptop", load(t, admin).Node.ID, "absent"} {
 		if out, err := edit(t, app.RemoveNode, admin, runner, target, true, false); err == nil {
 			t.Fatal("removed", target, out)
+		} else if target == "absent" {
+			assertRefusal(t, err, `roster version 6 has no node named or identified "absent"`, "to list the nodes, here: ssh-keyflow fleet show")
 		}
 		unchanged(t, admin, before, "a refused remove")
 	}
@@ -330,7 +338,7 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		`No SSH file is written.`,
 		`Type yes to remove node desk and sign roster version 7:`,
 	)
-	if out, err := edit(t, app.RemoveNode, admin, runner, "desk", true, false); err != nil || !strings.Contains(keygenShown(out), " (1 nodes, 1 roots)\n\n"+removePlan) {
+	if out, err := edit(t, app.RemoveNode, admin, runner, "desk", true, false); err != nil || !strings.Contains(keygenShown(out), " (1 node, 1 root)\n\n"+removePlan) {
 		t.Fatalf("%v\n%s\nwant\n%s", err, out, removePlan)
 	}
 	if seventh := accepted(t, admin); seventh.Version != 7 || len(seventh.Nodes) != 1 || seventh.Nodes[0].Name != "laptop" {
@@ -415,4 +423,76 @@ func TestCheckFingerprint(t *testing.T) {
 			t.Fatal("accepted", bad)
 		}
 	}
+}
+
+// fleet root use and fleet sync work only in a fleet another node started,
+// so without one they list the join steps; after an unfinished fleet init,
+// where joining is refused, they name the command that finishes it.
+func TestRootUseAndSyncWithoutARoster(t *testing.T) {
+	home := tempHome(t)
+	adminNode(t, home)
+	rootUse := func() error {
+		_, err := edit(t, app.UseRoot, home, nil, filepath.Join(home, "absent"), true, false)
+		return err
+	}
+	sync := func() error {
+		options, _, _ := syncOptions(t, home, "https://keys.invalid/fleet/", nil)
+		return app.SyncFleet(context.Background(), options)
+	}
+	join := []string{
+		"to join a fleet, on its admin node: ssh-keyflow fleet approve",
+		"then, here: ssh-keyflow fleet join <host[:port]>",
+		"or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>",
+	}
+	then := func(command string) []string {
+		return append(slices.Clone(join), "then, once this node has accepted a roster, here: "+command)
+	}
+	assertRefusal(t, rootUse(), "this node has accepted no fleet roster", then("ssh-keyflow fleet root use <private-key-file>")...)
+	assertRefusal(t, sync(), "this node pins no fleet", then("ssh-keyflow fleet sync <url>")...)
+
+	unfinished := leaveFixture(t, false, true, false, "")
+	document := load(t, unfinished)
+	document.Fleet.Accepted = nil
+	saveFixture(t, unfinished, document)
+	home = unfinished
+	for _, err := range []error{rootUse(), sync()} {
+		assertRefusal(t, err, "fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
+	}
+}
+
+// Accepting a version that retires this node's signing key says so last,
+// before the closing line.
+func TestAcceptNotesTheRetiredSigningKey(t *testing.T) {
+	a, runnerA := joinAdmin(t)
+	backup := generateKey(t, "ed25519", "backup-pass-2")
+	if out, err := edit(t, app.AddRoot, a, runnerA, backup+".pub", true, false); err != nil {
+		t.Fatal(err, out)
+	}
+	b := memberHome(t, "desk", otherPublicKey)
+	if out, err := acceptExport(t, b, exportFleet(t, a), false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := edit(t, app.UseRoot, b, newKeygenRunner(t, always("backup-pass-2")), backup, true, false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := edit(t, app.RetireRoot, a, runnerA, fingerprintOf(t, string(read(t, backup+".pub"))), true, false); err != nil ||
+		!strings.Contains(out, "\nType yes to retire root "+fingerprintOf(t, string(read(t, backup+".pub")))+" and sign roster version 3:") {
+		t.Fatal(err, out)
+	}
+	accept, out, _ := acceptOptions(t, b, exportFleet(t, a), false)
+	accept.DryRun = true
+	if err := app.AcceptFleet(context.Background(), accept); err != nil || !strings.HasSuffix(out.String(),
+		"\n\nThis node's signing key is retired: this node stops signing (run ssh-keyflow fleet root use <private-key-file> with a listed root to sign again).\n"+
+			"Only state.json changes; no SSH file is written.\nDry run: no changes made.\n") {
+		t.Fatal(err, out)
+	}
+}
+
+// A root use whose .pub file holds a private key never shows it.
+func TestRootUseRefusesAPrivateKeyAsThePublicOne(t *testing.T) {
+	home := leaveFixture(t, false, false, false, "")
+	private := filepath.Join(t.TempDir(), "key")
+	write(t, private+".pub", "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n")
+	_, err := edit(t, app.UseRoot, home, nil, private, true, false)
+	assertRefusal(t, err, private+".pub is a private key", "here, with a key whose .pub file holds its public key: ssh-keyflow fleet root use <private-key-file>")
 }

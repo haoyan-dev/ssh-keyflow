@@ -88,7 +88,7 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 		return nil, err
 	}
 	if current != publishURL {
-		return nil, textout.Refuse(fmt.Sprintf("the accepted roster changed while fetching %s; nothing was changed", publishURL), "run the command again")
+		return nil, textout.Refuse(fmt.Sprintf("the accepted roster changed while fetching %s; nothing was changed", publishURL), "here: rerun the same command")
 	}
 	fetched, err := options.withoutTrustChanges().verifyRoster(ctx, document, workspace)
 	if err != nil {
@@ -180,7 +180,7 @@ func lostChangesRefusal(reason string, mine, published roster.Roster) error {
 	if mine.LoginAccount != published.LoginAccount {
 		differences = append(differences, textout.Section{Title: "Common login account",
 			Lines: []string{textout.Change(mine.LoginAccount, published.LoginAccount)}})
-		steps = append(steps, "then check the common login account listed below: only ssh-keyflow fleet init --login-account <name> sets it, when a fleet starts; no command changes it in this fleet")
+		steps = append(steps, "then, here: compare the common login account listed below with the other admin node's")
 	}
 	if len(differences) == 0 {
 		differences = lostSections(mine, published)
@@ -198,7 +198,7 @@ func forkError(err error, publishURL string) error {
 	reason, steps := textout.Steps(err)
 	return &textout.Refusal{
 		Reason: fmt.Sprintf("the roster published at %s: %s (another admin node signed from another version); nothing was changed", publishURL, reason),
-		Steps:  append([]string{fmt.Sprintf("download %s, %s and %s from there into <dir>", rosterFile, signatureFile, rootFile)}, steps...),
+		Steps:  append([]string{fmt.Sprintf("here: download %s, %s and %s from there into <dir>", rosterFile, signatureFile, rootFile)}, steps...),
 		Err:    err,
 	}
 }

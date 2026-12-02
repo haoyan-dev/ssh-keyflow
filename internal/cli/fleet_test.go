@@ -258,7 +258,7 @@ func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {
 func TestFleetDryRunWithoutNodeStopsBeforeProbing(test *testing.T) {
 	home := test.TempDir()
 	code, _, diagnostics := run(test, home, "fleet", "init", "--login-account", "admin", "--dry-run")
-	if code != 1 || diagnostics != "no node description\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>\n" {
+	if code != 1 || diagnostics != "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)\n" {
 		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
 	}
 	assertEmptyHome(test, home)
@@ -271,7 +271,7 @@ func TestFleetShowBeforeAnyRoster(test *testing.T) {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)\n") {
+	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>\n") {
 		test.Fatalf("exit=%d stdout=%s", code, output)
 	}
 	assertEmptyHome(test, home)
@@ -401,8 +401,8 @@ func TestFleetShowJSONAndAgeWarning(test *testing.T) {
 		test.Fatalf("fleet show --json changed:\n%s\nwant:\n%s", output, want)
 	}
 	code, output, diagnostics = run(test, home, "fleet", "show")
-	if code != 0 || !strings.HasPrefix(output, "Fleet\n  ID             fleet-") || !strings.Contains(output, "\n  Version        7\n  Created        2026-01-01T00:00:00Z (") ||
-		!strings.Contains(output, " days old)\n") || !strings.Contains(output, "\n  Admin node     no\n") ||
+	if code != 0 || !strings.HasPrefix(output, "Fleet\n  ID                    fleet-") || !strings.Contains(output, "\n  Version               7\n  Created               2026-01-01T00:00:00Z (") ||
+		!strings.Contains(output, " days old)\n") || !strings.Contains(output, "\n  Admin node            no\n") ||
 		!strings.Contains(output, "\n     laptop  client  (none)     node-abababababababababababababababab\n") ||
 		!strings.Contains(output, "SSH aliases on this node (after fleet apply)\n  None: this machine has no node description") {
 		test.Fatalf("text view: exit=%d stdout=%s", code, output)

@@ -96,7 +96,7 @@ func TestNodeShowTextAndJSON(test *testing.T) {
 func TestNodeShowWithoutDescription(test *testing.T) {
 	home := test.TempDir()
 	code, output, diagnostics := run(test, home, "node", "show")
-	if code != 0 || output != "No node description yet.\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>\n" || diagnostics != "" {
+	if code != 0 || output != "No node description yet.\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)\n" || diagnostics != "" {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)

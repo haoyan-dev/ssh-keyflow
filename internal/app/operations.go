@@ -193,7 +193,14 @@ func keyIndex(document state.State, reference string) (int, error) {
 	for index, key := range document.Keys {
 		if reference != "" && key.Name == reference {
 			if found >= 0 {
-				return 0, fmt.Errorf("%w: ambiguous managed key %q; use its fixed ID", ErrInvalidInput, reference)
+				return 0, &textout.Refusal{
+					Reason: fmt.Sprintf("%v: ambiguous managed key %q", ErrInvalidInput, reference),
+					Steps: []string{
+						"to find its fixed ID, here: ssh-keyflow keys list",
+						"then, here: rerun the same command with the fixed ID",
+					},
+					Err: ErrInvalidInput,
+				}
 			}
 			found = index
 		}

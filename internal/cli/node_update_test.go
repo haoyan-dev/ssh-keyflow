@@ -50,8 +50,8 @@ func TestNodeUpdateUsageErrorsAndMissingDescription(test *testing.T) {
 		{[]string{"node", "update", "--port", "0"}, 2, "--port"},
 		{[]string{"node", "update", "--roles", "client", "--roles", "remote"}, 2, "once"},
 		{[]string{"node", "update", "extra", "--name", "desk"}, 2, "unknown"},
-		{[]string{"node", "update", "--name", "desk"}, 1, "ssh-keyflow node set --name <name> --roles <roles>"},
-		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 1, "ssh-keyflow node set --name <name> --roles <roles>"},
+		{[]string{"node", "update", "--name", "desk"}, 1, "here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
+		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 1, "here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
 	}
 	for _, example := range cases {
 		test.Run(strings.Join(example.arguments, " "), func(test *testing.T) {

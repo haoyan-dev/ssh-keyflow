@@ -297,7 +297,7 @@ func TestFleetRefusalsChangeNothing(t *testing.T) {
 		account string
 		want    string
 	}{
-		"no node":         {prepare: func(*testing.T, string) {}, want: "no node description\nNext:\n  1. ssh-keyflow node set"},
+		"no node":         {prepare: func(*testing.T, string) {}, want: "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
 		"invalid account": {account: "a b", want: "--login-account"},
 		"existing root file": {want: "never reused or replaced", prepare: func(t *testing.T, home string) {
 			adminNode(t, home)
@@ -342,7 +342,7 @@ func TestFleetSignNeedsAnAdminFleet(t *testing.T) {
 	home := tempHome(t)
 	adminNode(t, home)
 	options, _, _ := fleetOptions(home, fakeRunner{t: t, version: "OpenSSH_9.5p2"}, true)
-	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "Next:\n  1. to start a fleet, here: ssh-keyflow fleet init") {
+	if err := app.SignFleet(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. here: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal(err)
 	}
 }

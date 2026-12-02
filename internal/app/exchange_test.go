@@ -344,7 +344,7 @@ func TestFleetAddRefusals(t *testing.T) {
 			clash := desk
 			clash.Name = "laptop"
 			return nodeDir(t, clash)
-		}, `node name "laptop" is already used`},
+		}, `node name "laptop" is already used by ` + doc.Node.ID + "\nNext:\n  1. on one of the two nodes, rename it: ssh-keyflow node update --name <name>"},
 		"key in use": {func(t *testing.T) string {
 			clash := desk
 			clash.ClientKeys = []string{strings.TrimSuffix(publicKey, " fixture@example")}
@@ -392,7 +392,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	member := tempHome(t)
 	options, _, _ = fleetOptions(member, runner, true)
 	options.Dir = nodeDir(t, desk)
-	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)" {
+	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. here: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal("fleet add without a fleet:", err)
 	}
 }
@@ -400,10 +400,10 @@ func TestFleetAddRefusals(t *testing.T) {
 func TestExportsRefuseAndNeverInitializeStorage(t *testing.T) {
 	home := tempHome(t)
 	out := filepath.Join(t.TempDir(), "out")
-	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>" {
+	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)" {
 		t.Fatal("node export without a node:", err)
 	}
-	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "no accepted roster") {
+	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no accepted roster to export\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>" {
 		t.Fatal("fleet export without a roster:", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".ssh")); !os.IsNotExist(err) {

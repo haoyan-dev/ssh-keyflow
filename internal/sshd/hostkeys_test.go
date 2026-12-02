@@ -69,7 +69,9 @@ func TestDefaultsWithoutHostKeyAndMissingConfig(t *testing.T) {
 		t.Fatal("a missing required config was accepted")
 	}
 	empty := t.TempDir()
-	if _, _, err := ReadHostKeys(filepath.Join(empty, "sshd_config"), empty, false); err == nil || !strings.Contains(err.Error(), "no sshd host public key") {
+	if _, _, err := ReadHostKeys(filepath.Join(empty, "sshd_config"), empty, false); err == nil || !strings.HasPrefix(err.Error(), "no sshd host public key found (looked for ") ||
+		!strings.HasSuffix(err.Error(), "_key.pub)\nNext:\n  1. if sshd has no host keys, here: install and start sshd\n  2. then, here: rerun the same command\n"+
+			"  3. or, if sshd uses another config file, here: rerun the same command with --sshd-config <file>") {
 		t.Fatal("no host key was accepted", err)
 	}
 }

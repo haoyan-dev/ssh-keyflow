@@ -55,7 +55,7 @@ func TestNodeUpdateAddsRemoteRoleKeepingTheRest(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	wantFields(t, out, "Roles", "client -> client,remote\n", "Addresses", "(none) -> desk.lan\n", "Port", "(none) -> 22\n",
-		"Host keys", "(none) -> ssh-ed25519 SHA256:", "Name", "desk\n")
+		"Host keys", "old  (none)\n                 new  ssh-ed25519 "+fingerprintOf(t, hostKeyFixture)+"\n", "Name", "desk\n")
 	for _, want := range []string{"Update this machine's node description " + before.ID,
 		"Only state.json changes", "Node description " + before.ID + " updated."} {
 		if !strings.Contains(out, want) {
@@ -126,7 +126,8 @@ func TestNodeUpdateRereadsHostKeysWithoutRemoteChanges(t *testing.T) {
 	write(t, second+".pub", ed25519Line(4)+" root@host\n")
 	write(t, config, "HostKey "+filepath.Join(dir, "ssh_host_ed25519_key")+"\nHostKey "+second+"\n")
 	out, err := updateNode(t, home, app.NodeUpdate{Name: strPtr("vps"), SSHDir: dir}, true)
-	if err != nil || !hasField(out, "Host keys", "ssh-ed25519 SHA256:") || !strings.Contains(out, ", ssh-ed25519 SHA256:") ||
+	if err != nil || !hasField(out, "Host keys", "old  ssh-ed25519 "+fingerprintOf(t, hostKeyFixture)+"\n") ||
+		!strings.Contains(out, "\n                 new  ssh-ed25519 ") || !strings.Contains(out, "\n                      ssh-ed25519 ") ||
 		!hasField(out, "Name", "vps\n") {
 		t.Fatal(out, err)
 	}
@@ -154,7 +155,7 @@ func TestNodeUpdateDroppingARoleDropsItsFields(t *testing.T) {
 	if _, err := setNode(t, home, full, true); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !hasField(out, "Client keys", "\"laptop-key\"") {
+	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !hasField(out, "Client keys", "old  \"laptop-key\"") || !strings.Contains(out, "\n                 new  (none)\n") {
 		t.Fatal(out, err)
 	}
 	if node := load(t, home).Node; node.ClientKeyIDs != nil || node.Port != 2222 || node.LoginAccount != "deploy" || node.HostKeys[0] != hostKeyFixture {
@@ -286,8 +287,8 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	text, err = updateNode(t, member, app.NodeUpdate{Name: strPtr("desk2")}, true)
-	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.\nNext:\n"+
-		"  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <host[:port]> (both nodes need v0.17.0 or later)\n"+
+	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply. With fleet join, both nodes need v0.17.0 or later.\nNext:\n"+
+		"  1. on the admin node: ssh-keyflow fleet approve\n  2. then, here: ssh-keyflow fleet join <host[:port]>\n"+
 		"  3. or, without fleet approve, here: ssh-keyflow node export --out <dir>\n"+
 		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n") ||
 		strings.Contains(text, "fleet sign") {

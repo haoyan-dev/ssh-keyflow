@@ -44,3 +44,15 @@ func TestPlanEscapes(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestChangedList(t *testing.T) {
+	equal(t, "ChangedList", Fields(append([]Field{{"Name", "desk"}}, ChangedList("Client keys", []string{"a", "b"}, []string{"c", "d\x1b"})...)...), []string{
+		"Name         desk",
+		"Client keys  old  a",
+		"                  b",
+		"             new  c",
+		`                  d\x1b`,
+	})
+	equal(t, "ChangedList from none", Fields(ChangedList("Keys", nil, []string{"a"})...), []string{"Keys  old  (none)", "      new  a"})
+	equal(t, "ChangedList to none", Fields(ChangedList("Keys", []string{"a"}, nil)...), []string{"Keys  old  a", "      new  (none)"})
+}

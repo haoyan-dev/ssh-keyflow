@@ -153,7 +153,7 @@ func sameNode(a, b state.Node) bool {
 func (plan nodePlan) describeUpdate(output io.Writer, document state.State) error {
 	previous := *document.Node
 	text := planText{summary: fmt.Sprintf("Update this machine's node description %s (%q)", previous.ID, previous.Name)}
-	listed := listedFields{}.with(previous.Roles, previous.HostKeys).with(plan.node.Roles, plan.node.HostKeys)
+	listed := listedFields{}.with(previous.Roles, previous.ClientKeyIDs, previous.HostKeys).with(plan.node.Roles, plan.node.ClientKeyIDs, plan.node.HostKeys)
 	lines := changedFields(nodeFields(document, previous, listed), nodeFields(document, plan.node, listed))
 	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
 	text.closing = []string{"Only state.json changes; no SSH file is written."}
@@ -174,7 +174,10 @@ func nodeFields(document state.State, node state.Node, listed listedFields) []pl
 		}
 		keys = append(keys, shown)
 	}
-	fields := []planField{{"Name", []string{node.Name}}, {"Roles", []string{strings.Join(node.Roles, ",")}}, {"Client keys", keys}}
+	fields := []planField{{label: "Name", values: []string{node.Name}}, {label: "Roles", values: []string{strings.Join(node.Roles, ",")}}}
+	if listed.clientKeys {
+		fields = append(fields, planField{label: "Client keys", values: keys, list: true})
+	}
 	if listed.remote {
 		var port, account, config []string
 		if hasRemote(node.Roles) {
@@ -182,11 +185,11 @@ func nodeFields(document state.State, node state.Node, listed listedFields) []pl
 			account = []string{accountValue(node.LoginAccount, commonAccount(document))}
 			config = []string{node.SSHDConfig}
 		}
-		fields = append(fields, planField{"Addresses", addressValues(node.Addresses)}, planField{"Port", port},
-			planField{"Login account", account}, planField{"sshd config", config})
+		fields = append(fields, planField{label: "Addresses", values: addressValues(node.Addresses)}, planField{label: "Port", values: port},
+			planField{label: "Login account", values: account}, planField{label: "sshd config", values: config})
 	}
 	if listed.hostKeys {
-		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
+		fields = append(fields, planField{label: "Host keys", values: keyFingerprints(node.HostKeys, true), list: true})
 	}
 	return fields
 }
@@ -206,9 +209,9 @@ func rosterReminder(fleet *state.Fleet) string {
 			"on the nodes: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
 			"on the nodes: ssh-keyflow fleet apply")
 	default:
-		return textout.Guidance("The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.",
+		return textout.Guidance("The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply. With fleet join, both nodes need v0.17.0 or later.",
 			"on the admin node: ssh-keyflow fleet approve",
-			"here: ssh-keyflow fleet join <host[:port]> (both nodes need v0.17.0 or later)",
+			"then, here: ssh-keyflow fleet join <host[:port]>",
 			"or, without fleet approve, here: ssh-keyflow node export --out <dir>",
 			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>")
 	}

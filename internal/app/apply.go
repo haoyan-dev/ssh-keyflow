@@ -66,7 +66,7 @@ type applyPlan struct {
 func (plan applyPlan) settled() bool { return len(plan.files) == 0 }
 
 func (plan applyPlan) label() string {
-	return fmt.Sprintf("Type yes to write %d SSH file(s):", len(plan.files))
+	return fmt.Sprintf("Type yes to write %s:", counted(len(plan.files), "SSH file"))
 }
 
 func (plan applyPlan) describe(output io.Writer) error {
@@ -80,11 +80,11 @@ func (plan applyPlan) describe(output io.Writer) error {
 	case plan.remove && plan.settled():
 		text.summary = "No fleet entries in SSH files; nothing to remove."
 	case plan.remove:
-		text.summary = fmt.Sprintf("Remove every fleet entry fleet apply wrote to SSH files (%d file(s))", len(plan.files))
+		text.summary = fmt.Sprintf("Remove every fleet entry fleet apply wrote to SSH files (%s)", counted(len(plan.files), "file"))
 	case plan.settled():
 		text.summary = fmt.Sprintf("SSH files already match roster version %d of fleet %s; nothing to do.", plan.version, plan.fleetID)
 	default:
-		text.summary = fmt.Sprintf("Apply roster version %d of fleet %s to this node (roles %s, %d file(s))", plan.version, plan.fleetID, strings.Join(plan.roles, ","), len(plan.files))
+		text.summary = fmt.Sprintf("Apply roster version %d of fleet %s to this node (roles %s, %s)", plan.version, plan.fleetID, strings.Join(plan.roles, ","), counted(len(plan.files), "file"))
 	}
 	if len(plan.notes) > 0 {
 		text.sections = append(text.sections, textout.Section{Title: "Notes", Lines: plan.notes})
@@ -139,7 +139,7 @@ func (plan applyPlan) apply(_ context.Context, options FleetOptions, _ *state.Lo
 		}
 		written = append(written, change.Before.Path)
 	}
-	_, err := fmt.Fprintf(options.Output, "Wrote %d SSH file(s).\n", len(written))
+	_, err := fmt.Fprintf(options.Output, "Wrote %s.\n", counted(len(written), "SSH file"))
 	return err
 }
 
@@ -304,7 +304,7 @@ func (options FleetOptions) ownedChange(path, fleetID string, want []byte) (*ssh
 			return nil, []string{fmt.Sprintf("%s belongs to fleet %s, so it is left alone; fleet apply --remove deletes it", path, owned.FleetID)}, nil
 		}
 		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s belongs to fleet %s", path, owned.FleetID),
-			"ssh-keyflow fleet apply --remove (or remove it by hand)")
+			"here: ssh-keyflow fleet apply --remove (or remove it by hand)")
 	}
 	if owned.Edited && !options.OverwriteEdited {
 		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s was edited by hand", path),
@@ -354,7 +354,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	if !options.Remove {
 		fleet := document.Fleet
 		if fleet == nil || fleet.Accepted == nil {
-			return applyPlan{}, textout.Refuse("no accepted roster", noRosterSteps("then, here: ssh-keyflow fleet apply")...)
+			return applyPlan{}, textout.Refuse("no accepted roster", noRosterSteps("ssh-keyflow fleet apply")...)
 		}
 		if document.Node == nil {
 			return applyPlan{}, errNoNode
@@ -441,7 +441,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	}
 	if isRemote && keys.Outside == 0 && !options.NoBreakGlass {
 		return applyPlan{}, textout.Refuse(fmt.Sprintf("refused: %s has no key outside the managed block, so a broken block could lock this account out", target.path),
-			"add a break-glass key there first, for example the output of ssh-keyflow keys public --key <name> on another machine (or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass)")
+			"here: add a break-glass key there first, for example the output of ssh-keyflow keys public --key <name> on another machine (or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass)")
 	}
 	if options.Remove && keys.Outside == 0 && len(keys.Blocks) > 0 {
 		plan.notes = append(plan.notes, fmt.Sprintf("%s keeps no key after removal; this account then accepts no SSH key login", target.path))

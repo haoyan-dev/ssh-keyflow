@@ -198,7 +198,8 @@ func TestFleetApplyRefusesAndChangesNothing(t *testing.T) {
 		}
 	}
 	// No key outside the block: the break-glass rule.
-	try("break-glass", func(*app.FleetOptions) {}, "break-glass")
+	try("break-glass", func(*app.FleetOptions) {}, "refused: "+authorizedKeys(home)+" has no key outside the managed block, so a broken block could lock this account out\nNext:\n"+
+		"  1. here: add a break-glass key there first, for example the output of ssh-keyflow keys public --key <name> on another machine (or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass)")
 	write(t, authorizedKeys(home), "ssh-ed25519 AAAAbreakglass me\n")
 	try("wrong account", func(options *app.FleetOptions) {
 		options.System.CurrentUser = func() (string, error) { return "mallory", nil }
@@ -208,9 +209,9 @@ func TestFleetApplyRefusesAndChangesNothing(t *testing.T) {
 		options.System.Account = func() (bool, bool, error) { return true, false, nil }
 	}, "elevated terminal")
 	write(t, clientFile(home, "fleet_config"), "Host mine\n")
-	try("foreign fleet_config", func(*app.FleetOptions) {}, "without an ssh-keyflow header")
+	try("foreign fleet_config", func(*app.FleetOptions) {}, "requires review: "+clientFile(home, "fleet_config")+" exists without an ssh-keyflow header\nNext:\n  1. here: move it away so fleet apply can own it")
 	write(t, clientFile(home, "fleet_config"), string(sshfiles.RenderOwned("fleet-"+strings.Repeat("ab", 16), 1, []string{"Host other"})))
-	try("another fleet's fleet_config", func(*app.FleetOptions) {}, "belongs to fleet")
+	try("another fleet's fleet_config", func(*app.FleetOptions) {}, "belongs to fleet fleet-"+strings.Repeat("ab", 16)+"\nNext:\n  1. here: ssh-keyflow fleet apply --remove (or remove it by hand)")
 	os.Remove(clientFile(home, "fleet_config"))
 
 	// An edited block needs --overwrite-edited.
@@ -312,7 +313,10 @@ func TestFleetApplyNeedsThisNodeInTheRoster(t *testing.T) {
 	home := tempHome(t)
 	adminNode(t, home)
 	options, _ := applyOptions(t, home, true)
-	if err := app.ApplyFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "no accepted roster") {
+	if err := app.ApplyFleet(context.Background(), options); err == nil || err.Error() != "no accepted roster\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n"+
+		"  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n"+
+		"  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>\n"+
+		"  5. then, once this node has accepted a roster, here: ssh-keyflow fleet apply" {
 		t.Fatal(err)
 	}
 	acceptRoster(t, home, 1)
@@ -322,4 +326,18 @@ func TestFleetApplyNeedsThisNodeInTheRoster(t *testing.T) {
 	if err := app.ApplyFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "is not in roster version 1") {
 		t.Fatal(err)
 	}
+}
+
+// The roster lists a client key this node no longer uses.
+func TestFleetApplyRefusesWithoutAManagedClientKey(t *testing.T) {
+	home, _ := applyFleet(t)
+	key := imported(t, home, "other", otherPublicKey)
+	document := load(t, home)
+	document.Node.ClientKeyIDs = []string{key.ID}
+	saveFixture(t, home, document)
+	options, _ := applyOptions(t, home, true)
+	assertRefusal(t, app.ApplyFleet(context.Background(), options), "none of this node's client keys in the roster is a managed key here",
+		"here: ssh-keyflow node update --key <name>",
+		"here: ssh-keyflow node export --out <dir>",
+		"on the admin node: ssh-keyflow fleet add <dir>")
 }

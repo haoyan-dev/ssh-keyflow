@@ -228,7 +228,7 @@ func TestNodeUpdateThenFleetJoinUpdatesTheAdminRoster(t *testing.T) {
 	write(t, config, "HostKey "+filepath.Join(dir, "ssh_host_ed25519_key")+"\n")
 	out, err := updateNode(t, member, app.NodeUpdate{Roles: listPtr("client", "remote"), Addresses: listPtr("desk.lan", "192.0.2.20"),
 		SSHDConfig: strPtr(config), SSHDir: dir}, true)
-	if err != nil || !strings.Contains(out, "Next:\n  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <host[:port]> (both nodes need v0.17.0 or later)\n") {
+	if err != nil || !strings.Contains(out, "Next:\n  1. on the admin node: ssh-keyflow fleet approve\n  2. then, here: ssh-keyflow fleet join <host[:port]>\n") {
 		t.Fatal(out, err)
 	}
 	if node := entry(t, admin, id); len(node.Addresses) != 0 {
@@ -521,8 +521,11 @@ func TestFleetJoinUpdateExplainsAnOlderAdminNode(t *testing.T) {
 	err := fakeJoin(t, member, address)
 	exchanged(t, done)
 	if err == nil || !strings.Contains(err.Error(), "closed the connection without a decision") ||
-		!strings.Contains(err.Error(), "Next:\n  1. upgrade the admin node\n  2. or update this node's entry, here: ssh-keyflow node export --out <dir>\n"+
-			"  3. on the admin node: ssh-keyflow fleet add <dir>\n  4. on the admin node: ssh-keyflow fleet export --out <dir>\n  5. here: ssh-keyflow fleet accept <dir>") ||
+		!strings.HasSuffix(err.Error(), "; nothing was changed\nNext:\n  1. on the admin node: upgrade SSH KeyFlow\n"+
+			"  2. or, to update this node's entry without fleet join, here: ssh-keyflow node export --out <dir>\n"+
+			"  3. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n"+
+			"  4. then, on the admin node: ssh-keyflow fleet export --out <dir>\n"+
+			"  5. then, here, with a copy of that directory: ssh-keyflow fleet accept <dir>") ||
 		!errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
@@ -585,7 +588,7 @@ func TestFleetApproveAndJoinPreconditions(t *testing.T) {
 	member := joinMember(t, "desk")
 	approve, _, _ := fleetOptions(member, nil, true)
 	if err := app.ApproveJoin(context.Background(), app.JoinOptions{FleetOptions: approve, Listen: "127.0.0.1:0", Timeout: time.Minute}); err == nil ||
-		!strings.Contains(err.Error(), "Next:\n  1. to start a fleet, here: ssh-keyflow fleet init") {
+		err.Error() != "no fleet\nNext:\n  1. here: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal(err)
 	}
 
@@ -620,4 +623,36 @@ func TestFleetApproveAndJoinPreconditions(t *testing.T) {
 	if err := app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: "127.0.0.1:1"}); err == nil || !strings.Contains(err.Error(), "digits") {
 		t.Fatal(err)
 	}
+}
+
+// hookWriter calls hook when a write contains marker.
+type hookWriter struct {
+	bytes.Buffer
+	marker string
+	hook   func()
+}
+
+func (writer *hookWriter) Write(data []byte) (int, error) {
+	if strings.Contains(string(data), writer.marker) {
+		writer.hook()
+	}
+	return writer.Buffer.Write(data)
+}
+
+// The accepted roster is replaced right after fleet approve signs, so it
+// does not list the joining node: approve refuses on both sides.
+func TestFleetApproveRefusesARosterChangedWhileSigning(t *testing.T) {
+	admin, runner := joinAdmin(t)
+	before := string(read(t, statePath(admin)))
+	result := joinSession(t, admin, runner, true, joinMember(t, "desk"), joinCode, true, func(options *app.FleetOptions) {
+		options.Output = &hookWriter{marker: "Signed and accepted roster version 2", hook: func() {
+			if err := os.WriteFile(statePath(admin), []byte(before), 0600); err != nil {
+				t.Error(err)
+			}
+		}}
+	})
+	reason := "the accepted roster changed while signing and does not list the new node"
+	steps := []string{"here: ssh-keyflow fleet show", "here: ssh-keyflow fleet approve"}
+	assertRefusal(t, result.approveErr, reason, steps...)
+	assertRefusal(t, result.joinErr, "the admin node refused this node: "+reason+"; nothing was changed", steps...)
 }

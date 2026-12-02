@@ -75,13 +75,13 @@ Node v6
 func TestDescribeRosterAdminClientRemoteWithPublishURL(t *testing.T) {
 	got := app.DescribeRoster(showRecord(showRoster("https://keys.example/fleet/"), laptopID, true), showNow)
 	want := `Fleet
-  ID             fleet-efefefefefefefefefefefefefefefef
-  Version        3
-  Created        2026-11-30T00:00:00Z (2 days old)
-  SHA-256        0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
-  Login account  admin
-  Publish URL    https://keys.example/fleet/
-  Admin node     yes (this node holds the fleet root key)
+  ID                    fleet-efefefefefefefefefefefefefefefef
+  Version               3
+  Created               2026-11-30T00:00:00Z (2 days old)
+  SHA-256               0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
+  Common login account  admin
+  Publish URL           https://keys.example/fleet/
+  Admin node            yes (this node holds the fleet root key)
 
 Roots
   SHA256:root
@@ -105,12 +105,12 @@ SSH aliases on this node (after fleet apply)
 func TestDescribeRosterMemberClientOnlyWithoutPublishURL(t *testing.T) {
 	got := app.DescribeRoster(showRecord(showRoster(""), phoneID, false), showNow)
 	want := `Fleet
-  ID             fleet-efefefefefefefefefefefefefefefef
-  Version        3
-  Created        2026-11-30T00:00:00Z (2 days old)
-  SHA-256        0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
-  Login account  admin
-  Admin node     no
+  ID                    fleet-efefefefefefefefefefefefefefefef
+  Version               3
+  Created               2026-11-30T00:00:00Z (2 days old)
+  SHA-256               0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
+  Common login account  admin
+  Admin node            no
 
 Roots
   SHA256:root
@@ -236,7 +236,7 @@ Remote role
   Login account  admin (the fleet's common account)
   Host keys      (none)
 `},
-		{"no description", app.NodeView{IsAdmin: true}, "No node description yet.\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>\n"},
+		{"no description", app.NodeView{IsAdmin: true}, "No node description yet.\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)\n"},
 	} {
 		t.Run(example.name, func(t *testing.T) {
 			if got, want := app.DescribeNode(example.view), fingerprints(t, example.want, 1, 2, 3, 4, 5); got != want {
@@ -262,7 +262,7 @@ func TestDescribeKeys(t *testing.T) {
   key-1   laptop    SHA256:one   C:\Users\me\.ssh\laptop.pub
   key-22  work-key  SHA256:two   /home/me/.ssh/work-key.pub
 
-Unfinished creations (finish one with resume --id <id>)
+Unfinished creations (finish one with ssh-keyflow resume --id <id>)
   ID          NAME  STAGE    CREATED
   creation-3  new   pending  2026-12-01T00:00:00Z
 `
@@ -276,7 +276,7 @@ Unfinished creations (finish one with resume --id <id>)
 }
 
 func TestShowEmptyTexts(t *testing.T) {
-	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)\n" {
+	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>\n" {
 		t.Fatalf("no roster: %q", app.NoRosterText)
 	}
 }

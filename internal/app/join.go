@@ -435,11 +435,11 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 			return &textout.Refusal{
 				Reason: fmt.Sprintf("the admin node closed the connection without a decision (%v); if it runs a version before v0.17.0, it cannot read an update of a joined node; nothing was changed", err),
 				Steps: []string{
-					"upgrade the admin node",
-					"or update this node's entry, here: ssh-keyflow node export --out <dir>",
-					"on the admin node: ssh-keyflow fleet add <dir>",
-					"on the admin node: ssh-keyflow fleet export --out <dir>",
-					"here: ssh-keyflow fleet accept <dir>",
+					"on the admin node: upgrade SSH KeyFlow",
+					"or, to update this node's entry without fleet join, here: ssh-keyflow node export --out <dir>",
+					"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
+					"then, on the admin node: ssh-keyflow fleet export --out <dir>",
+					"then, here, with a copy of that directory: ssh-keyflow fleet accept <dir>",
 				},
 				Err: err,
 			}

@@ -18,7 +18,7 @@ func DescribeKeys(document state.State) string {
 		for _, creation := range document.Creations {
 			creations = append(creations, []string{creation.ID, creation.Name, creation.Stage, creation.CreatedAt})
 		}
-		sections = append(sections, textout.Section{Title: "Unfinished creations (finish one with resume --id <id>)",
+		sections = append(sections, textout.Section{Title: "Unfinished creations (finish one with ssh-keyflow resume --id <id>)",
 			Lines: textout.Table([]string{"ID", "Name", "Stage", "Created"}, creations...)})
 	}
 	return textout.Sections(sections...)

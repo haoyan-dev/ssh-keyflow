@@ -167,7 +167,7 @@ func (options FleetOptions) planEdit(ctx context.Context, document state.State, 
 func (edit rosterEdit) text() planText {
 	// A schema 1 roster has one root: the signing root.
 	roots := max(len(edit.next.Roots), 1)
-	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%d nodes, %d roots)", edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots)}
+	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%s, %s)", edit.next.Version, edit.next.FleetID, counted(len(edit.next.Nodes), "node"), counted(roots, "root"))}
 	text.sections = append(slices.Clone(edit.sections), signingSection(edit.keygen))
 	text.closing = append(slices.Clone(edit.notes), publishNote(edit.next), "No SSH file is written.")
 	return text
@@ -219,7 +219,7 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 // read.
 func AddRoot(ctx context.Context, options FleetOptions) error {
 	return runEdit(ctx, options, func(_ state.State, current roster.Roster, signing state.Root) (rosterEdit, error) {
-		key, err := readPublicKeyFile(expandPath(options.Home, options.Target))
+		key, err := readPublicKeyFile(expandPath(options.Home, options.Target), "here, with its .pub file: ssh-keyflow fleet root add <public-key-file>")
 		if err != nil {
 			return rosterEdit{}, err
 		}
@@ -317,14 +317,15 @@ func SetPublishURL(ctx context.Context, options FleetOptions) error {
 }
 
 // readPublicKeyFile reads one Ed25519 public key line; a comment is allowed
-// and dropped. A private key is refused without being shown.
-func readPublicKeyFile(path string) (roster.PublicKey, error) {
+// and dropped. A private key is refused without being shown, with next as the
+// next step.
+func readPublicKeyFile(path, next string) (roster.PublicKey, error) {
 	data, err := readRegular(path, maxRootFileBytes)
 	if err != nil {
 		return roster.PublicKey{}, err
 	}
 	if bytes.Contains(data, []byte("PRIVATE KEY")) {
-		return roster.PublicKey{}, fmt.Errorf("%s is a private key; pass its .pub file", path)
+		return roster.PublicKey{}, textout.Refuse(fmt.Sprintf("%s is a private key", path), next)
 	}
 	key, err := roster.ParsePublicKey(strings.TrimSpace(string(data)), false)
 	if err != nil || key.Type != "ssh-ed25519" {
@@ -373,15 +374,18 @@ type rootUsePlan struct {
 
 func (options FleetOptions) planRootUse(ctx context.Context, document state.State) (rootUsePlan, error) {
 	fleet := document.Fleet
-	if fleet == nil || fleet.Accepted == nil {
-		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster", noRosterSteps()...)
+	switch {
+	case fleet.IsAdmin() && fleet.Accepted == nil:
+		return rootUsePlan{}, errUnfinishedInit
+	case fleet == nil || fleet.Accepted == nil:
+		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster", joinSteps("ssh-keyflow fleet root use <private-key-file>")...)
 	}
 	private, err := filepath.Abs(expandPath(options.Home, options.Target))
 	if err != nil {
 		return rootUsePlan{}, err
 	}
 	public := private + ".pub"
-	key, err := readPublicKeyFile(public)
+	key, err := readPublicKeyFile(public, "here, with a key whose .pub file holds its public key: ssh-keyflow fleet root use <private-key-file>")
 	if err != nil {
 		return rootUsePlan{}, err
 	}
@@ -418,7 +422,7 @@ func (plan rootUsePlan) describe(output io.Writer) error {
 		oldRoot, oldPath = plan.previous.Fingerprint, plan.previous.PrivatePath+" (+ .pub)"
 		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until ssh-keyflow fleet root retire %s.", plan.previous.Fingerprint, plan.previous.Fingerprint))
 	} else {
-		text.closing = append(text.closing, "This node becomes an admin node: ssh-keyflow fleet sign, ssh-keyflow fleet add, ssh-keyflow fleet remove and ssh-keyflow fleet root add or retire sign with this key; ssh-keyflow fleet sync accepts other admin nodes' newer versions.")
+		text.closing = append(text.closing, "This node becomes an admin node. These commands then sign with this key: ssh-keyflow fleet sign, ssh-keyflow fleet add, ssh-keyflow fleet remove, ssh-keyflow fleet approve, ssh-keyflow fleet root add, ssh-keyflow fleet root retire and ssh-keyflow fleet publish-url set. ssh-keyflow fleet sync accepts other admin nodes' newer versions.")
 	}
 	text.sections = []textout.Section{{Title: "Signing key", Lines: textout.Fields(
 		textout.Field{Label: "Root", Value: textout.Change(oldRoot, plan.key.Fingerprint)},

@@ -33,6 +33,8 @@ func (plan planText) write(output io.Writer) error {
 type planField struct {
 	label  string
 	values []string
+	// list is set for keys: a change shows one value per line on each side.
+	list bool
 }
 
 // shownFields lists fields one value per line; the later values of a list
@@ -61,7 +63,8 @@ func (field planField) lines() []textout.Field {
 }
 
 // changedFields lists the fields of a replacement: a changed field as
-// old -> new (a list joined by ", "), an unchanged one as in shownFields.
+// old -> new, or for a list one value per line on each side, and an unchanged
+// one as in shownFields.
 // Both lists have the same labels in the same order.
 func changedFields(before, after []planField) []string {
 	var list []textout.Field
@@ -69,6 +72,10 @@ func changedFields(before, after []planField) []string {
 		old := before[index]
 		if slices.Equal(old.values, field.values) {
 			list = append(list, field.lines()...)
+			continue
+		}
+		if field.list {
+			list = append(list, textout.ChangedList(field.label, old.values, field.values)...)
 			continue
 		}
 		list = append(list, textout.Field{Label: field.label, Value: textout.Change(joined(old.values), joined(field.values))})
@@ -81,9 +88,9 @@ func changedFields(before, after []planField) []string {
 // account ("" when not known).
 func planNodeFields(node roster.Node, listed listedFields, common string) []planField {
 	fields := []planField{
-		{"Name", []string{node.Name}},
-		{"ID", []string{node.ID}},
-		{"Roles", []string{strings.Join(node.Roles, ",")}},
+		{label: "Name", values: []string{node.Name}},
+		{label: "ID", values: []string{node.ID}},
+		{label: "Roles", values: []string{strings.Join(node.Roles, ",")}},
 	}
 	if listed.remote {
 		var account, port []string
@@ -93,11 +100,13 @@ func planNodeFields(node roster.Node, listed listedFields, common string) []plan
 		} else if node.LoginAccount != "" {
 			account = []string{node.LoginAccount}
 		}
-		fields = append(fields, planField{"Addresses", addressValues(node.Addresses)}, planField{"Port", port}, planField{"Login account", account})
+		fields = append(fields, planField{label: "Addresses", values: addressValues(node.Addresses)}, planField{label: "Port", values: port}, planField{label: "Login account", values: account})
 	}
-	fields = append(fields, planField{"Client keys", keyFingerprints(node.ClientKeys, false)})
+	if listed.clientKeys {
+		fields = append(fields, planField{label: "Client keys", values: keyFingerprints(node.ClientKeys, false), list: true})
+	}
 	if listed.hostKeys {
-		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
+		fields = append(fields, planField{label: "Host keys", values: keyFingerprints(node.HostKeys, true), list: true})
 	}
 	return fields
 }
@@ -105,14 +114,14 @@ func planNodeFields(node roster.Node, listed listedFields, common string) []plan
 // nodeSection shows a roster node with common login account common under
 // title.
 func nodeSection(title string, node roster.Node, common string) textout.Section {
-	listed := listedFields{}.with(node.Roles, node.HostKeys)
+	listed := listedFields{}.with(node.Roles, node.ClientKeys, node.HostKeys)
 	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node, listed, common))}
 }
 
 // replacedNodeSection shows the replacement of a roster node under title;
 // each side shows its roster's common login account.
 func replacedNodeSection(title string, before, after roster.Node, commonBefore, commonAfter string) textout.Section {
-	listed := listedFields{}.with(before.Roles, before.HostKeys).with(after.Roles, after.HostKeys)
+	listed := listedFields{}.with(before.Roles, before.ClientKeys, before.HostKeys).with(after.Roles, after.ClientKeys, after.HostKeys)
 	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before, listed, commonBefore), planNodeFields(after, listed, commonAfter))}
 }
 

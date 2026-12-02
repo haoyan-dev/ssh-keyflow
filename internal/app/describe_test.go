@@ -67,7 +67,7 @@ func TestPlanNodeSectionsListRemoteFieldsOnlyForTheRemoteRole(t *testing.T) {
 	}
 
 	want := []string{"Addresses      phone.lan, 10.0.0.7 -> (none)", "Port           22 -> (none)",
-		"Login account  admin (the fleet's common account) -> (none)", "Host keys      " + fingerprint + " -> (none)"}
+		"Login account  admin (the fleet's common account) -> (none)", "Host keys      old  " + fingerprint + "\n               new  (none)"}
 	replaced := strings.Join(replacedNodeSection("Replaces node phone", remote, client, "admin", "admin").Lines, "\n")
 	for _, line := range want {
 		if !strings.Contains(replaced, line) {
@@ -87,7 +87,7 @@ func TestLostChangesRefusalFollowsWhatDiffers(t *testing.T) {
 
 	text := lostChangesRefusal("forked", mine, published).Error()
 	want := "forked\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
-		"  2. then check the common login account listed below: only ssh-keyflow fleet init --login-account <name> sets it, when a fleet starts; no command changes it in this fleet\n" +
+		"  2. then, here: compare the common login account listed below with the other admin node's\n" +
 		"\nCommon login account\n  admin -> ops"
 	if text != want {
 		t.Fatalf("account only:\n%s\nwant:\n%s", text, want)
@@ -96,7 +96,7 @@ func TestLostChangesRefusalFollowsWhatDiffers(t *testing.T) {
 	published.Nodes = nil
 	text = lostChangesRefusal("forked", mine, published).Error()
 	for _, line := range []string{"  2. then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)\n",
-		"  3. then check the common login account listed below:", "\nOnly in this node's version 7: node desk (", "\nCommon login account\n  admin -> ops"} {
+		"  3. then, here: compare the common login account listed below with the other admin node's\n", "\nOnly in this node's version 7: node desk (", "\nCommon login account\n  admin -> ops"} {
 		if !strings.Contains(text, line) {
 			t.Fatalf("nodes and account lack %q:\n%s", line, text)
 		}
@@ -119,4 +119,87 @@ func testHostKey(seed byte) string {
 	blob = append(blob, 0, 0, 0, 32)
 	blob = append(blob, bytes.Repeat([]byte{seed}, 32)...)
 	return "ssh-ed25519 " + base64.StdEncoding.EncodeToString(blob)
+}
+
+// A key rotation shows one key per line on each side; unchanged keys and
+// addresses stay as they are.
+func TestReplacedNodeSectionShowsOneKeyPerLine(t *testing.T) {
+	before := roster.Node{ID: "node-" + strings.Repeat("aa", 16), Name: "desk", Roles: []string{"client", "remote"},
+		Addresses: []string{"desk.lan"}, ClientKeys: []string{testHostKey(1), testHostKey(2)}, HostKeys: []string{testHostKey(3)}}
+	after := before
+	after.ClientKeys, after.Addresses = []string{testHostKey(4)}, []string{"desk.lan", "10.0.0.7"}
+	got := strings.Join(replacedNodeSection("Replaces node desk", before, after, "admin", "admin").Lines, "\n")
+	want := strings.Join([]string{
+		"Name           desk",
+		"ID             " + before.ID,
+		"Roles          client,remote",
+		"Addresses      desk.lan -> desk.lan, 10.0.0.7",
+		"Port           22",
+		"Login account  admin (the fleet's common account)",
+		"Client keys    old  " + describeKey(testHostKey(1), false),
+		"                    " + describeKey(testHostKey(2), false),
+		"               new  " + describeKey(testHostKey(4), false),
+		"Host keys      " + describeKey(testHostKey(3), true),
+	}, "\n")
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A node lists Client keys when it has the client role or client keys, in
+// plans and in fleet show alike.
+func TestClientKeysAreListedForTheClientRoleOrKeys(t *testing.T) {
+	remote := roster.Node{ID: "node-" + strings.Repeat("aa", 16), Name: "vps", Roles: []string{"remote"}, Addresses: []string{"vps.lan"}}
+	keyed, client := remote, remote
+	keyed.ClientKeys = []string{testHostKey(1)}
+	client.Roles = []string{"client"}
+	for name, example := range map[string]struct {
+		node roster.Node
+		want bool
+	}{"remote only": {remote, false}, "remote with a client key": {keyed, true}, "client without keys": {client, true}} {
+		plan := strings.Join(nodeSection("Adds node", example.node, "admin").Lines, "\n")
+		show := strings.Join(shownFields(rosterNodeFields(roster.Roster{LoginAccount: "admin"}, example.node)), "\n")
+		if strings.Contains(plan, "Client keys") != example.want || strings.Contains(show, "Client keys") != example.want {
+			t.Fatalf("%s:\n%s\n\n%s", name, plan, show)
+		}
+	}
+	dropped := strings.Join(replacedNodeSection("Replaces node", client, remote, "admin", "admin").Lines, "\n")
+	if !strings.Contains(dropped, "Client keys    (none)") {
+		t.Fatalf("a dropped client role lists Client keys:\n%s", dropped)
+	}
+}
+
+// fleet show and node show give an own account equal to the common one as
+// the common one; a plan still shows setting it as a change.
+func TestShownAccount(t *testing.T) {
+	for _, example := range []struct{ own, common, want string }{
+		{"", "admin", "admin (the fleet's common account)"},
+		{"admin", "admin", "admin (the fleet's common account)"},
+		{"ops", "admin", "ops"},
+		{"ops", "", "ops"},
+		{"", "", "(the fleet's common account)"},
+	} {
+		if got := shownAccount(example.own, example.common); got != example.want {
+			t.Errorf("shownAccount(%q, %q) = %q, want %q", example.own, example.common, got, example.want)
+		}
+	}
+	if accountValue("", "admin") == accountValue("admin", "admin") {
+		t.Error("a plan hides setting the common account as the own one")
+	}
+}
+
+func TestCounted(t *testing.T) {
+	for count, want := range map[int]string{0: "0 nodes", 1: "1 node", 2: "2 nodes"} {
+		if got := counted(count, "node"); got != want {
+			t.Errorf("counted(%d) = %q, want %q", count, got, want)
+		}
+	}
+}
+
+func TestMemberNoteIsEscapedWhenWritten(t *testing.T) {
+	plan := leavePlan{member: "evil\x1b[31m", signer: "the admin node"}
+	want := "Leaving does not change the roster: run ssh-keyflow fleet remove evil\\x1b[31m on the admin node so other nodes drop this node.\n"
+	if got := textout.Guidance(plan.memberNote()); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
 }

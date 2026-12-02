@@ -144,7 +144,7 @@ func ExportNode(options ExportOptions) error {
 func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Root, error) {
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
-		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb), noRosterSteps()...)
+		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb), noRosterSteps("")...)
 	}
 	root, err := acceptedSigner(*fleet)
 	if err != nil {
@@ -514,10 +514,10 @@ func (plan acceptPlan) describe(output io.Writer) error {
 	if plan.same {
 		return planText{summary: fmt.Sprintf("Roster version %d of fleet %s is already accepted; nothing to do.", received.Version, received.FleetID)}.write(output)
 	}
-	text := planText{summary: fmt.Sprintf("Accept roster version %d of fleet %s (%d nodes)", received.Version, received.FleetID, len(received.Nodes))}
+	text := planText{summary: fmt.Sprintf("Accept roster version %d of fleet %s (%s)", received.Version, received.FleetID, counted(len(received.Nodes), "node"))}
 	if plan.superseding {
-		text.summary = fmt.Sprintf("Supersede: replace this node's accepted roster version %d with version %d of fleet %s, which forks from it (%d nodes)",
-			plan.previous.Version, received.Version, received.FleetID, len(received.Nodes))
+		text.summary = fmt.Sprintf("Supersede: replace this node's accepted roster version %d with version %d of fleet %s, which forks from it (%s)",
+			plan.previous.Version, received.Version, received.FleetID, counted(len(received.Nodes), "node"))
 	}
 	// A version or common login account that changes shows as old -> new
 	// from the accepted roster.
@@ -619,7 +619,7 @@ func (plan acceptPlan) apply(_ context.Context, options FleetOptions, store *sta
 	if plan.change.any() {
 		pinned = fmt.Sprintf(" Pinned fleet roots: %s.", strings.Join(pinnedFingerprints(*document.Fleet), ", "))
 	}
-	_, err := fmt.Fprintf(options.Output, "Accepted roster version %d (%d nodes, SHA-256 %s).%s\n", plan.received.Version, len(plan.received.Nodes), document.Fleet.Accepted.SHA256, pinned)
+	_, err := fmt.Fprintf(options.Output, "Accepted roster version %d (%s, SHA-256 %s).%s\n", plan.received.Version, counted(len(plan.received.Nodes), "node"), document.Fleet.Accepted.SHA256, pinned)
 	return err
 }
 
