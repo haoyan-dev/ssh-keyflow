@@ -457,14 +457,34 @@ func TestRootUseAndSyncWithoutARoster(t *testing.T) {
 	saveFixture(t, unfinished, document)
 	home = unfinished
 	applying, _ := applyOptions(t, home, true)
+	joining, _, _ := acceptOptions(t, home, "", true)
+	joining.Input = strings.NewReader(joinCode + "\n")
 	for _, err := range []error{rootUse(), sync(), app.ApplyFleet(context.Background(), applying),
-		app.ExportFleet(app.ExportOptions{Home: home, Out: filepath.Join(home, "out"), Output: &bytes.Buffer{}})} {
+		app.ExportFleet(app.ExportOptions{Home: home, Out: filepath.Join(home, "out"), Output: &bytes.Buffer{}}),
+		app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: joining, Address: "127.0.0.1:1"})} {
 		assertRefusal(t, err, "fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
 	}
 	view, _, err := app.ShowFleet(home, 0, time.Now())
 	if want := "No accepted roster yet.\nNext:\n  1. to sign version 1, here: ssh-keyflow fleet init --login-account <name>\n"; err != nil || !view.UnfinishedInit || app.UnfinishedInitText != want {
 		t.Fatal(view, err, app.UnfinishedInitText)
 	}
+	text, err := updateNode(t, home, app.NodeUpdate{Name: strPtr("renamed")}, true)
+	if want := "updated.\nNo roster is signed yet.\nNext:\n  1. to sign version 1, here: ssh-keyflow fleet init --login-account <name>\n"; err != nil || !strings.HasSuffix(text, want) {
+		t.Fatal(text, err)
+	}
+}
+
+// A node that does not sign is told how the admin node signs its change, and
+// for another signing command to run it on the admin node.
+func TestSigningCommandsOnAMember(t *testing.T) {
+	home := leaveFixture(t, true, false, false, "")
+	options, _, _ := fleetOptions(home, newKeygenRunner(t, always("unused")), true)
+	options.Confirm = noPrompt(t)
+	assertRefusal(t, app.SignFleet(context.Background(), options), "this node has no fleet root key; only the admin node signs",
+		append([]string{"here: ssh-keyflow node export --out <dir>"}, addedByAdmin...)...)
+	options.Target = "peer"
+	assertRefusal(t, app.RemoveNode(context.Background(), options), "this node has no fleet root key; only the admin node signs",
+		"on the admin node: rerun the same command")
 }
 
 // Accepting a version that retires this node's signing key says so last,

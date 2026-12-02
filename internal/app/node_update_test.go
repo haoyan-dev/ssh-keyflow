@@ -292,8 +292,8 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 		"  3. or, without fleet approve, here: ssh-keyflow node export --out <dir>\n"+
 		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n"+
 		"  5. then, either way, on the admin node: ssh-keyflow fleet export --out <dir>\n"+
-		"  6. then, on the other nodes, and here after fleet add: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)\n"+
-		"  7. then, on the same nodes: ssh-keyflow fleet apply\n") ||
+		"  6. then, on the nodes without the new version: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)\n"+
+		"  7. then, on every node: ssh-keyflow fleet apply\n") ||
 		strings.Contains(text, "fleet sign") {
 		t.Fatal(text, err)
 	}

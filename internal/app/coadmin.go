@@ -168,8 +168,9 @@ func checkOlderPublished(home string, published roster.Roster, digest string, ac
 
 // lostChangesRefusal refuses signing on top of this node's version mine
 // while another admin node's version published, two or more behind, has
-// changes it would lose. The steps follow what differs: the nodes, the
-// common login account or both; with neither, the section says that no
+// changes it would lose. The sections list what differs: the nodes, the
+// common login account or both; node differences also add a step to redo
+// them. With neither, the section says that no
 // node change is lost.
 func lostChangesRefusal(reason string, mine, published roster.Roster) error {
 	steps := []string{"publish it there: ssh-keyflow fleet export --out <dir>"}
@@ -179,7 +180,9 @@ func lostChangesRefusal(reason string, mine, published roster.Roster) error {
 	}
 	if mine.LoginAccount != published.LoginAccount {
 		differences = append(differences, textout.Section{Title: "Common login account",
-			Lines: []string{textout.Change(mine.LoginAccount, published.LoginAccount)}})
+			Lines: textout.Fields(
+				textout.Field{Label: fmt.Sprintf("This node's version %d", mine.Version), Value: mine.LoginAccount},
+				textout.Field{Label: fmt.Sprintf("Published version %d", published.Version), Value: published.LoginAccount})})
 	}
 	if len(differences) == 0 {
 		differences = lostSections(mine, published)

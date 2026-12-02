@@ -263,9 +263,10 @@ func TestFleetInitResumesAfterFailedSignature(t *testing.T) {
 	// The admin node finishes init; it never accepts a roster in its place.
 	accept, _, _ := fleetOptions(home, runner, true)
 	accept.Dir, accept.MaxAge, accept.Confirm = rosterDir(t, newSigner(t), testRoster(t, 1, now()), fleet.Roots[0].PublicKey+"\n"), 30*24*time.Hour, noPrompt(t)
-	if err := app.AcceptFleet(context.Background(), accept); err == nil || !strings.Contains(err.Error(), "fleet init is unfinished") ||
-		!bytes.Equal(read(t, statePath(home)), before) {
-		t.Fatal("fleet accept before version 1 on the admin node:", err)
+	if err := app.AcceptFleet(context.Background(), accept); !bytes.Equal(read(t, statePath(home)), before) {
+		t.Fatal("fleet accept before version 1 on the admin node changed state:", err)
+	} else {
+		assertRefusal(t, err, "fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
 	}
 	options, _, _ = fleetOptions(home, runner, true)
 	if err := app.InitFleet(context.Background(), options); err == nil || !bytes.Equal(read(t, statePath(home)), before) {

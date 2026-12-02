@@ -202,6 +202,8 @@ func rosterReminder(fleet *state.Fleet) string {
 	switch {
 	case fleet == nil:
 		return ""
+	case unfinishedInit(fleet):
+		return textout.Guidance("No roster is signed yet.", finishInitStep)
 	case fleet.IsAdmin():
 		return textout.Guidance("The roster is not changed.",
 			"here: ssh-keyflow fleet sign",
@@ -215,8 +217,8 @@ func rosterReminder(fleet *state.Fleet) string {
 			"or, without fleet approve, here: ssh-keyflow node export --out <dir>",
 			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
 			"then, either way, on the admin node: ssh-keyflow fleet export --out <dir>",
-			"then, on the other nodes, and here after fleet add: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
-			"then, on the same nodes: ssh-keyflow fleet apply")
+			"then, on the nodes without the new version: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
+			"then, on every node: ssh-keyflow fleet apply")
 	}
 }
 

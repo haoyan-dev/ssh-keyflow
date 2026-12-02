@@ -150,7 +150,7 @@ func (plan syncPlan) apply(ctx context.Context, options FleetOptions, store *sta
 // (sync never pins). An admin node syncs another admin node's newer version.
 func syncable(document state.State) error {
 	switch fleet := document.Fleet; {
-	case fleet.IsAdmin() && fleet.Accepted == nil:
+	case unfinishedInit(fleet):
 		return errUnfinishedInit
 	case fleet == nil || fleet.Accepted == nil:
 		return textout.Refuse("this node pins no fleet", joinSteps("ssh-keyflow fleet sync <url>")...)

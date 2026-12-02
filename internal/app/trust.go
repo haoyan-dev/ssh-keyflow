@@ -375,7 +375,7 @@ type rootUsePlan struct {
 func (options FleetOptions) planRootUse(ctx context.Context, document state.State) (rootUsePlan, error) {
 	fleet := document.Fleet
 	switch {
-	case fleet.IsAdmin() && fleet.Accepted == nil:
+	case unfinishedInit(fleet):
 		return rootUsePlan{}, errUnfinishedInit
 	case fleet == nil || fleet.Accepted == nil:
 		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster", joinSteps("ssh-keyflow fleet root use <private-key-file>")...)
