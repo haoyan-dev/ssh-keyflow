@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 Published: 2026-12-02T08:22:36Z, release workflow run 46839174206, tag
-`v0.17.0` → `6803348a9f12d0c89f7ca16f868e6858fa2b1d26`; audit PR pending
+`v0.17.0` → `6803348a9f12d0c89f7ca16f868e6858fa2b1d26`; audit PR #79 merged as `7ceb6ed`
 Previous release: v0.16.0 (tag `v0.16.0`,
 `b4d00a5cb6b785a5e60e67eabb8eb3041edf7489`)
 Tested source: `f9638e715b8ddf1547b3e812806726b9a78ff282`
