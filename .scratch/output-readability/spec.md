@@ -1,8 +1,8 @@
 # Output readability: polish the human-readable output
 
-Status: needs-triage
+Status: ready-for-agent
 Branch: not started
-Target release: undecided
+Target release: a MINOR after the node update, fleet join update and fleet serve work (text output changes are called out in the release notes)
 
 ## Background (2026-12-02)
 
@@ -38,33 +38,51 @@ session:
   change that must be assessed under the versioning policy.
 - Warnings and notices go to stderr; that split stays.
 
-## Open questions
+## Decisions from the user (2026-12-02)
 
-- Scope: which commands first? Candidates: `fleet show`, `node show`,
-  the plans of state-changing commands (`node set`, `fleet add`,
-  `fleet accept`, `fleet apply`), refusals and guidance messages, and
+- **Scope: all four areas.** `fleet show` and `node show`; the plans of
+  every state-changing command; refusals and guidance messages; and
   `keys list`.
-- Style: aligned `Label: value` sections, tables for node lists, a
-  "This node" marker, and an "SSH aliases" or "Can connect to" summary?
-- Errors: split refusals into a one-line reason plus numbered next steps?
-- Colour or symbols: none (current), or colour only on a terminal with
-  `NO_COLOR` respected?
-- Is the text output of `show`/`list` commands a stable contract that
-  scripts may parse, or only the JSON? This decides whether the change
-  is compatible.
-- Do the guides' sample outputs (ja, en, zh-CN) need updating in the
-  same change?
+- **Style: sections and tables.** Titled sections with aligned
+  `Label  value` lines, node and key lists as aligned tables, `*`
+  marking this node, and an "SSH aliases on this node" section in
+  `fleet show`. Plain ASCII.
+- **No colour.** Layout alone carries the structure.
+- **Text output is for people.** The contract states that scripts rely
+  only on `--json` output, exit codes and `keys public`; the text of
+  other output may change in a MINOR release, called out in the release
+  notes. The contract's wording about the `Publish URL:` line and the
+  `keys list` table is relaxed to describe content, not exact form.
 
-## Acceptance criteria (draft)
+## Style rules (defaults made in this spec)
 
-1. The chosen commands follow one documented output style.
-2. `fleet show` makes this node, each node's roles, and the resulting
-   `ssh <name>` aliases visible at a glance.
-3. Refusals state the reason first and list the next commands on
-   separate lines.
-4. JSON output is byte-for-byte unchanged; contract-specified text lines
-   are kept or changed with a recorded compatibility decision.
-5. Tests pin the new output; guides and the contract are updated.
+- **Full values.** Fingerprints, fleet IDs, node IDs and key IDs are
+  never shortened: users compare them before typing `yes`.
+- **Sections.** A title line at column 0, then content indented by two
+  spaces, with one blank line between sections. `Label  value` lines in a
+  section align their values on the longest label.
+- **Tables.** A header row in capitals, columns separated by at least
+  two spaces and aligned by character count; `*` in a leading marker
+  column marks this node. An empty table prints `(none)`.
+- **`fleet show`.** Sections: Fleet (ID, version, age, SHA-256, login
+  account, publish URL), Roots, Nodes (NAME, ROLES, ADDRESSES, and the
+  node ID on a second line or column), then "SSH aliases on this node
+  (after fleet apply)" with `ssh <name>  -> <user>@<host>:<port>` per
+  other remote, or a line saying there are none and why (no other
+  remote, or this node lacks the client role). Keys follow per node.
+- **`node show`.** Sections for the description and each role; a node
+  without the remote role says other nodes cannot connect to it and
+  names `node update --roles … --addresses …`.
+- **Plans.** A one-line summary, then sections; a replacement shows
+  each changed field as `old -> new` and unchanged fields once. The
+  "Only … changes" line and the `Type yes …` prompt come last.
+- **Refusals and guidance.** The first line is the reason. Next steps
+  follow under `Next:` as numbered lines, one command each. Exit codes
+  do not change.
+- **Unchanged.** JSON output byte for byte, exit codes, the stderr /
+  stdout split, `keys public`, and the confirmation word `yes`.
+- **Guides.** Sample outputs in the guides (ja, en, zh-CN) are updated
+  in the same change.
 
 ## Related
 
