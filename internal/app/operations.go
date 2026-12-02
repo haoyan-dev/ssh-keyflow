@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 var ErrCancelled = errors.New("cancelled; no further changes made")
@@ -139,7 +140,8 @@ func (request Request) checkTargets(document state.State) error {
 			return err
 		}
 		if document.Node != nil && slices.Contains(document.Node.ClientKeyIDs, document.Keys[index].ID) {
-			return fmt.Errorf("managed key %q is this node's client key; change it with node set first", document.Keys[index].Name)
+			return textout.Refuse(fmt.Sprintf("managed key %q is this node's client key", document.Keys[index].Name),
+				"change it first: ssh-keyflow node set")
 		}
 		return nil
 	case "resume":

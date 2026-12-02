@@ -13,6 +13,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // rename moves a root key file out of fleet/; tests replace it to fail a move.
@@ -119,14 +120,16 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 	remove.Remove, remove.OverwriteEdited, remove.MaxAge = true, false, 0
 	applied, err := remove.planApply(document)
 	if err != nil {
-		return leavePlan{}, fmt.Errorf("fleet apply --remove cannot plan the removal of this node's fleet entries: %w; nothing was saved", err)
+		return leavePlan{}, textout.Wrapf("fleet apply --remove cannot plan the removal of this node's fleet entries: %w; nothing was saved", err)
 	}
 	if !applied.settled() {
 		paths := make([]string, 0, len(applied.files))
 		for _, change := range applied.files {
 			paths = append(paths, change.Before.Path)
 		}
-		return leavePlan{}, fmt.Errorf("fleet apply output is still in %s; run fleet apply --remove first, then fleet leave; nothing was saved", strings.Join(paths, ", "))
+		return leavePlan{}, textout.Refuse(fmt.Sprintf("fleet apply output is still in %s; nothing was saved", strings.Join(paths, ", ")),
+			"ssh-keyflow fleet apply --remove",
+			"ssh-keyflow fleet leave")
 	}
 	plan.notes = applied.notes
 
@@ -140,8 +143,10 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		otherRoot := slices.ContainsFunc(fleet.Roots, func(root state.Root) bool { return root.Fingerprint != key.Fingerprint })
 		if others && !otherRoot {
 			if !options.AbandonFleet {
-				return leavePlan{}, fmt.Errorf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; "+
-					"add a root with fleet root add and run fleet root use on another node first, or rerun with --abandon-fleet; nothing was saved", fleet.ID, current.Version)
+				return leavePlan{}, textout.Refuse(fmt.Sprintf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; nothing was saved", fleet.ID, current.Version),
+					"ssh-keyflow fleet root add <public-key-file>",
+					"on another node: ssh-keyflow fleet root use <private-key-file>",
+					"or rerun with --abandon-fleet")
 			}
 			plan.abandoned = true
 		}

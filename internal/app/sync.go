@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // maxRedirects is the most redirects fleet sync follows for one file.
@@ -149,7 +150,10 @@ func (plan syncPlan) apply(ctx context.Context, options FleetOptions, store *sta
 // (sync never pins). An admin node syncs another admin node's newer version.
 func syncable(document state.State) error {
 	if fleet := document.Fleet; fleet == nil || fleet.Accepted == nil {
-		return fmt.Errorf("this node pins no fleet; run fleet join or fleet accept once, then fleet sync")
+		return textout.Refuse("this node pins no fleet",
+			"once: ssh-keyflow fleet join <host[:port]>",
+			"or once: ssh-keyflow fleet accept <dir>",
+			"then: ssh-keyflow fleet sync <url>")
 	}
 	return nil
 }

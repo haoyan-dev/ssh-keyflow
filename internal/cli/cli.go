@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"ssh-keyflow/internal/app"
+	"ssh-keyflow/internal/textout"
 )
 
 type Options struct {
@@ -184,7 +185,9 @@ func terminal(input io.Reader) bool {
 }
 
 // errNoConfirmationTerminal refuses a change whose confirmation no terminal can give.
-var errNoConfirmationTerminal = errors.New("this operation requires a real terminal for explicit confirmation; --dry-run needs none")
+var errNoConfirmationTerminal = textout.Refuse("this operation requires a real terminal for explicit confirmation",
+	"rerun it in a real terminal",
+	"or rerun it with --dry-run, which needs no terminal")
 
 // requireConfirmationTerminal is the RequireTerminal hook of a command that
 // asks for a terminal only once a change needs a prompt.

@@ -19,6 +19,7 @@ import (
 	"ssh-keyflow/internal/pake"
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Join protocol defaults (fleet join spec, phase 3).
@@ -94,13 +95,15 @@ func listsNode(nodes []roster.Node, id string) bool {
 	return slices.ContainsFunc(nodes, func(node roster.Node) bool { return node.ID == id })
 }
 
-// refusalReason is the first line of err, the part sent to the new node.
+// refusalReason is the part of err sent to the new node: its first line and,
+// for a refusal, its next steps, without detail lines. The joining node
+// prints the steps under its own reason (textout.ParseGuidance).
 func refusalReason(err error) string {
 	if errors.Is(err, ErrCancelled) {
 		return "the admin declined"
 	}
-	reason, _, _ := strings.Cut(err.Error(), "\n")
-	return reason
+	reason, steps := textout.Steps(err)
+	return textout.GuidanceError(reason, steps...).Error()
 }
 
 // handshakeError names the cause of a failed handshake for this side's user.
@@ -109,7 +112,7 @@ func handshakeError(ctx context.Context, err error) error {
 		return ctx.Err()
 	}
 	if errors.Is(err, pake.ErrWrongCode) {
-		return fmt.Errorf("wrong code; start fleet approve again for a new code")
+		return textout.Refuse("wrong code", "for a new code, start fleet approve again: ssh-keyflow fleet approve")
 	}
 	return fmt.Errorf("join handshake failed: %w", err)
 }
@@ -232,7 +235,7 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 	signed, err := options.approve(ctx, document.Fleet.ID, request)
 	if err != nil {
 		if sendErr := sendJSON(channel, joinDecision{Refused: refusalReason(err)}); sendErr != nil {
-			return fmt.Errorf("%w; the refusal could not be sent: %w", err, sendErr)
+			return textout.Wrapf("%w; the refusal could not be sent: %w", err, sendErr)
 		}
 		return err
 	}
@@ -243,7 +246,14 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 	}
 	if err := sendJSON(channel, joinDecision{Roster: base64.StdEncoding.EncodeToString([]byte(fleet.Accepted.Roster)),
 		Signature: base64.StdEncoding.EncodeToString([]byte(fleet.Accepted.Signature)), Root: root.PublicKey}); err != nil {
-		return fmt.Errorf("roster version %d is signed, but sending it failed: %w; give the node fleet export output and run fleet accept there", fleet.Accepted.Version, err)
+		return &textout.Refusal{
+			Reason: fmt.Sprintf("roster version %d is signed, but sending it failed: %v", fleet.Accepted.Version, err),
+			Steps: []string{
+				"here: ssh-keyflow fleet export --out <dir>",
+				"on the node, with a copy of the directory: ssh-keyflow fleet accept <dir>",
+			},
+			Err: err,
+		}
 	}
 	var result joinResult
 	var report string
@@ -281,7 +291,8 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 // before any plan is shown.
 func (options JoinOptions) approve(ctx context.Context, fleetID string, request joinRequest) (state.State, error) {
 	if request.FleetID != "" && request.FleetID != fleetID {
-		return state.State{}, fmt.Errorf("the joining node pins another fleet (%s, not %s); to join fleet %s, run fleet leave on the joining node first", request.FleetID, fleetID, fleetID)
+		return state.State{}, textout.Refuse(fmt.Sprintf("the joining node pins another fleet (%s, not %s)", request.FleetID, fleetID),
+			fmt.Sprintf("on the joining node, to join fleet %s: ssh-keyflow fleet leave", fleetID))
 	}
 	data, err := base64.StdEncoding.DecodeString(request.Node)
 	if err != nil || len(data) == 0 {
@@ -311,7 +322,9 @@ func (options JoinOptions) approve(ctx context.Context, fleetID string, request 
 	}
 	signed, err := roster.Parse([]byte(document.Fleet.Accepted.Roster))
 	if err != nil || !listsNode(signed.Nodes, file.Node.ID) {
-		return state.State{}, fmt.Errorf("the accepted roster changed while signing and does not list the new node; check fleet show, then run fleet approve again")
+		return state.State{}, textout.Refuse("the accepted roster changed while signing and does not list the new node",
+			"ssh-keyflow fleet show",
+			"ssh-keyflow fleet approve")
 	}
 	return document, nil
 }
@@ -375,7 +388,7 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	pinned := ""
 	if fleet := document.Fleet; fleet != nil {
 		if fleet.IsAdmin() {
-			return fmt.Errorf("this node signs fleet %s; change its own entry with fleet sign instead of fleet join", fleet.ID)
+			return textout.Refuse(fmt.Sprintf("this node signs fleet %s", fleet.ID), "change its own entry instead of fleet join: ssh-keyflow fleet sign")
 		}
 		pinned = fleet.ID
 	}
@@ -422,12 +435,23 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	var decision joinDecision
 	if err := receiveJSON(channel, decisionTimeout, &decision); err != nil {
 		if pinned != "" && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
-			return fmt.Errorf("the admin node closed the connection without a decision (%w); if it runs a version before v0.17.0, it cannot read an update of a joined node: upgrade it, or update this node's entry with node export here, fleet add on the admin node, then fleet export and fleet accept; nothing was changed", err)
+			return &textout.Refusal{
+				Reason: fmt.Sprintf("the admin node closed the connection without a decision (%v); if it runs a version before v0.17.0, it cannot read an update of a joined node; nothing was changed", err),
+				Steps: []string{
+					"upgrade the admin node",
+					"or update this node's entry, here: ssh-keyflow node export --out <dir>",
+					"on the admin node: ssh-keyflow fleet add <dir>",
+					"on the admin node: ssh-keyflow fleet export --out <dir>",
+					"here: ssh-keyflow fleet accept <dir>",
+				},
+				Err: err,
+			}
 		}
 		return err
 	}
 	if decision.Refused != "" {
-		return fmt.Errorf("the admin node refused this node: %s; nothing was changed", decision.Refused)
+		reason, steps := textout.ParseGuidance(decision.Refused)
+		return textout.Refuse(fmt.Sprintf("the admin node refused this node: %s; nothing was changed", reason), steps...)
 	}
 	acceptErr := options.acceptJoined(ctx, node.ID, pinned, decision)
 	if err := sendJSON(channel, joinResult{Accepted: acceptErr == nil}); err != nil && acceptErr == nil {
@@ -475,8 +499,8 @@ func (options JoinOptions) acceptJoined(ctx context.Context, id, pinned string, 
 		if pinned != "" {
 			// Checked before the signature, to name the remedy.
 			if received, err := roster.Parse(data); err == nil && received.FleetID != pinned {
-				return nil, fmt.Errorf("the admin node sent a roster of fleet %s, but this node pins fleet %s; rejected. To join fleet %s, run fleet leave first; nothing was changed",
-					received.FleetID, pinned, received.FleetID)
+				return nil, textout.Refuse(fmt.Sprintf("the admin node sent a roster of fleet %s, but this node pins fleet %s; rejected; nothing was changed", received.FleetID, pinned),
+					fmt.Sprintf("to join fleet %s: ssh-keyflow fleet leave", received.FleetID))
 			}
 		}
 		plan, err := fleet.planAccept(ctx, document, workspace)
@@ -502,12 +526,16 @@ func joinTrustChange(data []byte, document state.State, trust trustChangeError) 
 	if received, err := roster.Parse(data); err == nil {
 		version = fmt.Sprintf("version %d", received.Version)
 	}
-	source := "with fleet export on the admin node"
+	source := "get the files, on the admin node: ssh-keyflow fleet export --out <dir>"
 	if accepted := document.Fleet.Accepted; accepted != nil {
 		if current, err := roster.Parse([]byte(accepted.Roster)); err == nil && current.PublishURL != "" {
-			source += fmt.Sprintf(", or download %s, %s and %s from %s once it is published", rosterFile, signatureFile, rootFile, current.PublishURL)
+			source += fmt.Sprintf(" (or download %s, %s and %s from %s into <dir> once it is published)", rosterFile, signatureFile, rootFile, current.PublishURL)
 		}
 	}
-	return fmt.Errorf("the admin node signed roster %s, but fleet join never accepts a version that needs fleet accept %s: %w\nGet the files %s, then run fleet accept %s <dir> here; nothing was changed",
-		version, trust.flag, trust.err, source, trust.flag)
+	reason, steps := textout.Steps(trust.err)
+	return &textout.Refusal{
+		Reason: fmt.Sprintf("the admin node signed roster %s, but fleet join never accepts a version that needs fleet accept %s: %s; nothing was changed", version, trust.flag, reason),
+		Steps:  append([]string{source}, steps...),
+		Err:    trust.err,
+	}
 }

@@ -374,7 +374,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	member := tempHome(t)
 	options, _, _ = fleetOptions(member, runner, true)
 	options.Dir = nodeDir(t, desk)
-	if err := app.AddNode(context.Background(), options); err == nil || !strings.Contains(err.Error(), "run fleet init") {
+	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. on the admin node: ssh-keyflow fleet init" {
 		t.Fatal("fleet add without a fleet:", err)
 	}
 }
@@ -382,7 +382,7 @@ func TestFleetAddRefusals(t *testing.T) {
 func TestExportsRefuseAndNeverInitializeStorage(t *testing.T) {
 	home := tempHome(t)
 	out := filepath.Join(t.TempDir(), "out")
-	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "run node set first") {
+	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. ssh-keyflow node set" {
 		t.Fatal("node export without a node:", err)
 	}
 	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "no accepted roster") {

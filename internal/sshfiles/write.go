@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"ssh-keyflow/internal/textout"
 )
 
 // BackupSuffix names the copy of a file's previous content beside it.
@@ -84,7 +86,7 @@ func Commit(change Change) error {
 		return err
 	}
 	if current.Exists != change.Before.Exists || !bytes.Equal(current.Data, change.Before.Data) {
-		return fmt.Errorf("requires review: %s changed after the plan was shown; nothing more was written, rerun fleet apply", path)
+		return textout.Refuse(fmt.Sprintf("requires review: %s changed after the plan was shown; nothing more was written", path), "ssh-keyflow fleet apply")
 	}
 	directory := filepath.Dir(path)
 	if change.Delete() && !current.Exists {

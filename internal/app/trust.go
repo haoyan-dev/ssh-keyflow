@@ -15,6 +15,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Fleet sync phase 5: the roster carries the fleet roots, pins follow each
@@ -206,7 +207,7 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 	return runEdit(ctx, options, func(document state.State, current roster.Roster, _ state.Root) (rosterEdit, error) {
 		index := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return node.ID == options.Target || node.Name == options.Target })
 		if index < 0 {
-			return rosterEdit{}, fmt.Errorf("roster version %d has no node named or identified %q; check fleet show", current.Version, options.Target)
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("roster version %d has no node named or identified %q", current.Version, options.Target), "ssh-keyflow fleet show")
 		}
 		node := current.Nodes[index]
 		if document.Node != nil && node.ID == document.Node.ID {
@@ -236,7 +237,8 @@ func AddRoot(ctx context.Context, options FleetOptions) error {
 		case slices.Contains(set, key.Text):
 			return rosterEdit{}, fmt.Errorf("root %s is already a root of fleet %s", key.Fingerprint, current.FleetID)
 		case len(set) >= roster.MaxRoots:
-			return rosterEdit{}, fmt.Errorf("fleet %s already has %d roots, the most a roster lists; retire one first", current.FleetID, roster.MaxRoots)
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("fleet %s already has %d roots, the most a roster lists", current.FleetID, roster.MaxRoots),
+				"retire one first: ssh-keyflow fleet root retire <fingerprint>")
 		}
 		text := fmt.Sprintf("Adds root %s. Every node that accepts this version pins it; this node keeps signing with root %s.\n"+
 			"Compare the fingerprint with ssh-keygen -lf on the machine that holds its private key before typing yes.\n", key.Fingerprint, signing.Fingerprint)
@@ -255,9 +257,10 @@ func RetireRoot(ctx context.Context, options FleetOptions) error {
 		})
 		switch {
 		case index < 0:
-			return rosterEdit{}, fmt.Errorf("root %s is not a root of fleet %s; check fleet show", options.Target, current.FleetID)
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("root %s is not a root of fleet %s", options.Target, current.FleetID), "ssh-keyflow fleet show")
 		case options.Target == signing.Fingerprint:
-			return rosterEdit{}, fmt.Errorf("root %s signs on this node; run fleet root use with another root's private key first", signing.Fingerprint)
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("root %s signs on this node", signing.Fingerprint),
+				"first, with another root's private key: ssh-keyflow fleet root use <private-key-file>")
 		}
 		text := fmt.Sprintf("Retires root %s. Every node that accepts this version unpins it; a roster it signs is then rejected.\n", options.Target)
 		return rosterEdit{next: current.WithRoots(slices.Delete(set, index, index+1), signing.PublicKey), text: text, action: "retire root " + options.Target}, nil
@@ -369,7 +372,9 @@ type rootUsePlan struct {
 func (options FleetOptions) planRootUse(ctx context.Context, document state.State) (rootUsePlan, error) {
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
-		return rootUsePlan{}, fmt.Errorf("this node has accepted no fleet roster; run fleet join or fleet accept first")
+		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster",
+			"ssh-keyflow fleet join <host[:port]>",
+			"or: ssh-keyflow fleet accept <dir>")
 	}
 	private, err := filepath.Abs(expandPath(options.Home, options.Target))
 	if err != nil {
@@ -381,7 +386,8 @@ func (options FleetOptions) planRootUse(ctx context.Context, document state.Stat
 		return rootUsePlan{}, err
 	}
 	if pinIndex(fleet.Roots, key.Text) < 0 {
-		return rootUsePlan{}, fmt.Errorf("%s is root %s, which is not a pinned root of fleet %s; add it with fleet root add on the admin node first", public, key.Fingerprint, fleet.ID)
+		return rootUsePlan{}, textout.Refuse(fmt.Sprintf("%s is root %s, which is not a pinned root of fleet %s", public, key.Fingerprint, fleet.ID),
+			"on the admin node first: ssh-keyflow fleet root add <public-key-file>")
 	}
 	if info, err := os.Lstat(private); err != nil || !info.Mode().IsRegular() {
 		return rootUsePlan{}, fmt.Errorf("private key missing or not a regular file at %s", private)

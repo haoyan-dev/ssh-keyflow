@@ -10,6 +10,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // NodeUpdate holds the fields given to `node update`; a nil field was not
@@ -115,7 +116,7 @@ type NodeUpdateOptions struct {
 	RequireTerminal func() error
 }
 
-var errNoNode = errors.New("no node description; run node set first")
+var errNoNode = textout.Refuse("no node description", "ssh-keyflow node set")
 
 // updatePlan merges the update into the stored node and plans the result.
 // It reports whether the result equals the stored node.
@@ -215,12 +216,17 @@ func rosterReminder(fleet *state.Fleet) string {
 	case fleet == nil:
 		return ""
 	case fleet.IsAdmin():
-		return "The roster is not changed. Run fleet sign, then distribute the new roster " +
-			"(fleet export and fleet accept, or fleet sync) and run fleet apply on the nodes.\n"
+		return textout.Guidance("The roster is not changed.",
+			"ssh-keyflow fleet sign",
+			"ssh-keyflow fleet export --out <dir>",
+			"on the nodes: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
+			"on the nodes: ssh-keyflow fleet apply")
 	default:
-		return "The roster is not changed. Run fleet approve on the admin node and fleet join <admin> here " +
-			"(both nodes need v0.17.0 or later), or run node export here, copy the directory to the admin node, " +
-			"run fleet add there and distribute the new roster. Other nodes see the change after accepting it and running fleet apply.\n"
+		return textout.Guidance("The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.",
+			"on the admin node: ssh-keyflow fleet approve",
+			"here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)",
+			"or, instead of 1 and 2, here: ssh-keyflow node export --out <dir>",
+			"on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>, then distribute the new roster")
 	}
 }
 
