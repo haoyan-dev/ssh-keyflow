@@ -86,6 +86,25 @@ roster it receives (`join.go:404`).
    bullet in "Instead of 3 and 4") and tests are updated; `go vet ./...`,
    `go test ./...` and the docs checks pass.
 
+## Decisions made while implementing (2026-12-02)
+
+- **Admin refusal wording.** The reason is shown on both sides, so it
+  reads "the joining node pins another fleet (<id>, not <id>); to join
+  fleet <id>, run fleet leave on the joining node first" instead of
+  "this node pins another fleet; run fleet leave there first".
+- **Publish reminder.** Printed after every signed approve in a fleet
+  with a publish URL, whether or not the node reported accepting, since
+  the version is signed either way.
+- **Older admin nodes.** A v0.16.0 admin does not send a refusal: it
+  cannot read the request and closes the session, so the node reports a
+  connection error. Nothing is signed or changed. The docs say so.
+- **Node-side fleet check.** Done on the received roster before the
+  signature check, only to name `fleet leave`; the full `fleet accept`
+  verification still runs. The root-key refusal happens before the code
+  is read.
+- **Version marking in guides.** Inline in the updated bullet; the page
+  intro notes are unchanged to ease merging with other v0.17.0 branches.
+
 ## Related
 
 - `.scratch/node-set-update`: `node update`, which this usually follows.
