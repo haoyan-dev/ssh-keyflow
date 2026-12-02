@@ -371,7 +371,7 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if err := followRoots(fleet, next.RootSet(root.PublicKey), now); err != nil {
 		return err
 	}
-	fleet.Accepted = &state.Accepted{Version: next.Version, SHA256: rosterDigest(data), Roster: string(data), Signature: signature, AcceptedAt: now}
+	fleet.Accept(&state.Accepted{Version: next.Version, SHA256: rosterDigest(data), Roster: string(data), Signature: signature, AcceptedAt: now})
 	if err := store.Save(*document); err != nil {
 		return err
 	}

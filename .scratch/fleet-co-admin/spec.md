@@ -121,8 +121,11 @@ Settled during implementation and the separate standards and spec reviews:
   members later accept its version without a chain check, so the co-admin's
   changes can be lost silently. Documented in the contract and guide;
   follow-up in ticket 06. Git publishing prevents it. Ticket 06 (unreleased
-  on `main`) narrows it to three or more unpublished versions; the rest is
-  ticket 07.
+  on `main`) narrows it to three or more unpublished versions; ticket 07
+  (unreleased on `main`) checks any distance through the chain record
+  (`fleet-chain.json`, newest 32), so only a chain it cannot follow (more
+  than 32 unpublished, a removed record, versions accepted before it) still
+  gets the warning.
 - `fleet show` prints the publish URL. `fleet show --json` carries it in the
   embedded roster and adds no top-level field.
 

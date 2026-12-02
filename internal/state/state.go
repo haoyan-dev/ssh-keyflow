@@ -77,6 +77,9 @@ type Fleet struct {
 	Roots    []Root    `json:"roots"`
 	RootKey  *RootKey  `json:"root_key,omitempty"`
 	Accepted *Accepted `json:"accepted,omitempty"`
+	// replaced holds the accepted rosters Accept replaced since loading, for
+	// the chain record. It is never saved in state.json.
+	replaced []Accepted
 }
 
 // IsAdmin reports whether this node signs for the fleet (it holds a root key).
@@ -571,7 +574,8 @@ func (store *LockedStore) Load() (State, error) {
 
 // Save validates and atomically replaces state.json. The previous valid bytes
 // go to state.json.bak. An older-schema file is first copied to a new, never
-// overwritten state.v<N>-<UTC time>.json archive.
+// overwritten state.v<N>-<UTC time>.json archive. The chain record
+// (ChainFile) is updated first.
 func (store *LockedStore) Save(document State) error {
 	if !store.active {
 		return fmt.Errorf("operation lock is no longer held")
@@ -589,11 +593,13 @@ func (store *LockedStore) Save(document State) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	var onDisk *Fleet
 	if err == nil {
 		current, err := decode(previous)
 		if err != nil {
 			return err
 		}
+		onDisk = current.Fleet
 		if current.Migration != nil {
 			if _, err := archive(path, current.Migration.FromVersion, previous); err != nil {
 				return fmt.Errorf("archive of schema v%d state failed; state unchanged: %w", current.Migration.FromVersion, err)
@@ -602,6 +608,11 @@ func (store *LockedStore) Save(document State) error {
 		if err := atomicWrite(path+".bak", previous); err != nil {
 			return fmt.Errorf("backup failed; state unchanged: %w", err)
 		}
+	}
+	// Before state.json: an entry for a version that a failed save never
+	// accepted is never reached from the accepted roster.
+	if err := recordChain(Directory(store.home), onDisk, document.Fleet); err != nil {
+		return fmt.Errorf("%s failed; state unchanged: %w", ChainFile, err)
 	}
 	return atomicWrite(path, append(data, '\n'))
 }
