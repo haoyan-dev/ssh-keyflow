@@ -43,7 +43,8 @@
 - 密钥按固定 ID 或唯一且完全一致的管理名称解析。含糊或不存在的对象会被拒绝。不提供 `hosts`、`tui`、`register`、`unregister`、`registrations list`、`keys delete`、`--public-only`、`--new-key`、`--auth`、`--identity`、`--configure`，指定时为用法错误。
 - 变更操作（create / import / remove / resume）在初始化存储或运行进程之前要求真实终端输入，并向共享的 `app.Run` 传入显式 Request 和确认函数。只有去除首尾空白后完全一致的 `yes` 才会被接受。`ReadConfirmation` 逐字节读取一行，不预读后续的原生口令输入。不提供秘密值或无条件同意的标志。
 - 退出码：成功 0，执行失败或取消 1，参数或用法错误 2。含糊或不存在的对象也是参数错误，stderr 输出对应命令的 usage；运行时诊断不附带 usage。`--help` 和 `--version` 不解析 Home、不检查依赖命令、不保存。版本显示为 `SSH KeyFlow <version>`。不带参数启动时，无论终端类型如何，都输出帮助并以 0 退出。
-- list 和公钥可以重定向，不探测可写性或 SSH 命令。list 的普通输出为表格。JSON 是以换行结尾的单个对象，只有 `keys` 和 `creations` 两个字段。数组为空数组而非 null，元素的字段名与保存模式一致。需要确认的信息和迁移预告只输出到 stderr，已验证的状态记录仍可读取。无效状态返回 1，不输出 JSON，并保留原文件。`keys public` 将末尾带换行的复制用文本输出到 stdout。输出失败视为执行失败。
+- list 和公钥可以重定向，不探测可写性或 SSH 命令。list 的普通输出以便于人阅读的列表显示受管密钥和未完成的本地创建。JSON 是以换行结尾的单个对象，只有 `keys` 和 `creations` 两个字段。数组为空数组而非 null，元素的字段名与保存模式一致。需要确认的信息和迁移预告只输出到 stderr，已验证的状态记录仍可读取。无效状态返回 1，不输出 JSON，并保留原文件。`keys public` 将末尾带换行的复制用文本输出到 stdout。输出失败视为执行失败。
+- v0.17.0 起，文本输出供人阅读：脚本只应依赖 `--json` 输出、退出码和 `keys public` 的输出。其他文本的措辞和布局可能在 MINOR 版本中改变，并在发布说明中注明。
 
 正本：[CLI](../../application-contract.md#cli)（日语）
 
@@ -225,7 +226,7 @@
   - `fleet accept --supersede <dir>`（选项与 `fleet accept` 相同）在有发布 URL 的机群中，经确认后接受从已接受版本分叉的名册，并替换该版本。
   - `fleet sign`、`fleet add <dir>`、`fleet remove`、`fleet approve`、`fleet root add`、`fleet root retire` 和 `fleet publish-url set` 接受可选的 `--offline`，它跳过[签名前的获取](#共同管理节点v0150-起)，并在 stderr 警告未检查已发布的版本、机群分叉时两个版本之一必须被替换。在没有发布 URL 的机群中不起作用。`fleet init` 没有 `--offline`。
 - `<https-url>` 与 `fleet sync` 相同，是存放 3 个文件的目录的绝对 URL：只接受 `https://`，缺少末尾的 `/` 时补上。其他协议、用户信息、查询、片段、非规范形式的 URL 以及超过 2048 字节的 URL 是用法错误。指定已设置的发布 URL 时作为执行失败拒绝。首次设置的版本的计划说明名册将成为模式 3、更早的 SSH KeyFlow 会以 `upgrade SSH KeyFlow` 拒绝它，因此须先升级所有节点；更改的计划显示新旧 URL。没有删除发布 URL 的命令。
-- `fleet show` 在 `Publish URL:` 行显示发布 URL。`fleet show --json` 把它作为名册对象中的 `publish_url`，不增加顶层字段。`fleet root use` 的计划说明 `fleet sync` 会接受其他管理节点的新版本。
+- `fleet show` 显示发布 URL。`fleet show --json` 把它作为名册对象中的 `publish_url`，不增加顶层字段。`fleet root use` 的计划说明 `fleet sync` 会接受其他管理节点的新版本。
 - 名册模式 3 在 `version` 与 `created_at` 之间增加 `previous_sha256`，在 `login_account` 与 `roots` 之间增加 `publish_url`。字段顺序为 `format`、`schema`、`fleet_id`、`version`、`previous_sha256`、`created_at`、`login_account`、`publish_url`、`roots`、`nodes`。`previous_sha256` 是该版本所基于的已接受名册的 SHA-256（64 位小写十六进制）：版本 1 没有，之后的版本必须有。`publish_url` 在模式 3 中必须有，须是符合上述 `<https-url>` 规则的规范形式（带末尾 `/`，不超过 2048 字节）。模式 3 中 `roots` 可选，规则与模式 2 相同。模式 1 和 2 没有这两个字段。其他格式和规范形式规则见[名册与文件](#名册与文件)。
 - 管理节点写入能表示内容的最低模式：有发布 URL 时为 3，否则有两个或更多根时为 2，其他情况为 1。本程序读取模式 1 至 3，遇到 4 或更高时提示升级。
 - 签名前的获取：在已接受名册带有发布 URL 的管理节点上，签名命令（`fleet sign`、`fleet add <dir>`、`fleet remove`、`fleet approve`、`fleet root add`、`fleet root retire`、`fleet publish-url set`）在没有 `--offline` 时，先用 `fleet sync` 的方式和检查（由已固定的根签名、规范形式、同一机群）从发布 URL 获取 3 个文件。`--dry-run` 也会获取。更改 URL 的 `fleet publish-url set` 从已接受名册中的旧 URL 获取。
