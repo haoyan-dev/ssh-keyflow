@@ -577,12 +577,13 @@ func describeChanges(text *strings.Builder, previous, next roster.Roster) {
 	}
 }
 
-// describeLost lists, under the header redo, the nodes this node's version
-// mine and another admin node's version published disagree on. Without
-// their common version it cannot tell which admin made each change, so it
-// lists both sides for the user to redo the lost ones.
-func describeLost(text *strings.Builder, mine, published roster.Roster, redo string) {
-	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; %s:\n", mine.Version, published.Version, redo)
+// describeLost lists the nodes this node's version mine and another admin
+// node's version published disagree on, under a header ending with
+// instruction (what to redo). Without their common version it cannot tell
+// which admin made each change, so it lists both sides for the user to redo
+// the lost ones.
+func describeLost(text *strings.Builder, mine, published roster.Roster, instruction string) {
+	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; %s:\n", mine.Version, published.Version, instruction)
 	theirs := map[string]roster.Node{}
 	for _, node := range published.Nodes {
 		theirs[node.ID] = node

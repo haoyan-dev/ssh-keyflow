@@ -37,3 +37,34 @@ Needs a maintainer decision before work starts:
     the warning, as after 06. A stale or partial file can only end the walk
     early.
   - Contract (storage, co-admin), fleet guide, glossary (ja, en, zh-CN).
+- 2026-12-02: implemented on `feat/co-admin-chain-record`.
+  - `internal/state/chain.go`: `fleet-chain.json` (schema 1). `Save` writes
+    it before `state.json` and keeps only the entries that link from the
+    accepted roster through `previous_sha256`, newest 32, so another fleet's
+    or a superseded fork's entries never crowd out usable ones.
+    `Fleet.Accept` records rosters replaced within one save.
+    `AncestorDigest` walks the record.
+  - `checkOlderPublished`: same digest gives the notice; another digest is
+    refused. One behind keeps the 06 advice. Two or more behind, nodes on
+    the published version would accept this node's version without a fork
+    error, so the refusal says to publish and then redo the other admin
+    node's changes, and lists the differing nodes (`describeLost`). A walk
+    that breaks gives the warning.
+  - Tests: two and three unpublished versions (refusal, listing), this
+    node's own version two behind (notice), missing or invalid record
+    (warning), state schema stays v4; `internal/state` unit tests for the
+    walk, replaced versions, the 32 limit, stale entries, the size cap,
+    unchained fleets and removal on leave.
+  - Contract, fleet guide, glossary (ja, en, zh-CN), ADR 0010 and the spec's
+    limit note updated, marked unreleased on `main`.
+  - Separate standards and spec reviews of `ea364e0`. Fixed:
+    - stale entries using up the 32 slots (pruned to linked entries);
+    - a byte cap on reading the record;
+    - the ADR now records the chain record decision;
+    - `describeLost`'s parameter name;
+    - unexported the entry type.
+    Kept, with reasons in the PR:
+    - the node listing after "; nothing was changed";
+    - the three `roster.Parse` calls, which handle errors differently;
+    - `Save` owning the record.
+    No open findings.

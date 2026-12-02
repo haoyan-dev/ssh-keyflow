@@ -3,6 +3,7 @@ package state
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,9 +26,9 @@ const (
 	chainLimit = 32
 )
 
-// ChainEntry is one accepted chained roster: its version, SHA-256 and
+// chainEntry is one accepted chained roster: its version, SHA-256 and
 // previous_sha256.
-type ChainEntry struct {
+type chainEntry struct {
 	Version        int64  `json:"version"`
 	SHA256         string `json:"sha256"`
 	PreviousSHA256 string `json:"previous_sha256"`
@@ -35,8 +36,11 @@ type ChainEntry struct {
 
 type chainRecord struct {
 	Schema  int          `json:"schema"`
-	Entries []ChainEntry `json:"entries"`
+	Entries []chainEntry `json:"entries"`
 }
+
+// maxChainBytes bounds the chain record read; 32 entries take about 7 KiB.
+const maxChainBytes = 64 << 10
 
 // Accept makes accepted the fleet's accepted roster. The roster it replaces
 // goes into the chain record on the next save, even when the save holds a
@@ -48,25 +52,30 @@ func (fleet *Fleet) Accept(accepted *Accepted) {
 	fleet.Accepted = accepted
 }
 
-// chainEntry is the entry of an accepted roster; ok is false for a roster
-// that is not chained or names no previous version.
-func chainEntry(accepted Accepted) (ChainEntry, bool) {
+// entryOf is the entry of an accepted roster; ok is false for a roster that
+// is not chained or names no previous version.
+func entryOf(accepted Accepted) (chainEntry, bool) {
 	parsed, err := roster.Parse([]byte(accepted.Roster))
 	if err != nil || !parsed.Chained() || parsed.PreviousSHA256 == "" {
-		return ChainEntry{}, false
+		return chainEntry{}, false
 	}
-	return ChainEntry{Version: accepted.Version, SHA256: accepted.SHA256, PreviousSHA256: parsed.PreviousSHA256}, true
+	return chainEntry{Version: accepted.Version, SHA256: accepted.SHA256, PreviousSHA256: parsed.PreviousSHA256}, true
 }
 
-func (entry ChainEntry) valid() bool {
+func (entry chainEntry) valid() bool {
 	return entry.Version >= 2 && validDigest(entry.SHA256) && validDigest(entry.PreviousSHA256)
 }
 
 // readChain returns the entries in directory's chain record, or nil when it
-// is missing or invalid.
-func readChain(directory string) []ChainEntry {
-	data, err := os.ReadFile(filepath.Join(directory, ChainFile))
+// is missing, invalid or larger than maxChainBytes.
+func readChain(directory string) []chainEntry {
+	file, err := os.Open(filepath.Join(directory, ChainFile))
 	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxChainBytes+1))
+	if err != nil || len(data) > maxChainBytes {
 		return nil
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -84,46 +93,48 @@ func readChain(directory string) []ChainEntry {
 }
 
 // recordChain updates the chain record in directory for a save that
-// replaces previous (the fleet on disk, if any) with next. Without an
-// accepted roster the record is removed. It writes only when an entry is new.
+// replaces previous (the fleet on disk, if any) with next. It keeps only the
+// entries that link by digest back from next's accepted roster, newest
+// first, so entries of another fleet or of a superseded fork never take the
+// place of usable ones. Without such entries the record is removed. It
+// writes only when the entries change.
 func recordChain(directory string, previous, next *Fleet) error {
 	path := filepath.Join(directory, ChainFile)
-	if next == nil || next.Accepted == nil {
+	stored := readChain(directory)
+	var linked []chainEntry
+	if next != nil && next.Accepted != nil {
+		candidates := slices.Clone(stored)
+		var accepted []Accepted
+		if previous != nil && previous.Accepted != nil && previous.ID == next.ID {
+			accepted = append(accepted, *previous.Accepted)
+		}
+		accepted = append(accepted, next.replaced...)
+		for _, record := range accepted {
+			if entry, ok := entryOf(record); ok {
+				candidates = append(candidates, entry)
+			}
+		}
+		entry, ok := entryOf(*next.Accepted)
+		for ok && len(linked) < chainLimit {
+			linked = append(linked, entry)
+			i := slices.IndexFunc(candidates, func(candidate chainEntry) bool {
+				return candidate.Version == entry.Version-1 && candidate.SHA256 == entry.PreviousSHA256
+			})
+			if ok = i >= 0; ok {
+				entry = candidates[i]
+			}
+		}
+	}
+	if len(linked) == 0 {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
-	var accepted []Accepted
-	if previous != nil && previous.Accepted != nil && previous.ID == next.ID {
-		accepted = append(accepted, *previous.Accepted)
-	}
-	accepted = append(accepted, next.replaced...)
-	accepted = append(accepted, *next.Accepted)
-	entries := readChain(directory)
-	changed := false
-	for _, record := range accepted {
-		if entry, ok := chainEntry(record); ok && !slices.Contains(entries, entry) {
-			entries = append(entries, entry)
-			changed = true
-		}
-	}
-	if !changed {
+	if slices.Equal(linked, stored) {
 		return nil
 	}
-	slices.SortStableFunc(entries, func(a, b ChainEntry) int {
-		switch {
-		case a.Version > b.Version:
-			return -1
-		case a.Version < b.Version:
-			return 1
-		}
-		return 0
-	})
-	if len(entries) > chainLimit {
-		entries = entries[:chainLimit]
-	}
-	data, err := json.MarshalIndent(chainRecord{Schema: chainSchema, Entries: entries}, "", "  ")
+	data, err := json.MarshalIndent(chainRecord{Schema: chainSchema, Entries: linked}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -142,7 +153,7 @@ func AncestorDigest(home string, accepted *Accepted, version int64) (digest stri
 	entries := readChain(Directory(home))
 	digest, at := own.PreviousSHA256, accepted.Version-1
 	for digest != "" && at > version {
-		i := slices.IndexFunc(entries, func(entry ChainEntry) bool { return entry.Version == at && entry.SHA256 == digest })
+		i := slices.IndexFunc(entries, func(entry chainEntry) bool { return entry.Version == at && entry.SHA256 == digest })
 		if i < 0 {
 			return "", false
 		}

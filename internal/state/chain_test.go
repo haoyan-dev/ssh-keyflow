@@ -1,8 +1,10 @@
 package state
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +115,43 @@ func TestChainRecordKeepsTheNewestEntries(t *testing.T) {
 	}
 	if _, ok := AncestorDigest(home, document.Fleet.Accepted, 5); ok {
 		t.Fatal("followed past the record")
+	}
+}
+
+// Entries that do not link from the accepted roster (another fleet's left
+// behind, a superseded fork's) are dropped on the next write and never take
+// the place of usable ones.
+func TestChainRecordKeepsOnlyLinkedEntries(t *testing.T) {
+	home, _, versions := chainedHome(t, 3)
+	document, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(Directory(home), ChainFile)
+	var stale []string
+	for version := 50; version < 50+chainLimit; version++ {
+		stale = append(stale, fmt.Sprintf(`{"version":%d,"sha256":"%s","previous_sha256":"%s"}`, version, strings.Repeat("1", 64), strings.Repeat("2", 64)))
+	}
+	if err := os.WriteFile(path, []byte(`{"schema":1,"entries":[`+strings.Join(stale, ",")+`]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	versions[4] = chainedAccepted(t, 4, versions[3].SHA256)
+	document.Fleet.Accept(versions[4])
+	save(t, home, document)
+	entries := readChain(Directory(home))
+	if len(entries) != 2 || entries[0].Version != 4 || entries[1].Version != 3 {
+		t.Fatalf("stale entries kept or linked ones lost: %+v", entries)
+	}
+	if digest, ok := AncestorDigest(home, versions[4], 2); !ok || digest != versions[2].SHA256 {
+		t.Fatal(digest, ok)
+	}
+
+	// A record larger than maxChainBytes is ignored.
+	if err := os.WriteFile(path, append([]byte(`{"schema":1,"entries":[]}`), bytes.Repeat([]byte(" "), maxChainBytes)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if readChain(Directory(home)) != nil {
+		t.Fatal("an oversized record was read")
 	}
 }
 
