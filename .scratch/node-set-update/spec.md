@@ -93,6 +93,37 @@ this tedious. They expected to edit the existing record.
    overviews), CLI and fleet guides (ja, en, zh-CN) and tests are
    updated; `go vet ./...`, `go test ./...` and the docs checks pass.
 
+## Decisions made while implementing (2026-12-02)
+
+- **Stored default sshd config.** `node set` always stores an absolute
+  `sshd_config` path, so the default cannot be told apart from an
+  explicit path. When merging, a stored path equal to the platform's
+  default (`<sshd dir>/sshd_config`) counts as the default (optional
+  file); any other stored path stays explicit (the file must exist).
+  Without this, a later `node update` would make the default path
+  required, and `--sshd-config ""` would be a no-op.
+- **Empty remote-only flags without the remote role.** `NodeRequest.Validate`
+  cannot see an empty value, so `node update` checks itself: any given
+  `--addresses`, `--port`, `--login-account` or `--sshd-config`, even
+  `""`, while the result lacks the remote role is a usage error.
+- **Terminal after the plan.** As with `fleet accept`, `node update`
+  needs a real terminal only after planning and only when something
+  would change (`node set` checks before the plan). This is what lets an
+  unchanged result exit 0 without a terminal. Without a terminal the
+  command prints nothing to stdout and fails with exit 1.
+- **Arrow in the plan.** The plan writes `old -> new` in ASCII, matching
+  the rest of the CLI output, which uses no non-ASCII characters.
+- **Roster reminder.** The output names both paths (`fleet sign` on the
+  admin node; `node export` then `fleet add` on another node) instead of
+  detecting whether this is the admin node.
+- **Separate flow, shared parts.** `UpdateNode` reuses
+  `NodeRequest.Validate`, `plan`, the prompt and the locked save, but
+  has its own flow instead of calling `SetNode`, because the unchanged
+  check and the late terminal check do not fit `SetNode`'s order.
+- **Order of usage checks.** Flag-only usage errors (no flag, empty
+  values, `--port` out of range) come before state is read, so
+  `node update` with no flag is exit 2 even without a description.
+
 ## Related
 
 - `.scratch/fleet-rejoin`: getting a changed description into the roster
