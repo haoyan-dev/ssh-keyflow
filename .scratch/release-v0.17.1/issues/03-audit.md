@@ -17,6 +17,6 @@ the maintainer lines and merge the audit PR.
   the record lists the fixes and the nits left. Audit PR pending.
 - 2026-12-02: rechecks of `318dd4e` found no blockers or should-fix items;
   two small accuracy edits followed. PR #83.
-- 2026-12-03: PR #83 merged as `ead570a` after CI run 46907616266 passed on
-  `9e12030`; the user merged it. The audit branch and worktree were deleted
-  locally, and the remote branch on merge. Done.
+- 2026-12-03 (UTC+9): PR #83 merged as `ead570a` after CI run 46907616266 passed on
+  `9e12030`; the user merged it. The local audit branch and worktree
+  were deleted; the remote branch was deleted on merge. Done.
