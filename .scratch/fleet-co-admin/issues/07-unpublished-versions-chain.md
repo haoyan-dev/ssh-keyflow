@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 07: Check a published older version against this node's whole chain
@@ -68,3 +68,5 @@ Needs a maintainer decision before work starts:
     - the three `roster.Parse` calls, which handle errors differently;
     - `Save` owning the record.
     No open findings.
+- 2026-12-02: PR #69 merged as `9c22a3f` after CI run 46790483070 passed on
+  `cc3655a`; the user merged it. Unreleased on `main`. Done.
