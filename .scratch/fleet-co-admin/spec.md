@@ -120,9 +120,9 @@ Settled during implementation and the separate standards and spec reviews:
   unpublished versions only sees a newer co-admin publication as older, and
   members later accept its version without a chain check, so the co-admin's
   changes can be lost silently. Documented in the contract and guide;
-  follow-up in ticket 06. Git publishing prevents it. Ticket 06 (unreleased
-  on `main`) narrows it to three or more unpublished versions; ticket 07
-  (unreleased on `main`) checks any distance through the chain record
+  follow-up in ticket 06. Git publishing prevents it. Ticket 06 (targeted
+  for v0.16.0) narrows it to three or more unpublished versions; ticket 07
+  (targeted for v0.16.0) checks any distance through the chain record
   (`fleet-chain.json`, newest 32), so only a chain it cannot follow (more
   than 32 unpublished, a removed record, versions accepted before it) still
   gets the warning.
