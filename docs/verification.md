@@ -3744,7 +3744,8 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   3.12.10); `check_docs` and `test_docs` on the candidate used the same
   Python.
 - The automated audit (`scripts/audit_release.py`) downloaded all seven
-  assets into a new, empty directory.
+  assets into a new, empty directory. It reported nine checks and no
+  failures.
   - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,
     two spaces, file name, LF. Every archive hash matches, and so do all
     seven GitHub asset digests and sizes.
@@ -3781,14 +3782,23 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The first latest install stopped on GitHub's unauthenticated API rate
     limit (HTTP 403 from `releases/latest`) before downloading anything; it
     passed when rerun after the limit reset.
-- AUDIT_REVIEWS
+- Standards and spec reviews of this audit (on `4058981`) ran separately.
+  - Standards: no hard violations. Fixed: the spec and ticket 03 statuses
+    now match v0.16.0's audit commit, this list states the audit's check and
+    failure counts, and the tracker comments name the CI run and result as
+    v0.16.0's did. The repeated smoke lines and the long workflow-link line
+    come from the generator and were kept.
+  - Spec: every claim matched the live tag, CI runs, release, assets, notes,
+    audit artifact and installers. Fixed: criterion 6 also needs the audit
+    branch deleted. The rate-limit retry and the clean-checkout docs checks
+    were observed locally and leave no live artifact.
 - Cleanup: the merged `docs/release-v0.17.0-prep` branch was deleted on
   `origin` by the repository's delete-after-merge setting and locally. The
   clean check worktree of `f9638e7` was removed. The downloaded audit JSON,
   release archive and installer runs used temporary directories outside the
   repository.
 - Status: publication complete. Audit integration (criterion 6) is complete
-  when this audit PR merges.
+  when this audit PR merges and its branch is deleted.
 - Limits:
   - The native smoke tests run read-only commands on an empty home; the
     published binaries were not used for `node update`, `fleet join`

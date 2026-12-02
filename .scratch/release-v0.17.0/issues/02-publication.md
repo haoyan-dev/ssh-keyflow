@@ -20,4 +20,4 @@ and release.
   `c821b77` (`--cleanup=verbatim`) was created and only `refs/tags/v0.17.0`
   was pushed. Release workflow run 46839174206 succeeded on all jobs; the
   release is stable and Latest, and its notes are the prepared file followed
-  by the source section.
+  by the source section. Done.

@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 02
 
 # 03: Audit v0.17.0 and integrate the evidence
@@ -14,7 +14,12 @@ Complete spec criteria 5–6. Review the workflow's audit result and record:
 ## Comments
 
 - 2026-12-02: the workflow's `audit`, six `smoke` and `audit-report` jobs
-  passed. The record was rendered from `audit-v0.17.0.json` with
-  `record --refresh` and completed in `docs/verification.md` ("v0.17.0
-  publication audit"), including the PowerShell installer run on Windows
-  amd64. Audit PR pending.
+  passed; `audit-v0.17.0.json` has no failures, and all nine checks and six
+  native smoke tests passed. The record was rendered with `record --refresh`
+  and completed in `docs/verification.md` ("v0.17.0 publication audit"),
+  including the PowerShell installer run on Windows amd64. The merged
+  preparation branch and the check worktree of `f9638e7` were removed.
+- 2026-12-02: separate standards and spec reviews of `4058981`. No
+  blockers. Fixed: tracker statuses, the audit's check and failure counts,
+  the tracker comments, and criterion 6 naming the audit branch deletion.
+  Audit PR pending.
