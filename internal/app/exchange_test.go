@@ -111,7 +111,9 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	}
 
 	before := read(t, statePath(admin))
-	options, out, _ = fleetOptions(admin, adminRunner, false)
+	// The dry runs pass no Runner, as the CLI does: the plan must see the
+	// defaulted options (it panicked on a nil Runner in v0.17.0).
+	options, out, _ = fleetOptions(admin, nil, false)
 	options.Dir, options.DryRun = nodeDir, true
 	if err := app.AddNode(context.Background(), options); err != nil {
 		t.Fatal(err, out)
@@ -142,7 +144,7 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 
 	before = read(t, statePath(member))
 	accept, out, _ := acceptOptions(t, member, exportDir, false)
-	accept.DryRun, accept.Confirm = true, noPrompt(t)
+	accept.DryRun, accept.Confirm, accept.Runner = true, noPrompt(t), nil
 	if err := app.AcceptFleet(context.Background(), accept); err != nil {
 		t.Fatal(err, out)
 	}
