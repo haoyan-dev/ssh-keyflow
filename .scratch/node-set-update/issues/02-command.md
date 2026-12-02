@@ -83,3 +83,8 @@ Verified on efbb6ab (2fb6147 code + efbb6ab docs), clean tree, Windows 11,
 go1.26.2 windows/amd64, Python 3.12.10: `go vet ./...` passed;
 `go test ./... -count=1` all packages ok (the reminder test ran, not
 skipped). Not tested: the same items as above.
+- 2026-12-02 (agent): final integrated state on `feat/node-and-join-updates`
+  after the final standards and spec reviews. Tested commit
+  `2fc5683969f1a3b307c7ea21470751d33954c00f` (Windows 11, go1.26.2):
+  `go vet ./...`, `go test ./... -count=1` (8 packages),
+  `python scripts/check_docs.py` and `python scripts/test_docs.py` pass.

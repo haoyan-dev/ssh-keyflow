@@ -79,3 +79,8 @@ Windows 11, go1.26.2 windows/amd64, Python 3.12.10: `go vet ./...` ok,
 passed (55 pages, 26 complete translations, 0 stale, 0 fallbacks),
 `python scripts/test_docs.py` 26 tests OK, control/bidi scan of
 `git diff 6ca5451..HEAD` added lines: 0.
+- 2026-12-02 (agent): final integrated state on `feat/node-and-join-updates`
+  after the final standards and spec reviews. Tested commit
+  `2fc5683969f1a3b307c7ea21470751d33954c00f` (Windows 11, go1.26.2):
+  `go vet ./...`, `go test ./... -count=1` (8 packages),
+  `python scripts/check_docs.py` and `python scripts/test_docs.py` pass.
