@@ -34,7 +34,7 @@ These terms come from [ADR 0008](../../adr/0008-signed-fleet-roster.md) (Japanes
 | Remote | 接続先（Remote） | The role of a machine that accepts SSH through sshd. Its existing host public keys are listed in the roster, and client public keys are accepted through the managed block in `authorized_keys`. | Confusing it with the destination records retired in v0.11.0 |
 | Fleet root key | フリートルート鍵（Fleet root key） | The passphrase-protected key on an admin node that signs the roster. Every node pins only this public key and any registered backup root public keys as trust anchors. | |
 | Pin | 固定（Pin） | Saving the fleet root public key and fleet ID in the state as the trust anchor after the user confirms the fingerprint. The first roster acceptance pins them; later rosters are accepted only when signed by a pinned key. In phase 5 (v0.13.0 and later), the pins follow the roots of each accepted roster. | |
-| Node description | ノード記述（Node description） | This machine's name, roles, keys and remote details as a node, saved in the state by `node set`. | |
+| Node description | ノード記述（Node description） | This machine's name, roles, keys and remote details as a node, saved in the state by `node set` or `node update`. | |
 | Node description file | ノード記述ファイル（Node description file） | The unsigned `node.json` written to hand a node description to the admin node. The admin compares its fingerprints with `node show` before adding it to the roster. | |
 | Roster | 名簿（Roster） | A versioned document, signed by the fleet root key, listing the nodes with their public keys, host public keys, roles and login accounts. | |
 | Managed block | 管理ブロック（Managed block） | A delimited range in `authorized_keys` owned by the tool. Lines outside the block are never changed. | |

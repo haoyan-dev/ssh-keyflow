@@ -122,6 +122,55 @@ add output that these tickets convert.
   `.scratch/fleet-pull`: in progress on parallel branches and add new
   output; this ticket should follow them to avoid conflicts.
 
+## Decisions made while implementing (2026-12-02)
+
+- **Package.** `internal/textout`. Callers build lines with `Fields`,
+  `Table`, `MarkedTable` or `Rows` and place them in `Section`s rendered
+  by `Sections`; `Change` renders `old -> new` for plans; `Guidance`
+  renders a refusal or notice. Results are strings, written by the
+  caller.
+- **Refusals (ticket 05).** Errors returned to `internal/cli` are
+  printed with `Fprintln`, so ticket 05 uses `GuidanceError`, which is
+  `Guidance` without the final newline, wrapped in the command's failure
+  type to keep the exit code. `Guidance` is for text written directly.
+- **Width.** Alignment uses display width from `golang.org/x/text/width`
+  (v0.44.0, already required by x/crypto): East Asian Wide and Fullwidth
+  count 2, combining marks (Mn, Me) count 0, everything else 1.
+  Ambiguous-width characters count 1.
+- **Escaping.** Control (Cc), format (Cf, including bidi overrides and
+  zero-width joiners), private-use, surrogate, line and paragraph
+  separator code points and invalid UTF-8 are written as Go escapes
+  (`\t`, `\x1b`, `\u202e`, `\xff`) before measuring, in every value,
+  title, reason and step. Backslashes are not escaped, so Windows paths
+  stay readable; escaping twice changes nothing.
+- **Labels without colons.** `Fields` prints `Label  value`, as in the
+  style rules; an empty value prints `(none)` (coordinator decision).
+- **Headers.** `Table` upper-cases the header with `strings.ToUpper`,
+  so callers pass `Name` or `NAME` alike. The marker column has a blank
+  header and is separated by the usual two spaces (`*  alpha`).
+- **Empty tables and rows.** An empty table is just `(none)`, without a
+  header. `Rows` (aligned rows without a header, for the SSH alias
+  lines) returns nothing for no rows, so the caller writes why there are
+  none. Rows may have more cells than the header; extra cells get their
+  own columns.
+- **Trailing spaces.** The formatter never adds trailing spaces:
+  padding is written only before a following non-empty cell, and a
+  `Sections` line that is empty or only whitespace prints as an empty
+  line. A value's own trailing spaces are kept, not trimmed.
+- **Guidance numbers.** Steps are numbered from 1 and right-aligned when
+  there are ten or more; with no steps, only the reason line is printed.
+- **Contract wording.** The statement is a separate paragraph in the CLI
+  section marked "v0.17.0以降": scripts rely only on `--json` output,
+  exit codes, `--version` output and `keys public`; the wording and
+  layout of other text may change in a MINOR release. Exact English
+  strings the contract pinned (`Publish URL:`, the `fleet join` /
+  `fleet sync` "Run fleet apply ..." line, `(no line ending)`,
+  "requires review") now describe content.
+- **Recheck the version.** v0.17.0 assumes this work ships in the next
+  MINOR. If the parallel branches (node update, fleet rejoin, fleet
+  serve) ship in a separate release first, update the "v0.17.0以降" /
+  "v0.17.0 and later" / "v0.17.0 起" markers during release preparation.
+
 ## Comments
 
 - 2026-12-02: PR #74 review. `--version` output joins the script-facing

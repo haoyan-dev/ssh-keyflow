@@ -232,12 +232,7 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 			fleet.Confirm = func(string) (bool, error) { return app.ReadConfirmation(options.Input) }
 		}
 		if need == confirmationTerminal {
-			fleet.RequireTerminal = func() error {
-				if !terminal(options.Input) {
-					return fmt.Errorf("this operation requires a real terminal for explicit confirmation; --dry-run needs none")
-				}
-				return nil
-			}
+			fleet.RequireTerminal = requireConfirmationTerminal(options.Input)
 		}
 		return asExecutionError(run(command, fleet))
 	}
@@ -341,7 +336,7 @@ func fleetJoinCommand(options Options) *cobra.Command {
 	request := &app.JoinOptions{}
 	request.MaxAge = defaultMaxAge * 24 * time.Hour
 	return &cobra.Command{
-		Use: "join <host[:port]>", Short: "Join the fleet through fleet approve on the admin node, with its one-time code", Args: cobra.ExactArgs(1),
+		Use: "join <host[:port]>", Short: "Join the fleet, or update this node's entry in the fleet it pins, through fleet approve on the admin node, with its one-time code", Args: cobra.ExactArgs(1),
 		PreRunE: func(_ *cobra.Command, arguments []string) error { return app.CheckJoinAddress(arguments[0]) },
 		RunE: fleetChange(options, &request.FleetOptions, sessionTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
 			join := *request

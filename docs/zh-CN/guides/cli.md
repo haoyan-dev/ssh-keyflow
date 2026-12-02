@@ -67,7 +67,14 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-v0.13.0 起，第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点。第 4 阶段加入 `fleet sync <https-url>`，不经确认即接受通过 HTTPS 提供的名册新版本。第 5 阶段加入 `fleet remove <node-name-or-id>`（移除节点）、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>`（签署增加或移除一个根的版本）、`fleet root use <private-key-file>`（切换节点用于签名的根密钥）以及 `fleet accept --repin <dir>`（接受由未固定的根签名的名册）。v0.14.0 起，`fleet leave` 从本节点的状态中删除机群并移走根密钥文件，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`（`--dry-run`、`--abandon-fleet`）。v0.15.0 起的版本中，`fleet publish-url set <https-url>` 在名册中记录发布 URL，管理节点上的签名命令在签名前获取已发布的版本（`--offline` 跳过获取）。`fleet accept --supersede <dir>` 在分叉的机群中用已发布的版本替换本节点的版本，`fleet sync` 在管理节点上也可以运行。v0.17.0 起，`fleet serve` 在任何已接受名册的节点上通过明文 HTTP 提供已接受的版本（`--listen`，默认 `:7423`），`fleet sync <url>` 同时接受 `https://` 和 `http://` URL。
+v0.17.0 起，`node update` 只更改现有节点描述中所指定标志对应的字段，其余保持不变（`node set` 仍替换整个描述）。指定的列表整体替换已保存的值。更改要在管理节点上用 `fleet sign`、在其他节点上用 `fleet join` 送入名册，然后分发该版本并在各节点上运行 `fleet apply`。
+
+```sh
+ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run
+ssh-keyflow node update --login-account ""
+```
+
+v0.13.0 起，第 2 阶段加入 `fleet apply`，把已接受的名册应用到 `authorized_keys` 以及专用的 known_hosts 和 SSH config（`--dry-run`、`--remove`）。第 3 阶段加入 `fleet approve` 和 `fleet join <host[:port]>`，通过加入口令认证的一次连接加入新节点（v0.17.0 起，在已固定机群的节点上运行 `fleet join` 会更新名册中它自己的条目）。第 4 阶段加入 `fleet sync <https-url>`，不经确认即接受通过 HTTPS 提供的名册新版本。第 5 阶段加入 `fleet remove <node-name-or-id>`（移除节点）、`fleet root add <public-key-file>` / `fleet root retire <fingerprint>`（签署增加或移除一个根的版本）、`fleet root use <private-key-file>`（切换节点用于签名的根密钥）以及 `fleet accept --repin <dir>`（接受由未固定的根签名的名册）。v0.14.0 起，`fleet leave` 从本节点的状态中删除机群并移走根密钥文件，使该节点可以为另一个机群运行 `fleet init` 或 `fleet join`（`--dry-run`、`--abandon-fleet`）。v0.15.0 起的版本中，`fleet publish-url set <https-url>` 在名册中记录发布 URL，管理节点上的签名命令在签名前获取已发布的版本（`--offline` 跳过获取）。`fleet accept --supersede <dir>` 在分叉的机群中用已发布的版本替换本节点的版本，`fleet sync` 在管理节点上也可以运行。v0.17.0 起，`fleet serve` 在任何已接受名册的节点上通过明文 HTTP 提供已接受的版本（`--listen`，默认 `:7423`），`fleet sync <url>` 同时接受 `https://` 和 `http://` URL。
 
 步骤请参阅[创建和接受机群名册](fleet.md)。
 

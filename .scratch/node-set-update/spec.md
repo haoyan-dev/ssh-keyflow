@@ -1,6 +1,6 @@
 # node update: change some fields of the node description
 
-Status: ready-for-agent
+Status: ready-for-human (PR pending on `feat/node-and-join-updates`)
 Branch: `feat/node-update` from `32bc8b5` (PR #74), integrated with
 `feat/fleet-rejoin` on `feat/node-and-join-updates`
 Target release: next MINOR (compatible feature in 0.x)
@@ -93,6 +93,57 @@ this tedious. They expected to edit the existing record.
 7. The application contract (Japanese authoritative, en and zh-CN
    overviews), CLI and fleet guides (ja, en, zh-CN) and tests are
    updated; `go vet ./...`, `go test ./...` and the docs checks pass.
+
+## Decisions made while implementing (2026-12-02)
+
+- **Stored default sshd config.** `node set` always stores an absolute
+  `sshd_config` path, so the default cannot be told apart from an
+  explicit path. When merging, a stored path equal to the platform's
+  default (`<sshd dir>/sshd_config`, compared case-insensitively on
+  Windows) counts as the default (optional file); any other stored path
+  stays explicit (the file must exist).
+  Without this, a later `node update` would make the default path
+  required, and `--sshd-config ""` would be a no-op.
+- **Empty remote-only flags without the remote role.** `NodeRequest.Validate`
+  cannot see an empty value, so `node update` checks itself: any given
+  `--addresses`, `--port`, `--login-account` or `--sshd-config`, even
+  `""`, while the result lacks the remote role is a usage error. A given
+  `--roles` is normalized first, so a mistyped role is reported as a
+  `--roles` error rather than as a missing remote role.
+- **Terminal after the plan.** As with `fleet accept`, `node update`
+  needs a real terminal only after planning and only when something
+  would change (`node set` checks before the plan), through the same
+  `RequireTerminal` hook and error message. This is what lets an
+  unchanged result exit 0 without a terminal. Without a terminal the
+  command prints nothing to stdout and fails with exit 1.
+- **Unchanged dry run.** `--dry-run` with no change prints the unchanged
+  message and then "Dry run: no changes made.", like every dry run.
+- **Arrow in the plan.** The plan writes `old -> new` in ASCII, matching
+  the rest of the CLI output, which uses no non-ASCII characters.
+- **Roster reminder (changed after review, 2026-12-02).** This replaces
+  the spec's "Roster reminder" default above. The first version named
+  both paths. The output now names one path, chosen by node type. On an
+  admin node (root key held): run `fleet sign`, distribute the new
+  roster (`fleet export` / `fleet accept`, or `fleet sync`) and run
+  `fleet apply` on the nodes. On a node that pins a fleet without a root
+  key: run `fleet approve` on the admin node and `fleet join <admin>`
+  here (admin on v0.17.0, from `.scratch/fleet-rejoin`), or run
+  `node export`, copy the directory to the admin node, run `fleet add`
+  and distribute; other nodes see the change after accepting and
+  running `fleet apply`. With no fleet in state there is no reminder.
+  Until `feat/fleet-rejoin` was merged, the contract's phase 3 section
+  still said `fleet join` refuses a node that already pins a fleet.
+  Resolved on `feat/node-and-join-updates` (2026-12-02): with both
+  branches merged, the contract, guides and code agree that `fleet join`
+  updates the entry of a node that pins the same fleet. The reminder
+  now says both nodes need v0.17.0 or later.
+- **Separate flow, shared parts.** `UpdateNode` reuses
+  `NodeRequest.Validate`, `plan`, the prompt and the locked save, but
+  has its own flow instead of calling `SetNode`, because the unchanged
+  check and the late terminal check do not fit `SetNode`'s order.
+- **Order of usage checks.** Flag-only usage errors (no flag, empty
+  values, `--port` out of range) come before state is read, so
+  `node update` with no flag is exit 2 even without a description.
 
 ## Related
 

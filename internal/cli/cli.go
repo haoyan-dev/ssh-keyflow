@@ -191,6 +191,20 @@ func terminal(input io.Reader) bool {
 	return ok && term.IsTerminal(file.Fd())
 }
 
+// errNoConfirmationTerminal refuses a change whose confirmation no terminal can give.
+var errNoConfirmationTerminal = errors.New("this operation requires a real terminal for explicit confirmation; --dry-run needs none")
+
+// requireConfirmationTerminal is the RequireTerminal hook of a command that
+// asks for a terminal only once a change needs a prompt.
+func requireConfirmationTerminal(input io.Reader) func() error {
+	return func() error {
+		if !terminal(input) {
+			return errNoConfirmationTerminal
+		}
+		return nil
+	}
+}
+
 func operationCommand(name, description string, request *app.Request, options Options) *cobra.Command {
 	return &cobra.Command{
 		Use: name, Short: description, Args: cobra.NoArgs,
