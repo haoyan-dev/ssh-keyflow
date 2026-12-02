@@ -319,6 +319,16 @@ func parseRootFile(data []byte) (roster.PublicKey, error) {
 	return key, nil
 }
 
+// trustChangeError is a rejection that fleet accept lifts with flag
+// (--repin or --supersede); its text is err's.
+type trustChangeError struct {
+	flag string
+	err  error
+}
+
+func (e trustChangeError) Error() string { return e.err.Error() }
+func (e trustChangeError) Unwrap() error { return e.err }
+
 // pinMode is how accepting a roster treats its signing root.
 type pinMode int
 
@@ -402,7 +412,7 @@ func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 	case fork != "" && chained && plan.allowSupersede:
 		plan.superseding = true
 	case fork != "" && chained:
-		return fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)
+		return trustChangeError{flag: "--supersede", err: fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)}
 	case fork != "":
 		return fmt.Errorf("%s; rejected", fork)
 	}
@@ -433,8 +443,8 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 	}
 	if fleet != nil && pinIndex(fleet.Roots, root.Text) < 0 {
 		if !options.Repin {
-			return acceptPlan{}, fmt.Errorf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected. "+
-				"If the admin node added this root in a version this node missed, compare the fingerprint with fleet show there and run fleet accept --repin <dir>", root.Fingerprint, fleet.ID)
+			return acceptPlan{}, trustChangeError{flag: "--repin", err: fmt.Errorf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected. "+
+				"If the admin node added this root in a version this node missed, compare the fingerprint with fleet show there and run fleet accept --repin <dir>", root.Fingerprint, fleet.ID)}
 		}
 		plan.pin = pinRepin
 	}

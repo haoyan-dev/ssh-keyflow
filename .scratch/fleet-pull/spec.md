@@ -1,8 +1,8 @@
-# fleet pull: get the roster from the admin node without an HTTPS host
+# fleet serve: sync the roster from a node on the LAN, without an HTTPS host
 
-Status: needs-triage
+Status: ready-for-agent
 Branch: not started
-Target release: undecided (compatible feature in 0.x: MINOR)
+Target release: next MINOR (compatible feature in 0.x)
 
 ## Background (2026-12-02)
 
@@ -16,42 +16,72 @@ Today a signed roster reaches the other nodes in one of two ways:
 
 A user with a few machines on the same network found both heavy: the
 first needs copying after every change, the second needs hosting set up.
-`fleet join` already moves a roster over the network, but only once, when
-the node first joins.
+`fleet sync` accepts only `https://` (`internal/app/sync.go:38`).
+ADR 0009 chose static HTTPS distribution and ruled out an app-run relay
+because it would be an Internet-facing service.
 
-## Goal
+## Decisions from the user (2026-12-02)
 
-A node that has accepted a roster can fetch newer versions directly from
-an admin node on the network, with no hand copying and no HTTPS host.
+- **`fleet serve` plus `fleet sync http://`.** A node that has the
+  roster runs `fleet serve`, a read-only plain-HTTP server for the three
+  signed files; other nodes run `fleet sync http://<ip>:<port>/` by hand
+  or on a schedule. The signature prevents forgery; anyone who can reach
+  the port can read node names, addresses and public keys.
+- This needs a new ADR that amends ADR 0009.
 
-## Open questions
+## Decisions made in this spec (defaults)
 
-- Transport: reuse the `fleet approve` listener (one-time code, one
-  connection), or a long-running serve mode on the admin node that any
-  pinned node can query? A one-time code keeps the attack surface small
-  but needs someone at the admin node each time.
-- Authentication: the roster is signed, so serving it needs no secret,
-  but a listening port exposes node names, addresses and public keys to
-  the network. Restrict to nodes in the roster (for example by
-  challenge with a client key)?
-- Push or pull: should the admin node push a new version to nodes after
-  signing, or should nodes pull (manually or on a schedule like
-  `fleet sync`)?
-- Relationship to `fleet sync`: a new command, or `fleet sync` accepting
-  an admin node address as well as an HTTPS URL?
-- Co-admin fleets (schema 3, publish URL): which admin node is the
-  source, and how does this interact with the fetch before signing?
-- ADR 0009 dropped the relay and chose static distribution. Does this
-  need a new ADR?
+- **Who can serve.** Any node that has accepted a roster, admin or not.
+  It serves its accepted version: `roster.json`, `roster.json.sig` and
+  `fleet-root.pub`, byte for byte as `fleet export` writes them. They are
+  read from the state on each request, so after `fleet sign`,
+  `fleet accept` or `fleet sync` the new version is served without a
+  restart.
+- **HTTP surface.** `GET` and `HEAD` for those three paths under `/`;
+  everything else is 404 (other methods 405). No directory listing, no
+  writes, no other state. Each request is logged to stderr in one line.
+- **Listening.** Default port 7423 (next to `fleet approve`'s 7422), all
+  interfaces; `--listen <host:port>` overrides. It prints the URLs to use
+  with `fleet sync` (one per local address, as `fleet approve` prints
+  them), and the firewall note. It runs in the foreground until
+  interrupted; it exits 1 if the port cannot be bound or no roster is
+  accepted. Like ADR 0009's scheduler rule, the app does not install a
+  service; the guides show how to keep it running.
+- **No confirmation.** It changes nothing, so it asks nothing and needs
+  no terminal.
+- **`fleet sync`.** Accepts `http://` as well as `https://`. Redirects
+  stay limited to the same count; an `https://` URL never follows a
+  redirect to `http://`. Everything after the fetch (checks, no prompt,
+  no re-pin, no SSH file) is unchanged.
+- **Publish URL.** `fleet publish-url set` and the fetch before signing
+  stay `https://`-only. A co-admin fleet keeps its publish URL; `fleet
+  serve` is an extra way to reach nodes, not a publish location.
+- **Freshness.** A non-admin server may be behind; `--max-age` warnings
+  on the syncing nodes cover a stopped server as they do a stopped
+  publisher.
+- **Compatibility.** Compatible feature (MINOR): `fleet sync` accepts a
+  wider set of URLs; nothing that worked changes.
 
-## Acceptance criteria (draft)
+## Acceptance criteria
 
-1. After signing on the admin node, each other node gets the new version
-   with one command (or on a schedule), with no file copied by hand and no
-   HTTPS host.
-2. The node applies the same checks as `fleet accept` / `fleet sync` and
-   never supersedes or re-pins.
-3. The exposed network surface and its limits are documented.
-4. The application contract, guides (ja, en, zh-CN) and tests are updated.
+1. On a node with an accepted roster, `fleet serve` serves exactly the
+   three files of that version over HTTP and prints usable sync URLs.
+2. After that node accepts or signs a newer version, the next request
+   returns it without restarting `fleet serve`.
+3. On another node, `fleet sync http://<ip>:7423/` accepts a newer
+   version under the existing checks; a tampered file is rejected as
+   with HTTPS.
+4. Any other path or method is refused; nothing in the state changes.
+5. With no accepted roster, or a port in use, `fleet serve` exits 1.
+6. `https://` → `http://` redirects are refused.
+7. ADR 0011 records the decision and amends ADR 0009. The application
+   contract (Japanese authoritative, en and zh-CN overviews), fleet
+   guides (ja, en, zh-CN; step 6 and a LAN alternative) and tests are
+   updated; `go vet ./...`, `go test ./...` and the docs checks pass.
+
+## Related
+
+- `.scratch/fleet-rejoin`: updating a node's entry over the network.
+- `docs/adr/0009-static-roster-distribution.md`.
 
 ## Comments

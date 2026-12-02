@@ -336,7 +336,7 @@ func fleetJoinCommand(options Options) *cobra.Command {
 	request := &app.JoinOptions{}
 	request.MaxAge = defaultMaxAge * 24 * time.Hour
 	return &cobra.Command{
-		Use: "join <host[:port]>", Short: "Join the fleet through fleet approve on the admin node, with its one-time code", Args: cobra.ExactArgs(1),
+		Use: "join <host[:port]>", Short: "Join the fleet, or update this node's entry in the fleet it pins, through fleet approve on the admin node, with its one-time code", Args: cobra.ExactArgs(1),
 		PreRunE: func(_ *cobra.Command, arguments []string) error { return app.CheckJoinAddress(arguments[0]) },
 		RunE: fleetChange(options, &request.FleetOptions, sessionTerminal, func(command *cobra.Command, fleet app.FleetOptions) error {
 			join := *request
