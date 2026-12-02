@@ -72,7 +72,7 @@ ssh-keyflow node export --out ./desk-node
 ssh-keyflow fleet add ./desk-node
 ```
 
-请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时作为替换处理，计划以“旧值 -> 新值”的形式显示变化的字段。
+请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时作为替换处理，计划以 `旧 -> 新` 的形式显示变化的字段。
 
 ## 4. 分发并接受名册
 

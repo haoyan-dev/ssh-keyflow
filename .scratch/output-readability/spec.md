@@ -187,14 +187,18 @@ Copy into the next release's notes under "Changes":
   - in `fleet show`, `*` marking this node and an "SSH aliases on this
     node (after fleet apply)" section listing each `ssh <name>` and its
     target, or why there are none;
-  - in `fleet show` and `node show`, an `Admin node` line saying `yes`
-    or `no`; in `node show`, a note when other nodes cannot connect to
-    this node;
+  - in `fleet show` and `node show`, an `Admin node` line
+    (`yes (this node holds the fleet root key)` or `no`); in `node show`,
+    the fleet's common login account by name, and a note when other nodes
+    cannot connect to this node;
+  - `node export` and `fleet join` show the node description in the
+    same sections as the plans, and `node set`/`node update` end with
+    `Next:` steps for sending the change to the roster;
   - when there is no fleet or no node description, `fleet show` and
     `node show` say so and name the command to run next;
-  - `old -> new` for each changed field in a plan; a plan for a node
-    without the remote role leaves out addresses, port, login account,
-    sshd config and host keys;
+  - `old -> new` for each changed field in a plan; for a node without
+    the remote role, plans and views leave out addresses, port, login
+    account and sshd config, and host keys unless it has some;
   - refusals give the reason on the first line, then numbered steps under
     `Next:`, one command each.
 
