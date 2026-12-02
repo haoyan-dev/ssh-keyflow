@@ -3834,16 +3834,16 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     pointer dereference from the CLI, with or without `--dry-run` (exit 2),
     whenever the directory passed the first checks, from v0.12.0, which
     introduced them, through v0.17.0. `fleet accept --dry-run` was run on
-    the v0.12.0, v0.13.0 and v0.17.0 binaries, which all panicked; for the
-    other versions and for `fleet add` before v0.17.0 this rests on the
-    code: the CLI passes no Runner, and both plans call `resolveKeygen` with
-    `options.Runner`, which calls `LookPath` on it without a nil check.
-    `AddNode` and `AcceptFleet` built
-    their plan closure from the caller's options, and `runDirectoryChange`
-    applied `defaults()` only to its own copy, so the plan called
-    `resolveKeygen` with a nil Runner. Both now call `defaults()` first, like
-    every other fleet command. `TestFleetExportAddAndAcceptEndToEnd` now runs
-    both dry runs with no Runner, as the CLI does; it panics on v0.17.0.
+    binaries built from the v0.12.0, v0.13.0 and v0.17.0 tags, on empty
+    homes, and all panicked; for the other versions and for `fleet add`
+    before v0.17.0 this rests on the code: the CLI passes no Runner, and both
+    plans call `resolveKeygen` with `options.Runner`, which calls `LookPath`
+    on it without a nil check. `AddNode` and `AcceptFleet` built their plan
+    closure from the caller's options, and `runDirectoryChange` applied
+    `defaults()` only to its own copy, so the plan called `resolveKeygen`
+    with a nil Runner. Both now call `defaults()` first, like every other
+    fleet command. `TestFleetExportAddAndAcceptEndToEnd` now runs both dry
+    runs with no Runner, as the CLI does; it panics on v0.17.0.
   - The fix restores behaviour the contract already documents (`--dry-run`
     needs no terminal, exit codes 0/1/2, re-accepting needs no terminal). No
     command, flag, JSON output, configuration, state schema (v4), roster
@@ -3928,12 +3928,19 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 
   Fixed findings:
   - the notes say the panic needs input that passed the first checks;
-  - the workaround separates adding a node, updating an entry (no path on
-    v0.13.0 to v0.16.0) and receiving versions with `fleet sync`, with its
-    versions and its need for a location;
+  - the workaround separates adding a node, updating an entry and
+    receiving versions with `fleet sync`, with its versions and its need for
+    a location;
   - the record cites PR #81's CI run and the docs check counts, lists these
     reviews, and says which versions were run;
   - two overlong lines.
+
+  A follow-up check of `4461aff` found the first wording of the update case
+  wrong: from v0.14.0 a node can update its entry with
+  `fleet apply --remove`, `fleet leave` and a new `fleet join` (checked in
+  the code and the v0.16.0 contract, not run). The notes now say so, that
+  the binaries were built from the tags and run on empty homes, and that a
+  missing directory exits 2.
 
   Not changed: "installers unchanged since v0.16.0" is true (they last
   changed before v0.2.1) and keeps the earlier notes' form.

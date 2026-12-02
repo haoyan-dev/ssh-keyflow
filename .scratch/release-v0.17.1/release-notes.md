@@ -9,9 +9,9 @@ Nothing else changes from v0.17.0.
   v0.12.0, which introduced them, through v0.17.0, both commands panicked
   with a nil pointer dereference, with or without `--dry-run`, whenever the
   directory passed the first checks. Input refused by those checks, and
-  `fleet add` without `--dry-run` and without a terminal, still exited 1. The
-  panic exited with status 2, the same code as a usage error, and changed
-  nothing.
+  `fleet add` without `--dry-run` and without a terminal, still exited 1 (2
+  for a missing directory, a usage error). The panic exited with status 2,
+  the same code as a usage error, and changed nothing.
   The commands built their plan from options that had not yet been given
   their defaults, so the plan had no way to run `ssh-keygen`. They now set
   their defaults first, like every other fleet command. A regression test
@@ -35,8 +35,10 @@ Until you update:
 - to add a node, use `fleet join` with `fleet approve` (from v0.13.0)
   instead of `fleet add`;
 - to update a joined node's entry, use the same pair with both nodes on
-  v0.17.0 or later; on v0.13.0 to v0.16.0 there is no working path, so
-  update first;
+  v0.17.0 or later. On v0.14.0 to v0.16.0 the only path is
+  `fleet apply --remove`, `fleet leave` and a new `fleet join` on the node,
+  which removes its SSH configuration until it applies the new version; on
+  v0.13.0 there is none. Updating first is simpler;
 - to receive new roster versions on a node that has already accepted one,
   use `fleet sync` (from v0.13.0; on admin nodes from v0.15.0) instead of
   `fleet accept`. It needs an HTTPS location, or `fleet serve` on the local

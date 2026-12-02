@@ -18,3 +18,6 @@ Reuse evidence only when the inputs and conditions support it.
   found no blockers. Fixed: the panic's scope and the workaround in the
   notes; the CI run, docs check counts, preparation reviews and run
   versions in the record; overlong lines. The record lists them.
+- 2026-12-02: follow-up checks of `4461aff`. Fixed the update workaround
+  (from v0.14.0, `fleet leave` and a new `fleet join` work), the run
+  details, the exit code of a missing directory and a short line.
