@@ -3959,3 +3959,119 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   check inputs. Rerun the documentation checks and require passing candidate
   CI. Record the exact candidate and the comparison in the annotated tag
   (created with `--cleanup=verbatim`), the published notes and the audit.
+
+## 2026-12-02: v0.17.1 publication audit
+
+- [Fix and preparation PR #81](https://github.com/haoyan-dev/ssh-keyflow/pull/81)
+  merged before tagging. Final candidate and tagged source:
+  `6974bff59bb438751ba6ea53965ad8bd1ff23839` (`main` after #81).
+  - Its tree (`48cc2c1`) equals the tree of the PR head `dc82373`. The last
+    preparation reviews before tagging covered `c563dd0`. `dc82373` then
+    narrowed the workaround wording in the notes, added its lockout warning
+    and added a ticket comment, and was not reviewed before tagging.
+    "Reviewed PR head" in the tag annotation and published notes is
+    therefore too strong. The change was reviewed after publication, by
+    reading code and the contract, and the warning was found correct; its
+    nits are listed below. The tag was not moved.
+  - Only the preparation notes and records (`docs/verification.md`,
+    `.scratch/release-v0.17.1/`) differ from the tested source `0065f00`, so
+    the Go, script and packaging results were reused. `check_docs` and
+    `test_docs` passed on a clean checkout of the candidate. PR #81's CI run
+    46897811657 passed on `dc82373`, and `main` CI run 46899501849 passed on
+    the candidate.
+  - Only `refs/tags/v0.17.1` was pushed. The tag was created with
+    `--cleanup=verbatim` and its object is identical locally and remotely.
+- Annotated tag object `466480e5f783f9676ccb2c659a2c15a60e0f3104` peels to the candidate `6974bff59bb438751ba6ea53965ad8bd1ff23839`.
+- [Release workflow 46901177393](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/46901177393) built `6974bff59bb438751ba6ea53965ad8bd1ff23839`, the tagged commit.
+- [v0.17.1](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.17.1) is published, stable, not a draft; `releases/latest` returns `v0.17.1`.
+- Release published 2026-12-02T14:29:30Z (UTC). The notes name the tagged commit, the tag annotation and the workflow run.
+  - The published body is the tracked
+    `.scratch/release-v0.17.1/release-notes.md` without its H1, followed by
+    the "Source and verification" section; a line comparison found no other
+    difference apart from the blank line after the H1.
+- All jobs of the workflow succeeded (2026-12-02T14:19:06Z to 14:30:55Z
+  UTC): `verify` (test on ubuntu, macos and windows, crossbuild, docs),
+  `publish`, `audit`, six `smoke` jobs and `audit-report`.
+- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`,
+  run by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
+  The record was rendered locally from the downloaded `audit-v0.17.1.json`
+  with `scripts/audit_release.py record --refresh` (Windows amd64, Python
+  3.12.10); `check_docs` and `test_docs` on the candidate used the same
+  Python.
+- The automated audit (`scripts/audit_release.py`) downloaded all 7 assets
+  into a new, empty directory. It reported nine checks and no failures.
+  - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,
+    two spaces, file name, LF. Every archive hash matches, and so do all
+    7 GitHub asset digests and sizes.
+  - Asset identities and binary hashes are in
+    [published-assets.json](../.scratch/release-v0.17.1/published-assets.json).
+- Each archive contains only its executable and `THIRD_PARTY_NOTICES.txt`.
+  - Tar members are regular files with modes 0755/0644 and uid/gid 0. Zip
+    members are regular files.
+  - Every notice matches the tagged source byte for byte.
+  - All six binaries have the expected GOOS/GOARCH, CGO_ENABLED=0, trimpath,
+    no VCS stamping, go1.26.0 build metadata and an embedded v0.17.1 string.
+- Native smoke tests with an empty temporary home:
+  - darwin_amd64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - darwin_arm64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - linux_amd64 (Python 3.12.16): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - linux_arm64 (Python 3.12.16): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - windows_amd64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+  - windows_arm64 (Python 3.12.10): `--version` printed `SSH KeyFlow v0.17.1`; `keys list --json`, `node show --json` and `fleet show --json` reported empty state and exited 0; the home stayed empty.
+- Check of the fix in the published binaries (Windows amd64): the v0.17.0
+  and v0.17.1 archives were downloaded and matched their `SHA256SUMS`.
+  `fleet accept <dir> --dry-run` ran without a terminal, on an empty home and
+  a roster directory signed by a throwaway test built from the tag. v0.17.0
+  panicked in `resolveKeygen` (exit 2). v0.17.1 showed the first-acceptance
+  plan (exit 0). `USERPROFILE` and `ProgramData` were isolated, and the
+  home stayed empty. The spec review repeated this with the same results.
+- Installer audit tools: Windows amd64, PowerShell 7.6.10.
+- Source-hosted `install.sh` and `install.ps1` were fetched from `main`.
+  - They match commit `6974bff59bb438751ba6ea53965ad8bd1ff23839` exactly and
+    are unchanged since v0.17.0. Their SHA256 values are in the JSON evidence.
+  - The production PowerShell installer ran with an isolated install
+    directory and a temporary seeded profile: latest install with
+    `-AddToPath`, then exact `-Version v0.17.1`, with an uninstall after each.
+    Both installed v0.17.1.
+  - The installed binary and notice match the released ones each time.
+    `-AddToPath` changed the temporary profile and uninstall restored it byte
+    for byte; the exact install left it unchanged. Each uninstall left no
+    files. The persistent user PATH was unchanged throughout.
+  - The first latest install stopped on GitHub's unauthenticated API rate
+    limit before downloading the program; it passed after the limit reset.
+- Standards and spec reviews of this audit (on `eebb333`) ran separately.
+  No blockers. Apart from the wording fixed here, the spec review matched
+  every claim it could check to live evidence. Fixed: the description of `dc82373` and of the tag's "reviewed",
+  the pending audit PR in the tracker, local tool versions, the untested
+  installer targets, the dry run's isolation and a line wrap.
+- Nits on the published workaround, left unchanged because the warning is
+  correct for the usual case. That review did not recheck that the path is
+  the only one on v0.14.0 to v0.16.0 or that v0.13.0 has none, and did not
+  read `planNext`.
+  - in a non-elevated terminal of a Windows administrator, `--remove` skips
+    `administrators_authorized_keys` with a note, so those keys keep working
+    until it is rerun elevated;
+  - `--remove` removes the managed blocks of every fleet in the file;
+  - the workaround does not mention signing nodes, where `fleet leave` also
+    moves the signing key out of use;
+  - the dated ticket comment about `c563dd0` is unclear: that check resolved
+    the earlier findings, and `dc82373` made the wording change.
+- Cleanup: the merged `fix/fleet-add-accept-defaults` branch was deleted on
+  `origin` by the delete-after-merge setting, and locally with its worktree.
+  Temporary check worktrees were removed.
+- Status: publication complete. Audit integration (criterion 6) is complete
+  when this audit PR merges and its branch is deleted.
+- Limits:
+  - The native smoke tests run read-only commands on an empty home. The
+    `fleet accept` check ran only as a dry run on Windows amd64. `fleet add`
+    was not run with the published binaries on an admin home: the spec review
+    of the fix ran its dry run on a local build of `0065f00`.
+  - No signing `fleet add`, live confirmation, multi-machine run, live SSH
+    server or real user state.
+  - Untested installer targets: the PowerShell installer ran only on Windows
+    amd64, so installs on windows_arm64 were not run. The POSIX installer had
+    no production run (darwin and linux, amd64 and arm64); it is unchanged
+    since v0.17.0 and covered by `scripts/test_installers.py`.
+  - The binaries carry go1.26.0 build metadata; local checks used Go 1.26.2.
+  - This audit changes records only. It needs no new version and does not
+    move the immutable tag.
