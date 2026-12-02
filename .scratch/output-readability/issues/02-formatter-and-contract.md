@@ -19,8 +19,9 @@ the `Publish URL:` and `keys list` table wording to describe content.
   `Fields`, `Table`, `MarkedTable`, `Guidance`) with unit tests that pin
   exact output, including empty inputs and non-ASCII values (aligned by
   rune count here; corrected to display width below). The contract
-  (ja, en, zh-CN) now says that in v0.17.0 and later text output is for people and scripts rely only on `--json`,
-  exit codes and `keys public`; the `fleet show` publish URL and the
+  (ja, en, zh-CN) now says that in v0.17.0 and later text output is
+  for people and scripts rely only on `--json`, exit codes and
+  `keys public`; the `fleet show` publish URL and the
   `keys list` output are described by content. Tested commit
   `03af5a462d81b18d26c708fb671c99ca14d37645` on Windows 11, Go 1.26.2:
   `go vet ./...`, `go test -count=1 ./...`, `python scripts/check_docs.py`
