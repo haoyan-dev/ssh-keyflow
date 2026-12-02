@@ -58,3 +58,24 @@ fleet (v0.17.0 admin, from `feat/fleet-rejoin`). Until that branch is
 merged, the contract's phase 3 section still says `fleet join` refuses
 such a node. (Resolved by the merge on `feat/node-and-join-updates`;
 see the comment below.)
+
+### 2026-12-02: integrated with fleet-rejoin (branch feat/node-and-join-updates)
+
+`feat/node-update` (8cea687) and `feat/fleet-rejoin` (32bbe29) are
+merged on `feat/node-and-join-updates` (merge 0d0fa13, follow-up
+a334910). The only conflicts were in the CLI guides (ja, en, zh-CN):
+both sides kept (`node update` paragraph and the fleet-rejoin phase 3
+sentence). The "Open" item above is resolved: the contract, guides and
+code agree that `fleet join` updates a node that pins the same fleet.
+The member reminder and docs now say both nodes need v0.17.0 or later,
+and the guides run node update -> fleet join (or fleet sign) ->
+distribute -> fleet apply. The no-fleet test asserts the exact absence
+of the reminder; a new end-to-end test covers node set, join,
+node update and fleet join as an update.
+
+Tested at a334910540cc6d5231a9ec297787330154f60702, clean tree,
+Windows 11, go1.26.2 windows/amd64, Python 3.12.10: `go vet ./...` ok,
+`go test ./... -count=1` ok (8 packages), `python scripts/check_docs.py`
+passed (55 pages, 26 complete translations, 0 stale, 0 fallbacks),
+`python scripts/test_docs.py` 26 tests OK, control/bidi scan of
+`git diff 6ca5451..HEAD` added lines: 0.
