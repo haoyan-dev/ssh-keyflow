@@ -36,9 +36,11 @@ Until you update:
   instead of `fleet add`;
 - to update a joined node's entry, use the same pair with both nodes on
   v0.17.0 or later. On v0.14.0 to v0.16.0 the only path is
-  `fleet apply --remove`, `fleet leave` and a new `fleet join` on the node,
-  which removes its SSH configuration until it applies the new version; on
-  v0.13.0 there is none. Updating first is simpler;
+  `fleet apply --remove`, `fleet leave` and a new `fleet join` on the node.
+  That removes its fleet-managed SSH entries until it applies the new
+  version, including the `authorized_keys` block, so run it from a local
+  session, not over a fleet-managed key. On v0.13.0 there is none. Updating
+  first is simpler;
 - to receive new roster versions on a node that has already accepted one,
   use `fleet sync` (from v0.13.0; on admin nodes from v0.15.0) instead of
   `fleet accept`. It needs an HTTPS location, or `fleet serve` on the local

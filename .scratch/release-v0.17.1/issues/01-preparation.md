@@ -21,3 +21,6 @@ Reuse evidence only when the inputs and conditions support it.
 - 2026-12-02: follow-up checks of `4461aff`. Fixed the update workaround
   (from v0.14.0, `fleet leave` and a new `fleet join` work), the run
   details, the exit code of a missing directory and a short line.
+- 2026-12-02: second follow-up check of `c563dd0` resolved them; the
+  workaround now says only fleet-managed entries are removed and warns
+  against running it over a fleet-managed key.
