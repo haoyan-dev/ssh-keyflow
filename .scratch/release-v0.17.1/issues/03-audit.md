@@ -15,3 +15,5 @@ the maintainer lines and merge the audit PR.
   and the crash check on the published Windows binaries.
 - 2026-12-02: separate standards and spec reviews of `eebb333`. No blockers;
   the record lists the fixes and the nits left. Audit PR pending.
+- 2026-12-02: rechecks of `318dd4e` found no blockers or should-fix items;
+  two small accuracy edits followed. PR #83.

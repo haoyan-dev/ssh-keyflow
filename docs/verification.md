@@ -4040,12 +4040,14 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The first latest install stopped on GitHub's unauthenticated API rate
     limit before downloading the program; it passed after the limit reset.
 - Standards and spec reviews of this audit (on `eebb333`) ran separately.
-  No blockers. The spec review matched every claim it could check to live
-  evidence. Fixed: the description of `dc82373` and of the tag's "reviewed",
+  No blockers. Apart from the wording fixed here, the spec review matched
+  every claim it could check to live evidence. Fixed: the description of `dc82373` and of the tag's "reviewed",
   the pending audit PR in the tracker, local tool versions, the untested
   installer targets, the dry run's isolation and a line wrap.
 - Nits on the published workaround, left unchanged because the warning is
-  correct for the usual case:
+  correct for the usual case. That review did not recheck that the path is
+  the only one on v0.14.0 to v0.16.0 or that v0.13.0 has none, and did not
+  read `planNext`.
   - in a non-elevated terminal of a Windows administrator, `--remove` skips
     `administrators_authorized_keys` with a note, so those keys keep working
     until it is rerun elevated;
