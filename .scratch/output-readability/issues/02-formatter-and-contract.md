@@ -1,5 +1,5 @@
 Status: ready-for-agent
-Blocked by: 01; start after feat/node-update, feat/fleet-rejoin and feat/fleet-serve merge
+Blocked by: 01
 
 # 02: shared formatter and the contract statement
 
