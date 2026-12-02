@@ -357,11 +357,17 @@ func TestFleetJoinUpdateRefusesAFork(t *testing.T) {
 	// The member accepts a version 4 that the admin node then loses.
 	adminState := read(t, statePath(admin))
 	adminChain, chainErr := os.ReadFile(chainPath(admin))
+	lostSecond := time.Now().UTC().Truncate(time.Second)
 	if out, _, err := signOn(t, admin, runner, offline, app.SignFleet); err != nil {
 		t.Fatal(err, out)
 	}
 	if out, err := acceptExport(t, member, exportFleet(t, admin), false); err != nil {
 		t.Fatal(err, out)
+	}
+	// created_at has one-second resolution: a join signed in the same second
+	// as the lost version 4 would sign the same bytes, and no fork exists.
+	for !time.Now().UTC().Truncate(time.Second).After(lostSecond.Add(time.Second)) {
+		time.Sleep(20 * time.Millisecond)
 	}
 	write(t, statePath(admin), string(adminState))
 	if chainErr == nil {
