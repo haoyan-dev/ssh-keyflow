@@ -22,4 +22,6 @@ Complete spec criteria 5–6. Review the workflow's audit result and record:
 - 2026-12-02: separate standards and spec reviews of `4058981`. No
   blockers. Fixed: tracker statuses, the audit's check and failure counts,
   the tracker comments, and criterion 6 naming the audit branch deletion.
-  Audit PR pending.
+- 2026-12-02: PR #79 merged as `7ceb6ed` after CI run 46842651053 passed on
+  `b5047f8`; the user merged it. The local audit branch was deleted; the
+  remote one was deleted on merge. Done.
