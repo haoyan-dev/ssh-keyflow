@@ -3818,3 +3818,144 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
+
+## 2026-12-02: v0.17.1 release preparation
+
+- Proposed version: **v0.17.1**. The previous highest published stable release
+  is **v0.17.0** (tag `v0.17.0`,
+  `6803348a9f12d0c89f7ca16f868e6858fa2b1d26`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version; the latest release is v0.17.0.
+  - v0.17.1 was unreserved locally and remotely.
+- Version rationale: since v0.17.0 the release contains one code fix
+  (`0065f00`) and documentation: the v0.17.0 audit and closing records
+  (PRs #79 and #80) and this preparation.
+  - The fix: `fleet add <dir>` and `fleet accept <dir>` panicked with a nil
+    pointer dereference from the CLI, with or without `--dry-run` (exit 2),
+    whenever the directory passed the first checks, from v0.12.0, which
+    introduced them, through v0.17.0. `fleet accept --dry-run` was run on
+    binaries built from the v0.12.0, v0.13.0 and v0.17.0 tags, on empty
+    homes, and all panicked; for the other versions and for `fleet add`
+    before v0.17.0 this rests on the code: the CLI passes no Runner, and both
+    plans call `resolveKeygen` with `options.Runner`, which calls `LookPath`
+    on it without a nil check. `AddNode` and `AcceptFleet` built their plan
+    closure from the caller's options, and `runDirectoryChange` applied
+    `defaults()` only to its own copy, so the plan called `resolveKeygen`
+    with a nil Runner. Both now call `defaults()` first, like every other
+    fleet command. `TestFleetExportAddAndAcceptEndToEnd` now runs both dry
+    runs with no Runner, as the CLI does; it panics on v0.17.0.
+  - The fix restores behaviour the contract already documents (`--dry-run`
+    needs no terminal, exit codes 0/1/2, re-accepting needs no terminal). No
+    command, flag, JSON output, configuration, state schema (v4), roster
+    format, script, installer, workflow or dependency changes
+    (`git diff v0.17.0 0065f00` touches only `internal/app/exchange.go`,
+    `internal/app/exchange_test.go`, `.scratch` and `docs/verification.md`).
+  - Migration: none. Downgrading to v0.17.0 needs no state restore but
+    brings the crash back.
+
+  In 0.x development a compatible fix increments PATCH. This is not a 1.0.0 readiness decision.
+- Full tested source: `0065f002e7925a4f3f0258748c28d7f0242a31e0`, the fix
+  commit on `fix/fleet-add-accept-defaults` from `3163d36`.
+  - The Go, script and packaging checks ran on a clean detached worktree of
+    that commit (`git status` empty before and after). The preparation commit
+    on the same branch changes only documentation and `.scratch`, so these
+    results apply unchanged to the preparation tree.
+  - This preparation adds the release tracker and notes and this record. No
+    code, test, script, workflow, dependency or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.17.1/release-notes.md](../.scratch/release-v0.17.1/release-notes.md),
+    the path the release workflow publishes for a stable tag. They cover the
+    change since v0.17.0, compatibility and migration, a workaround before
+    updating, installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.10,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (436 tests and subtests passed in 9 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64; `gofmt -l` on the committed files was empty;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
+    `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50)
+    and `scripts/test_installer_profiles.py` (30);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory that was then
+    deleted; nothing was published.
+
+  `test_release.py`, `test_audit_release.py` and
+  `test_installer_profiles.py` import sibling scripts, so they were run with
+  `python -s -E`; the other scripts ran with `python -I`.
+- Because the preparation changes documentation, `scripts/test_docs.py`
+  (with `python -s -E`) and `scripts/check_docs.py` were rerun on the
+  preparation tree and exited 0 (26 tests; 56 pages, 13 page sets, 26
+  complete translations, 0 stale, 0 Japanese fallbacks).
+- The tag workflow builds its own six-target matrix and runs the native smoke
+  test on each target, so the matrix is not duplicated locally beyond the
+  packaging check.
+- Required CI: the `main` push run `46846917730` on `3163d36` (the base)
+  passed. PR #81's run `46895615487` on `2467a9d` (the tested source plus the
+  first preparation commit, which changes only documentation) passed: test
+  on ubuntu-latest, windows-latest and macos-latest, crossbuild and docs.
+  The PR run on the final branch head must pass before merging.
+- Separate standards and spec reviews of the fix (`0065f00`):
+  - standards: the fix is complete (every other fleet entry point and every
+    caller of the change runners already defaults first; no other options
+    type has the pattern); the test panics on `origin/main` in the add plan,
+    and, with a Runner kept for the add step, in the accept plan, so each
+    command is pinned; the test already needed a real `ssh-keygen`.
+  - spec: built v0.17.0 and `0065f00` and ran them on temporary homes
+    without a terminal. v0.17.0 panicked (exit 2) on every `fleet add` and
+    `fleet accept` dry run, on non-dry `fleet accept`, on re-accepting and
+    on a tampered signature. `0065f00` gave the documented results: dry
+    runs exit 0 with the plan on stdout and state unchanged; a change
+    without a terminal exits 1; re-accepting exits 0 with "already
+    accepted"; a bad signature exits 1. Usage errors and refusals were
+    identical on both builds, and 21 other commands gave byte-identical
+    stdout, stderr and exit codes.
+
+  No blockers or should-fix findings. Not changed (nits): the now-redundant
+  `defaults()` call in `runDirectoryChange` stays as a guard; the new
+  comment wording stays; no CLI-level test with a nil Runner was added,
+  because the app test passes the same nil Runner the CLI forwards. Each
+  would have changed the tested source.
+- Standards and spec reviews of this preparation (on `2467a9d`, separate
+  contexts). The spec review confirmed the previous release, that v0.17.1
+  is unused, the diff scope, the regression test, the base CI run, the
+  versions in the workaround, and the behaviour after the fix against the
+  contract; it ran `fleet accept --dry-run` on the v0.12.0, v0.13.0 and
+  v0.17.0 binaries (all panicked) and on `0065f00` (exit 1, refused).
+
+  Fixed findings:
+  - the notes say the panic needs input that passed the first checks;
+  - the workaround separates adding a node, updating an entry and
+    receiving versions with `fleet sync`, with its versions and its need for
+    a location;
+  - the record cites PR #81's CI run and the docs check counts, lists these
+    reviews, and says which versions were run;
+  - two overlong lines.
+
+  A follow-up check of `4461aff` found the first wording of the update case
+  wrong: from v0.14.0 a node can update its entry with
+  `fleet apply --remove`, `fleet leave` and a new `fleet join` (checked in
+  the code and the v0.16.0 contract, not run). The notes now say so, that
+  the binaries were built from the tags and run on empty homes, and that a
+  missing directory exits 2.
+
+  Not changed: "installers unchanged since v0.16.0" is true (they last
+  changed before v0.2.1) and keeps the earlier notes' form.
+- Limits:
+  - A real signing `fleet add` through the binary needs the passphrase on a
+    terminal and was not run; the app tests sign with it, and the spec
+    review ran a non-dry `AcceptFleet` with a nil Runner through the app API.
+  - The publish-URL catch-up path of `fleet add` was not run through the
+    binary.
+  - No native local runs on macOS, Linux or arm64. CI runs the tests on
+    three OSes; the release workflow's smoke jobs run the published archives
+    natively after publication.
+  - Published-asset checks follow publication in a separate audit PR.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag
+  (created with `--cleanup=verbatim`), the published notes and the audit.
