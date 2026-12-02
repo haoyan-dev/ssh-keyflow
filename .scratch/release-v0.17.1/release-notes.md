@@ -6,9 +6,12 @@ Nothing else changes from v0.17.0.
 ## Changes since v0.17.0
 
 - **`fleet add <dir>` and `fleet accept <dir>` no longer crash.** From
-  v0.12.0, which introduced them, through v0.17.0, both commands panicked with a nil pointer
-  dereference before showing a plan, with or without `--dry-run`. The panic
-  exited with status 2, the same code as a usage error, and changed nothing.
+  v0.12.0, which introduced them, through v0.17.0, both commands panicked
+  with a nil pointer dereference, with or without `--dry-run`, whenever the
+  directory passed the first checks. Input refused by those checks, and
+  `fleet add` without `--dry-run` and without a terminal, still exited 1. The
+  panic exited with status 2, the same code as a usage error, and changed
+  nothing.
   The commands built their plan from options that had not yet been given
   their defaults, so the plan had no way to run `ssh-keygen`. They now set
   their defaults first, like every other fleet command. A regression test
@@ -28,11 +31,18 @@ installers and the distribution formats are unchanged from v0.17.0. No
 migration is needed. A script that read exit 2 from these two commands as a
 usage error now sees the documented 0 or 1.
 
-Until you update, use `fleet join` with `fleet approve` (both nodes v0.17.0
-or later; a first join works with any admin node from v0.13.0) or
-`fleet sync` instead of copying directories with `fleet add` and
-`fleet accept`. Downgrading to v0.17.0 needs no state restore, but brings
-the crash back.
+Until you update:
+- to add a node, use `fleet join` with `fleet approve` (from v0.13.0)
+  instead of `fleet add`;
+- to update a joined node's entry, use the same pair with both nodes on
+  v0.17.0 or later; on v0.13.0 to v0.16.0 there is no working path, so
+  update first;
+- to receive new roster versions on a node that has already accepted one,
+  use `fleet sync` (from v0.13.0; on admin nodes from v0.15.0) instead of
+  `fleet accept`. It needs an HTTPS location, or `fleet serve` on the local
+  network from v0.17.0.
+
+Downgrading to v0.17.0 needs no state restore, but brings the crash back.
 
 ## Installation and update
 

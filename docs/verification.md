@@ -3832,10 +3832,13 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   (PRs #79 and #80) and this preparation.
   - The fix: `fleet add <dir>` and `fleet accept <dir>` panicked with a nil
     pointer dereference from the CLI, with or without `--dry-run` (exit 2),
-    from v0.12.0, which introduced them, through v0.17.0. The v0.17.0
-    binary was run; for v0.12.0 to v0.16.0 this rests on the code: the CLI
-    passes no Runner, and both plans call `resolveKeygen` with
-    `options.Runner`, which calls `LookPath` on it without a nil check. `AddNode` and `AcceptFleet` built
+    whenever the directory passed the first checks, from v0.12.0, which
+    introduced them, through v0.17.0. `fleet accept --dry-run` was run on
+    the v0.12.0, v0.13.0 and v0.17.0 binaries, which all panicked; for the
+    other versions and for `fleet add` before v0.17.0 this rests on the
+    code: the CLI passes no Runner, and both plans call `resolveKeygen` with
+    `options.Runner`, which calls `LookPath` on it without a nil check.
+    `AddNode` and `AcceptFleet` built
     their plan closure from the caller's options, and `runDirectoryChange`
     applied `defaults()` only to its own copy, so the plan called
     `resolveKeygen` with a nil Runner. Both now call `defaults()` first, like
@@ -3885,12 +3888,16 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   `python -s -E`; the other scripts ran with `python -I`.
 - Because the preparation changes documentation, `scripts/test_docs.py`
   (with `python -s -E`) and `scripts/check_docs.py` were rerun on the
-  preparation tree and exited 0.
+  preparation tree and exited 0 (26 tests; 56 pages, 13 page sets, 26
+  complete translations, 0 stale, 0 Japanese fallbacks).
 - The tag workflow builds its own six-target matrix and runs the native smoke
   test on each target, so the matrix is not duplicated locally beyond the
   packaging check.
 - Required CI: the `main` push run `46846917730` on `3163d36` (the base)
-  passed. The PR run on the branch head must pass before merging.
+  passed. PR #81's run `46895615487` on `2467a9d` (the tested source plus the
+  first preparation commit, which changes only documentation) passed: test
+  on ubuntu-latest, windows-latest and macos-latest, crossbuild and docs.
+  The PR run on the final branch head must pass before merging.
 - Separate standards and spec reviews of the fix (`0065f00`):
   - standards: the fix is complete (every other fleet entry point and every
     caller of the change runners already defaults first; no other options
@@ -3912,6 +3919,24 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   comment wording stays; no CLI-level test with a nil Runner was added,
   because the app test passes the same nil Runner the CLI forwards. Each
   would have changed the tested source.
+- Standards and spec reviews of this preparation (on `2467a9d`, separate
+  contexts). The spec review confirmed the previous release, that v0.17.1
+  is unused, the diff scope, the regression test, the base CI run, the
+  versions in the workaround, and the behaviour after the fix against the
+  contract; it ran `fleet accept --dry-run` on the v0.12.0, v0.13.0 and
+  v0.17.0 binaries (all panicked) and on `0065f00` (exit 1, refused).
+
+  Fixed findings:
+  - the notes say the panic needs input that passed the first checks;
+  - the workaround separates adding a node, updating an entry (no path on
+    v0.13.0 to v0.16.0) and receiving versions with `fleet sync`, with its
+    versions and its need for a location;
+  - the record cites PR #81's CI run and the docs check counts, lists these
+    reviews, and says which versions were run;
+  - two overlong lines.
+
+  Not changed: "installers unchanged since v0.16.0" is true (they last
+  changed before v0.2.1) and keeps the earlier notes' form.
 - Limits:
   - A real signing `fleet add` through the binary needs the passphrase on a
     terminal and was not run; the app tests sign with it, and the spec
