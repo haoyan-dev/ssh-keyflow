@@ -1,6 +1,6 @@
 # node update: change some fields of the node description
 
-Status: ready-for-agent
+Status: ready-for-human (PR pending on `feat/node-and-join-updates`)
 Branch: `feat/node-update` from `32bc8b5` (PR #74), integrated with
 `feat/fleet-rejoin` on `feat/node-and-join-updates`
 Target release: next MINOR (compatible feature in 0.x)

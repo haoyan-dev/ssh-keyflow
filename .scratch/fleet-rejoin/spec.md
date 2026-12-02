@@ -1,6 +1,6 @@
 # fleet join as an update: send a joined node's new entry over the network
 
-Status: ready-for-agent
+Status: ready-for-human (PR pending on `feat/node-and-join-updates`)
 Branch: `feat/fleet-rejoin` from `b234e66` (PR #74), integrated with
 `feat/node-update` on `feat/node-and-join-updates`
 Target release: next MINOR (compatible feature in 0.x)
@@ -80,7 +80,10 @@ roster it receives (`join.go:404`).
 3. A node pinning another fleet, or a node with `root_key`, is refused
    with guidance (`fleet leave` / `fleet sign`) and nothing changes on
    either side.
-4. A first join behaves exactly as before.
+4. On the new node, and in the protocol, a first join behaves exactly
+   as before. On the admin node, the `fleet approve` banner also names
+   updates, and in a fleet with a publish URL the publish reminder
+   follows a first join as well.
 5. No file is copied by hand.
 6. The application contract (Japanese authoritative, en and zh-CN
    overviews), fleet guides (ja, en, zh-CN, including the "already pins"
@@ -94,8 +97,10 @@ roster it receives (`join.go:404`).
   fleet <id>, run fleet leave on the joining node first" instead of
   "this node pins another fleet; run fleet leave there first".
 - **Publish reminder.** Printed after every signed approve in a fleet
-  with a publish URL, whether or not the node reported accepting, since
-  the version is signed either way.
+  with a publish URL, for a first join and an update alike, whether or
+  not the node reported accepting, since the version is signed either
+  way. The `fleet approve` banner also names updates (both changes are
+  in the contract's `fleet approve` rule).
 - **Older admin nodes.** A v0.16.0 admin does not send a refusal: it
   cannot read the request and closes the session, so the node reports a
   connection error. Nothing is signed or changed. The docs say so.

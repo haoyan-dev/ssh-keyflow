@@ -257,7 +257,15 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 	}
 	// The version is signed whatever the node did, on a first join or an
 	// update; other nodes and admin nodes get it from the publish URL.
-	publishURL, publishErr := adminPublishURL(signed)
+	// Not adminPublishURL: its error says nothing was changed, but the
+	// version is already signed and sent here.
+	var publishURL string
+	var publishErr error
+	if next, err := roster.Parse([]byte(fleet.Accepted.Roster)); err != nil {
+		publishErr = fmt.Errorf("roster version %d is signed and sent, but it cannot be read back to show its publish URL: %w", fleet.Accepted.Version, err)
+	} else {
+		publishURL = next.PublishURL
+	}
 	if publishURL != "" {
 		report += fmt.Sprintf("Publish roster version %d at %s with fleet export before any admin node signs again.\n", fleet.Accepted.Version, publishURL)
 	}
