@@ -40,7 +40,7 @@ SSH KeyFlow 是一款 CLI，用于管理本机的 SSH 密钥对，并以可复�
 | 带标记的 Include | 印付きInclude（Marked Include） | `fleet apply` 在 `~/.ssh/config` 开头加入的标记注释行和 `Include ~/.ssh/ssh-keyflow/fleet_config` 两行。`fleet apply --remove` 只删除这两行，保留用户自己写的未标记 Include。 | — |
 | 应急密钥 | 予備の鍵（Break-glass key） | 用户放在受管块之外的 `authorized_keys` 密钥，用于在块损坏时仍能登录。没有它时，`fleet apply` 拒绝作为连接目标写入。 | — |
 | 加入口令 | 合言葉（Join code） | `fleet approve` 显示、新节点在 `fleet join` 中输入的 12 位一次性数字。SPAKE2 用它认证双方，只用于一次连接。 | — |
-| 中继服务器 | 中継サーバー（Relay） | ADR 0008 中作为默认方式、传递已签名名册和加入时口令交换的不受信任服务器。[ADR 0009](../../adr/0009-static-roster-distribution.md)（日语）放弃了它：应用不提供中继服务器，`fleet sync` 从任何通过 HTTPS 提供的位置获取名册。提供方能阻止更新，但不能伪造密钥。 | — |
+| 中继服务器 | 中継サーバー（Relay） | ADR 0008 中作为默认方式、传递已签名名册和加入时口令交换的不受信任服务器。[ADR 0009](../../adr/0009-static-roster-distribution.md)（日语）放弃了它：应用不提供中继服务器，`fleet sync` 从任何通过 HTTPS 提供的位置获取名册。提供方能阻止更新，但不能伪造密钥。[ADR 0011](../../adr/0011-lan-roster-serving.md)（日语）起，`fleet sync` 也接受运行 `fleet serve` 的节点的 `http://`；这是局域网内分发，不是中继服务器（v0.17.0 起）。 | — |
 | 名册的根 | 名簿のルート（Roster roots） | 名册列出的机群根公钥（1 至 8 个）；对于没有 `roots` 的名册（模式 1），只有签名根。各节点的固定随此列表而变（v0.13.0 起的第 5 阶段）。 | — |
 | 备用根密钥 | 予備ルート鍵（Backup root key） | 私钥保存在管理节点之外（例如离线）、并由 `fleet root add` 加入名册根列表的机群根密钥。各节点都会固定它，因此失去管理节点后，另一节点可以通过 `fleet root use` 继续签名。 | 应急密钥（予備の鍵，指 `authorized_keys` 中的密钥） |
 | 根密钥轮换 | ルート鍵の更新（Root rotation） | 用 `fleet root add` 添加新根、用 `fleet root use` 切换签名、待所有节点接受由新根签名的版本后再用 `fleet root retire` 移除旧根的流程。没有专用命令。 | — |
@@ -51,3 +51,4 @@ SSH KeyFlow 是一款 CLI，用于管理本机的 SSH 密钥对，并以可复�
 | 分叉 | 分岐（Fork） | 在链式名册中，两个管理节点从同一版本分别签名，产生版本号相同但内容不同的版本，或前一版本摘要不匹配的下一版本。节点会拒绝与已接受版本分叉的版本（v0.15.0 起）。 | — |
 | 替换 | 置き換え（Supersede） | 机群分叉后，用 `fleet accept --supersede` 以已发布的版本替换本节点的版本。在管理节点上会先列出将丢失的节点变更。`fleet sync` 从不替换（v0.15.0 起）。 | — |
 | 链记录 | チェーン記録（Chain record） | 与状态在同一位置的 `fleet-chain.json`，保留在带发布 URL 的机群中接受的最新 32 个版本的编号、SHA-256 和 `previous_sha256`。签名前的获取沿此记录检查较旧的已发布版本是否为本节点版本所衔接的版本。它是独立于状态（`state.json`）的文件；缺失只会缩小可比较的范围（v0.16.0 起）。 | 备份（バックアップ；不用于恢复状态） |
+| 局域网内分发 | LAN内の配信（LAN serving） | 已接受名册的节点用 `fleet serve` 通过明文 HTTP 以只读方式提供已接受版本的 3 个文件，同一网络中的节点用 `fleet sync http://…` 获取。签名可防止伪造，但能访问该端口的人都能读取名册。它不是发布 URL（v0.17.0 起）。 | 中继服务器（中継サーバー） |
