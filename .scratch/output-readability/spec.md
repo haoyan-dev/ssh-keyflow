@@ -90,4 +90,24 @@ session:
   `.scratch/fleet-pull`: in progress on parallel branches and add new
   output; this ticket should follow them to avoid conflicts.
 
+## Decisions made while implementing (2026-12-02)
+
+- **Package.** `internal/textout`. Callers build lines with `Fields`,
+  `Table` or `MarkedTable` and place them in `Section`s rendered by
+  `Sections`; `Guidance` renders a refusal or notice. Results are
+  strings, written by the caller.
+- **Labels without colons.** `Fields` prints `Label  value`, as in the
+  style rules; a field with an empty value prints only its label.
+- **Headers.** `Table` upper-cases the header itself, so callers pass
+  `Name` or `NAME` alike. The marker column has a blank header and is
+  separated by the usual two spaces (`*  alpha`).
+- **Empty tables.** An empty table is just `(none)`, without a header.
+- **Trailing spaces.** The last column is not padded and table lines
+  are trimmed on the right, so no line ends in spaces.
+- **Guidance numbers.** Steps are numbered from 1 and right-aligned when
+  there are ten or more; with no steps, only the reason line is printed.
+- **Contract wording.** The statement is a separate paragraph in the CLI
+  section marked "v0.17.0以降"; "wording and layout" of other text may
+  change in a MINOR release.
+
 ## Comments
