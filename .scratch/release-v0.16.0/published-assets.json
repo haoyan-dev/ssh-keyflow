@@ -1,0 +1,111 @@
+{
+  "tag": "v0.16.0",
+  "candidate": "b4d00a5cb6b785a5e60e67eabb8eb3041edf7489",
+  "release_url": "https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.16.0",
+  "release_id": 465798019,
+  "published_at": "2026-12-02T04:03:05Z",
+  "workflow": {
+    "conclusion": "success",
+    "createdAt": "2026-12-02T03:55:43Z",
+    "databaseId": 46806143137,
+    "headBranch": "v0.16.0",
+    "headSha": "b4d00a5cb6b785a5e60e67eabb8eb3041edf7489",
+    "status": "completed",
+    "updatedAt": "2026-12-02T04:04:14Z"
+  },
+  "latest": "v0.16.0",
+  "assets": [
+    {
+      "digest": "sha256:e0cff3465c061380c2073a6f34c66bc6b6d115fc61c5e46bdbd29de757c585e9",
+      "id": 820524223,
+      "name": "SHA256SUMS",
+      "size": 630
+    },
+    {
+      "digest": "sha256:617b443ef1a2be045e1d552e44acc53c8d49c5192b58595dda13c50743b0863f",
+      "id": 820524219,
+      "name": "ssh-keyflow_v0.16.0_darwin_amd64.tar.gz",
+      "size": 3944030
+    },
+    {
+      "digest": "sha256:2ca7d4d675403ec172be69b3daea509c78866c021f35fc3c78667456d0d5eb84",
+      "id": 820524221,
+      "name": "ssh-keyflow_v0.16.0_darwin_arm64.tar.gz",
+      "size": 3633354
+    },
+    {
+      "digest": "sha256:81585005b12f066002f0e6dddc24ad93e474632aad37918cf79caa586ae244d3",
+      "id": 820524217,
+      "name": "ssh-keyflow_v0.16.0_linux_amd64.tar.gz",
+      "size": 3897076
+    },
+    {
+      "digest": "sha256:dd7dc177c6895525543f21eaa34e2a60240d9ad1f159d08b1ade4a9660dfa311",
+      "id": 820524218,
+      "name": "ssh-keyflow_v0.16.0_linux_arm64.tar.gz",
+      "size": 3514994
+    },
+    {
+      "digest": "sha256:9917362c0a15c144ee14ea160c42284e15db8e336e5020a4ec593bbe6fbbdeb6",
+      "id": 820524249,
+      "name": "ssh-keyflow_v0.16.0_windows_amd64.zip",
+      "size": 4051563
+    },
+    {
+      "digest": "sha256:f0498eb5f56b36a3a4e71a226128d74c8cea67b0c7839776f776072745276005",
+      "id": 820524262,
+      "name": "ssh-keyflow_v0.16.0_windows_arm64.zip",
+      "size": 3606698
+    }
+  ],
+  "binaries": [
+    {
+      "target": "linux_amd64",
+      "sha256": "6cc15b27700294170d196c0a0a43368c67c932bf19bfc217268cb795227a38fe",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "linux_arm64",
+      "sha256": "6f23d08bb180e0fe1a3d3d34129459b8dc73c3631e66a50cc77e547cef1baa44",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "darwin_amd64",
+      "sha256": "c8fdc16ef1cc80dfe781c032eb275237785a327a40b421f251127f1bd4f7df96",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "darwin_arm64",
+      "sha256": "485abf95316ce3ec7132e6ec6e68dba23f7916538253cea17ce93a93ab229fa6",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_amd64",
+      "sha256": "9738a731037604e398b55dc67b6882e0eee6e357f8391cd18ea9f21dd599efbe",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    },
+    {
+      "target": "windows_arm64",
+      "sha256": "2b338f35a4e82f3c61416e169edaf2b809fc0b0edc091e2b9e32863091878206",
+      "embedded_version_tag": "v0.16.0",
+      "go_toolchain": "go1.26.0"
+    }
+  ],
+  "version_evidence": "All six binaries embed the tag; build metadata shows GOOS/GOARCH, CGO_ENABLED=0, -trimpath and no VCS stamping.",
+  "native_smoke": "darwin_amd64, darwin_arm64, linux_amd64, linux_arm64, windows_amd64, windows_arm64: --version, keys list / node show / fleet show JSON with an empty temporary home; zero home writes",
+  "tag_object": "86e56041e283e287027e65cdd1b1392afc5ae899",
+  "audit_tools": "scripts/audit_release.py verify, smoke and report in the release workflow",
+  "installer_main": "b4d00a5cb6b785a5e60e67eabb8eb3041edf7489",
+  "installer_sha256": {
+    "install.sh": "b5b9e46bcee1f36deb9df80e65c671afd192a9ac09817277fbaf33be896d0e2f",
+    "install.ps1": "88e76aca2e2d04dd41cb0a77fd8a896587240469386e5baac1b2c4f7a038a27f"
+  },
+  "powershell_version": "7.6.10",
+  "installer_smoke": "PowerShell 7 production latest install with -AddToPath (installed v0.16.0), exact-version install, uninstall; isolated install dir and temporary profile; installed binary/notice match the release; profile gained the PATH stanza and was restored byte-identical; persistent user PATH unchanged; installers byte-identical to v0.15.0",
+  "limits": "Native smoke tests run read-only commands on an empty home; no co-admin commands (the fetch before signing, the chain record, fleet accept --supersede), live ssh-keygen -Y signing or verification, or multi-machine fleet commands with the published binaries; no real published site, live interactive confirmation, live SSH server or real user state; known limit of ticket 07 (warning only when the chain record cannot reach the published version) unchanged; no production run of the POSIX installer; binaries built with go1.26.0 from go.mod, local checks used Go 1.26.2"
+}
