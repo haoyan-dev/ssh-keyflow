@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"ssh-keyflow/internal/roster"
-	"ssh-keyflow/internal/sshd"
 	"ssh-keyflow/internal/state"
 )
 
@@ -32,12 +29,9 @@ type NodeUpdate struct {
 
 // check looks at the flags alone, before any file is read. Failures are usage errors.
 func (update NodeUpdate) check() error {
-	invalid := func(format string, arguments ...any) error {
-		return fmt.Errorf("%w: %s", ErrInvalidInput, fmt.Sprintf(format, arguments...))
-	}
 	if update.Name == nil && update.Roles == nil && update.Key == nil && update.Addresses == nil &&
 		update.Port == nil && update.LoginAccount == nil && update.SSHDConfig == nil {
-		return invalid("give at least one of --name, --roles, --key, --addresses, --port, --login-account and --sshd-config")
+		return invalid("give at least one of --name, --roles, --key, --addresses, --port, --login-account or --sshd-config")
 	}
 	if update.Name != nil && *update.Name == "" {
 		return invalid("--name cannot be empty")
@@ -58,30 +52,24 @@ func (update NodeUpdate) check() error {
 }
 
 // request lays the given fields over the stored node. The stored fields of
-// a role the result lacks are dropped; given ones are kept so that Validate
-// names the flag that needs the role. A stored sshd config equal to the
-// platform's default counts as the default, which need not exist.
+// a role the result lacks are dropped; a given role-specific flag without
+// its role is a usage error. A stored sshd config equal to the platform's
+// default counts as the default, which need not exist.
 func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 	request := NodeRequest{Name: stored.Name, Roles: slices.Clone(stored.Roles), Addresses: slices.Clone(stored.Addresses),
 		Port: stored.Port, LoginAccount: stored.LoginAccount, SSHDConfig: stored.SSHDConfig, DryRun: update.DryRun, SSHDir: update.SSHDir}
 	if len(stored.ClientKeyIDs) > 0 {
 		request.Key = stored.ClientKeyIDs[0]
 	}
-	if request.SSHDConfig != "" {
-		dir := update.SSHDir
-		if dir == "" {
-			dir = sshd.Directory()
-		}
-		standard, err := filepath.Abs(filepath.Join(dir, "sshd_config"))
-		if err != nil {
-			return request, err
-		}
-		if request.SSHDConfig == standard {
-			request.SSHDConfig = ""
-		}
+	if _, standard := defaultSSHDConfig(update.SSHDir); request.SSHDConfig != "" && samePath(request.SSHDConfig, standard) {
+		request.SSHDConfig = ""
 	}
 	if update.Roles != nil {
-		request.Roles = slices.Clone(*update.Roles)
+		roles, err := roster.Roles(*update.Roles)
+		if err != nil {
+			return request, invalid("--roles: %v", err)
+		}
+		request.Roles = roles
 	}
 	if !slices.Contains(request.Roles, roster.RoleClient) {
 		request.Key = ""
@@ -89,7 +77,7 @@ func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 	if !slices.Contains(request.Roles, roster.RoleRemote) {
 		if update.Addresses != nil || update.Port != nil || update.LoginAccount != nil || update.SSHDConfig != nil {
 			// Validate misses an empty value, which is still a given flag.
-			return request, fmt.Errorf("%w: --addresses, --port, --login-account and --sshd-config need the remote role", ErrInvalidInput)
+			return request, invalid("--addresses, --port, --login-account and --sshd-config need the remote role")
 		}
 		request.Addresses, request.Port, request.LoginAccount, request.SSHDConfig = nil, 0, "", ""
 	}
@@ -119,24 +107,24 @@ type NodeUpdateOptions struct {
 	Home   string
 	Output io.Writer
 	// Error receives the migration notice of a dry run.
-	Error  io.Writer
-	Update NodeUpdate
-	// Terminal reports whether a real terminal can confirm. It matters only
-	// when something would change, so an unchanged result needs none.
-	Terminal bool
-	Confirm  func(string) (bool, error)
+	Error   io.Writer
+	Update  NodeUpdate
+	Confirm func(string) (bool, error)
+	// RequireTerminal, if set, runs once a change is known to need a prompt,
+	// so an unchanged result needs no terminal.
+	RequireTerminal func() error
 }
 
-// ErrNoTerminal is returned when a change needs a confirmation that no terminal can give.
-var ErrNoTerminal = errors.New("this operation requires a real terminal for explicit confirmation; --dry-run needs none")
+var errNoNode = errors.New("no node description; run node set first")
 
 // updatePlan merges the update into the stored node and plans the result.
 // It reports whether the result equals the stored node.
 func updatePlan(home string, update NodeUpdate, document state.State) (nodePlan, bool, error) {
 	if document.Node == nil {
-		return nodePlan{}, false, fmt.Errorf("no node description; run node set first")
+		return nodePlan{}, false, errNoNode
 	}
-	request, err := update.request(*document.Node)
+	stored := *document.Node
+	request, err := update.request(stored)
 	if err != nil {
 		return nodePlan{}, false, err
 	}
@@ -147,7 +135,10 @@ func updatePlan(home string, update NodeUpdate, document state.State) (nodePlan,
 	if err != nil {
 		return nodePlan{}, false, err
 	}
-	return plan, sameNode(plan.node, *document.Node), nil
+	if samePath(plan.node.SSHDConfig, stored.SSHDConfig) {
+		plan.node.SSHDConfig = stored.SSHDConfig
+	}
+	return plan, sameNode(plan.node, stored), nil
 }
 
 func sameNode(a, b state.Node) bool {
@@ -205,14 +196,7 @@ func nodeFields(document state.State, node state.Node) [][2]string {
 	}
 	port, account, config := none, none, none
 	if slices.Contains(node.Roles, roster.RoleRemote) {
-		port = fmt.Sprint(roster.DefaultPort)
-		if node.Port != 0 {
-			port = fmt.Sprint(node.Port)
-		}
-		account = "(the fleet's common account)"
-		if node.LoginAccount != "" {
-			account = node.LoginAccount
-		}
+		port, account = remoteShown(node)
 		config = node.SSHDConfig
 	}
 	return [][2]string{
@@ -224,12 +208,28 @@ func nodeFields(document state.State, node state.Node) [][2]string {
 
 const unchangedNode = "The node description is unchanged; nothing to save.\n"
 
+// rosterReminder tells how a saved change reaches the roster, by node type.
+// A node outside any fleet gets none.
+func rosterReminder(fleet *state.Fleet) string {
+	switch {
+	case fleet == nil:
+		return ""
+	case fleet.IsAdmin():
+		return "The roster is not changed. Run fleet sign, then distribute the new roster " +
+			"(fleet export and fleet accept, or fleet sync) and run fleet apply on the nodes.\n"
+	default:
+		return "The roster is not changed. Run fleet approve on the admin node and fleet join <admin> here " +
+			"(the admin node needs v0.17.0 or later), or run node export here, copy the directory to the admin node, " +
+			"run fleet add there and distribute the new roster. Other nodes see the change after accepting it and running fleet apply.\n"
+	}
+}
+
 // UpdateNode changes the given fields of this machine's node description
 // after a terminal yes, keeping the other fields and the node id. It never
 // creates a description. With DryRun it prints the plan and writes nothing.
 func UpdateNode(options NodeUpdateOptions) error {
 	if options.Home == "" {
-		return fmt.Errorf("Home is required")
+		return errors.New("Home is required")
 	}
 	if options.Output == nil {
 		options.Output = os.Stdout
@@ -254,10 +254,11 @@ func UpdateNode(options NodeUpdateOptions) error {
 			return err
 		}
 		if unchanged {
-			_, err := io.WriteString(options.Output, unchangedNode)
-			return err
+			_, err = io.WriteString(options.Output, unchangedNode)
+		} else {
+			err = plan.describeUpdate(options.Output, document)
 		}
-		if err := plan.describeUpdate(options.Output, document); err != nil {
+		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(options.Output, "Dry run: no changes made.")
@@ -267,8 +268,10 @@ func UpdateNode(options NodeUpdateOptions) error {
 		_, err := io.WriteString(options.Output, unchangedNode)
 		return err
 	}
-	if !options.Terminal {
-		return ErrNoTerminal
+	if options.RequireTerminal != nil {
+		if err := options.RequireTerminal(); err != nil {
+			return err
+		}
 	}
 	if err := state.CheckWritable(options.Home); err != nil {
 		return err
@@ -297,13 +300,10 @@ func UpdateNode(options NodeUpdateOptions) error {
 		}
 		node := plan.node
 		node.ID = document.Node.ID
-		node.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		document.Node = &node
-		if err := store.Save(document); err != nil {
+		if err := saveNode(store, document, node); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(options.Output, "Node description %s updated.\n"+
-			"The roster is not changed: on the admin node, run fleet sign; on another node, run node export, then fleet add on the admin node.\n", node.ID)
+		_, err = fmt.Fprintf(options.Output, "Node description %s updated.\n%s", node.ID, rosterReminder(document.Fleet))
 		return err
 	})
 }

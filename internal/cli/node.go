@@ -33,7 +33,7 @@ func nodeSetCommand(options Options) *cobra.Command {
 				return err
 			}
 			if !request.DryRun && !terminal(options.Input) {
-				return executionError{fmt.Errorf("this operation requires a real terminal for explicit confirmation; --dry-run needs none")}
+				return executionError{errNoConfirmationTerminal}
 			}
 			home, err := userHome(options)
 			if err != nil {
@@ -92,8 +92,9 @@ func nodeUpdateCommand(options Options) *cobra.Command {
 				return executionError{err}
 			}
 			return asExecutionError(app.UpdateNode(app.NodeUpdateOptions{
-				Home: home, Output: options.Output, Error: options.Error, Update: update, Terminal: terminal(options.Input),
-				Confirm: func(string) (bool, error) { return app.ReadConfirmation(options.Input) },
+				Home: home, Output: options.Output, Error: options.Error, Update: update,
+				Confirm:         func(string) (bool, error) { return app.ReadConfirmation(options.Input) },
+				RequireTerminal: requireConfirmationTerminal(options.Input),
 			}))
 		},
 	}

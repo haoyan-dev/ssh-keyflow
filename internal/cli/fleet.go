@@ -232,12 +232,7 @@ func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, 
 			fleet.Confirm = func(string) (bool, error) { return app.ReadConfirmation(options.Input) }
 		}
 		if need == confirmationTerminal {
-			fleet.RequireTerminal = func() error {
-				if !terminal(options.Input) {
-					return fmt.Errorf("this operation requires a real terminal for explicit confirmation; --dry-run needs none")
-				}
-				return nil
-			}
+			fleet.RequireTerminal = requireConfirmationTerminal(options.Input)
 		}
 		return asExecutionError(run(command, fleet))
 	}

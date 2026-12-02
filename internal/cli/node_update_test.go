@@ -76,6 +76,10 @@ func TestNodeUpdateOnAStoredNodeWithoutTerminal(test *testing.T) {
 		{[]string{"node", "update", "--login-account", ""}, 2, "", "remote role"},
 		{[]string{"node", "update", "--roles", "client,remote"}, 2, "", "--addresses"},
 		{[]string{"node", "update", "--roles", "remote", "--addresses", "desk.lan", "--key", "known"}, 2, "", "--key"},
+		{[]string{"node", "update", "--key", "missing"}, 2, "", "missing"},
+		{[]string{"node", "update", "--roles", "client,Remote", "--port", "2222"}, 2, "", "--roles"},
+		{[]string{"node", "update", "--roles", "client", "--addresses", "desk.lan"}, 2, "", "remote role"},
+		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 0, "The node description is unchanged; nothing to save.\nDry run: no changes made.\n", ""},
 		{[]string{"node", "update", "--name", "desk", "--key", "known"}, 0, "The node description is unchanged; nothing to save.\n", ""},
 		{[]string{"node", "update", "--name", "laptop", "--dry-run"}, 0, "Name: desk -> laptop", ""},
 	}
