@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.16.0
@@ -26,3 +26,5 @@ for v0.16.0.
     ADR 0010 is Japanese only. Also fixed: member nodes keep the chain
     record. Details are in the preparation record. Remaining: merge the
     preparation PR after CI passes.
+- 2026-12-02: PR #71 merged as `b4d00a5` after CI run 46804269744 passed on
+  `38ebc38`; the user merged it. Done.
