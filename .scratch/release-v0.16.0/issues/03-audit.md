@@ -21,3 +21,7 @@ Complete spec criteria 5–6. Review the workflow's audit result and record:
   latest (`-AddToPath`) and exact-version PowerShell installs and the
   uninstalls passed. The merged prep branch was deleted locally and on
   `origin`, and the check worktree removed. Audit PR pending.
+- 2026-12-02: Separate standards and spec reviews of `62a7d8e` found no hard
+  violations or wrong claims. Applied: four long bullets wrapped, the JSON
+  limits aligned with the record, and untested installer targets
+  (windows_arm64 PowerShell install, POSIX installer) stated explicitly.

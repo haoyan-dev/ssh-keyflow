@@ -3463,23 +3463,27 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   `refs/tags/v0.16.0` was pushed. The annotation records the version,
   target, rationale (a breaking change to the exit code, 0.x MINOR) and
   evidence comparison.
-- [Release workflow 46806143137](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/46806143137) built `b4d00a5cb6b785a5e60e67eabb8eb3041edf7489`, the tagged commit
+- [Release workflow 46806143137](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/46806143137)
+  built `b4d00a5cb6b785a5e60e67eabb8eb3041edf7489`, the tagged commit
   (2026-12-02T03:55:43Z to 04:04:14Z UTC). Its `verify` jobs (test on ubuntu,
   macos and windows, crossbuild, docs), `publish`, `audit`, six `smoke` jobs
   and `audit-report` all succeeded.
-- [v0.16.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.16.0) is published and stable, neither draft nor prerelease, and
+- [v0.16.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.16.0)
+  is published and stable, neither draft nor prerelease, and
   `releases/latest` returns `v0.16.0`, replacing v0.15.0 (`publish_release.py`
   advances Latest only to a numerically newer stable version). It is a 0.x
   MINOR release: signing that v0.15.0 continued with exit 0 is refused with
   exit 1 when an older published version is another admin node's, a breaking
   change to the exit code identified in the notes; no command, flag, JSON
   field, configuration or state schema changed.
-- Release published 2026-12-02T04:03:05Z (UTC). The notes name the tagged commit, the tag annotation and the workflow run.
+- Release published 2026-12-02T04:03:05Z (UTC). The notes name the tagged
+  commit, the tag annotation and the workflow run.
   - The published body is the tracked
     `.scratch/release-v0.16.0/release-notes.md` without its H1, followed by
     the "Source and verification" section; a line-by-line comparison found
     no other difference. No generated notes had to be replaced.
-- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`, run by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
+- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`,
+  run by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
   The record was rendered locally from the downloaded `audit-v0.16.0.json`
   with `scripts/audit_release.py record --refresh` (Windows amd64, Python
   3.12.10); `check_docs` and `test_docs` on the candidate used the same
@@ -3520,7 +3524,15 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - `-AddToPath` added the PATH stanza to the temporary profile. Uninstall
     restored the profile byte for byte and left the install directory empty.
     The persistent user PATH was unchanged throughout.
-- Standards and spec reviews of this audit: REVIEWS_PENDING
+- Standards and spec reviews of this audit (on `62a7d8e`) ran separately.
+  - Standards: no hard violations. Four long bullets were wrapped to match
+    earlier records, and the limits in the JSON evidence were aligned with
+    this list. The repeated smoke lines come from the generator and were kept.
+  - Spec: every claim matched the live tag, CI runs, release, assets and
+    installers. Fixed: untested installer targets are now stated explicitly.
+    The relabelling of tickets 06 and 07 as released in
+    `.scratch/fleet-co-admin/spec.md` is a leftover from preparation
+    (criterion 1) and is kept in this PR.
 - Cleanup: the merged `docs/release-v0.16.0-prep` branch was deleted on
   `origin` by the repository's delete-after-merge setting and locally. The
   clean check worktree of `56faf02` was removed. The downloaded audit JSON,
@@ -3541,8 +3553,11 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     through versions accepted with v0.15.0 or earlier), only a warning is
     shown and the other admin node's changes can still be lost
     (`.scratch/fleet-co-admin/issues/07-unpublished-versions-chain.md`).
-  - No production run of the POSIX installer; it is byte-identical to the
-    v0.15.0 version and covered by `scripts/test_installers.py`.
+  - Untested installer targets: the production PowerShell installer ran only
+    on Windows amd64, so installs on windows_arm64 were not run. There was no
+    production run of the POSIX installer (darwin and linux, amd64 and
+    arm64); it is byte-identical to the v0.15.0 version and covered by
+    `scripts/test_installers.py`. All six binaries were smoke-tested natively.
   - The binaries carry go1.26.0 build metadata (the workflow uses the
     `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
