@@ -1,13 +1,14 @@
 # Output readability: polish the human-readable output
 
-Status: ready-for-agent
+Status: ready-for-human
 Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
-merged in PR #75 as `d50a599`; 03-07 not started
+merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
+from `3163d36`, awaiting review and merge
 Target release: ticket 02 (the formatter and the contract statement) is
-released in v0.17.0; 03-07 for a later MINOR. Relaxing the
-contract-pinned text lines is a breaking change to text output (MINOR in
-0.x); the release notes name it and give the migration: parse `--json`
-output instead of text.
+released in v0.17.0; 03-07 for the next MINOR. Since v0.17.0 the contract
+promises no text output beyond `--version` and `keys public`, so the new
+layout is a compatible change; the release notes call it out and point
+scripts to `--json` output (see "Release-note entry" below).
 
 ## Background (2026-12-02)
 
@@ -174,26 +175,38 @@ add output that these tickets convert.
 
 ## Release-note entry (for the next release preparation)
 
-Copy into the next release's notes under "Breaking changes and migration":
+Copy into the next release's notes under "Changes":
 
-- **Breaking change (text output):** the text output of `fleet show`,
-  `node show`, `keys list`, every plan shown before `yes` or with
-  `--dry-run`, and refusals with next steps has a new layout:
-  - titled sections with aligned `Label  value` lines;
-  - tables with a header row, and `(none)` when empty;
-  - `*` marking this node in `fleet show`, and a new "SSH aliases on this
-    node (after fleet apply)" section;
-  - `old -> new` for each changed field in a plan;
+- **Text output has a new layout.** `fleet show`, `node show`,
+  `keys list`, every plan shown before `yes` or with `--dry-run`
+  (including `fleet apply` and `fleet leave`), and refusals with next
+  steps now use:
+  - titled sections with aligned `Label  value` lines, and full
+    fingerprints and IDs;
+  - tables with a header row, and `(none)` for an empty table or value;
+  - in `fleet show`, `*` marking this node and an "SSH aliases on this
+    node (after fleet apply)" section listing each `ssh <name>` and its
+    target, or why there are none;
+  - in `fleet show` and `node show`, an `Admin node` line saying `yes`
+    or `no`; in `node show`, a note when other nodes cannot connect to
+    this node;
+  - when there is no fleet or no node description, `fleet show` and
+    `node show` say so and name the command to run next;
+  - `old -> new` for each changed field in a plan; a plan for a node
+    without the remote role leaves out addresses, port, login account,
+    sshd config and host keys;
   - refusals give the reason on the first line, then numbered steps under
-    `Next:`.
+    `Next:`, one command each.
 
-  The contract has promised no text output since v0.17.0, so scripts that
-  parse text must use `--json` output and exit codes. JSON output, exit
-  codes, the stdout/stderr split, `--version`, `keys public` and the
-  confirmation word `yes` are unchanged.
+  This is not a breaking change: since v0.17.0 the contract promises only
+  `--json` output, exit codes, `--version` output and `keys public` to
+  scripts, and these, the stdout/stderr split and the confirmation word
+  `yes` are unchanged. Scripts that still parse other text should switch
+  to `--json` output and exit codes.
 - **`fleet join` refusals from the admin node** now arrive with their
-  `Next:` steps. A joining node on v0.17.0 shows the same text inside its
-  older one-line message.
+  `Next:` steps. A joining node on v0.17.0 prints the reason and the
+  `Next:` steps over several lines, with "; nothing was changed" after the
+  last step.
 
 ## Comments
 
