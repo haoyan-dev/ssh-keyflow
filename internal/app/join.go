@@ -202,7 +202,7 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 		fmt.Fprintf(&text, "Addresses of this machine: %s\n", strings.Join(addresses, ", "))
 	}
 	fmt.Fprintf(&text, "One-time code: %s\n", pake.FormatCode(code))
-	fmt.Fprintf(&text, "On the new node, run fleet join <address>:%d and type the code. The code serves one connection; a wrong code ends this approval.\n", port)
+	fmt.Fprintf(&text, "On the new node, or on a node of this fleet to update its entry, run fleet join <address>:%d and type the code. The code serves one connection; a wrong code ends this approval.\n", port)
 	if _, err := io.WriteString(options.Output, text.String()); err != nil {
 		return err
 	}
@@ -255,13 +255,16 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 	default:
 		report = fmt.Sprintf("Sent roster version %d; the new node did not accept it.\n", fleet.Accepted.Version)
 	}
-	// The version is signed whatever the node did; other nodes and admin
-	// nodes get it from the publish URL.
-	if next, err := roster.Parse([]byte(fleet.Accepted.Roster)); err == nil && next.Chained() {
-		report += fmt.Sprintf("Publish roster version %d at %s with fleet export before any admin node signs again.\n", next.Version, next.PublishURL)
+	// The version is signed whatever the node did, on a first join or an
+	// update; other nodes and admin nodes get it from the publish URL.
+	publishURL, publishErr := adminPublishURL(signed)
+	if publishURL != "" {
+		report += fmt.Sprintf("Publish roster version %d at %s with fleet export before any admin node signs again.\n", fleet.Accepted.Version, publishURL)
 	}
-	_, err = io.WriteString(options.Output, report)
-	return err
+	if _, err := io.WriteString(options.Output, report); err != nil {
+		return err
+	}
+	return publishErr
 }
 
 // approve runs the `fleet add` plan on the received node description in a
@@ -410,6 +413,9 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	}
 	var decision joinDecision
 	if err := receiveJSON(channel, decisionTimeout, &decision); err != nil {
+		if pinned != "" && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+			return fmt.Errorf("the admin node closed the connection: %w. An admin node before v0.17.0 cannot read an update of a joined node; upgrade it, or update this node's entry with node export here, fleet add on the admin node, then fleet export and fleet accept; nothing was changed", err)
+		}
 		return err
 	}
 	if decision.Refused != "" {
@@ -466,6 +472,10 @@ func (options JoinOptions) acceptJoined(ctx context.Context, id, pinned string, 
 			}
 		}
 		plan, err := fleet.planAccept(ctx, document, workspace)
+		var trust trustChangeError
+		if pinned != "" && errors.As(err, &trust) {
+			return nil, joinTrustChange(data, document, trust)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -474,4 +484,22 @@ func (options JoinOptions) acceptJoined(ctx context.Context, id, pinned string, 
 		}
 		return plan, nil
 	})(ctx)
+}
+
+// joinTrustChange explains, for an update, a received version that only
+// fleet accept --repin or --supersede accepts: fleet join never changes
+// trust, so the user gets the files and decides there.
+func joinTrustChange(data []byte, document state.State, trust trustChangeError) error {
+	version := "the new version"
+	if received, err := roster.Parse(data); err == nil {
+		version = fmt.Sprintf("version %d", received.Version)
+	}
+	source := "with fleet export on the admin node"
+	if accepted := document.Fleet.Accepted; accepted != nil {
+		if current, err := roster.Parse([]byte(accepted.Roster)); err == nil && current.PublishURL != "" {
+			source += fmt.Sprintf(", or download %s, %s and %s from %s once it is published", rosterFile, signatureFile, rootFile, current.PublishURL)
+		}
+	}
+	return fmt.Errorf("the admin node signed roster %s, but fleet join never accepts a version that needs fleet accept %s: %w\nGet the files %s, then run fleet accept %s <dir> here; nothing was changed",
+		version, trust.flag, trust.err, source, trust.flag)
 }

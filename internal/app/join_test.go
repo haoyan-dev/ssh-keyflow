@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -106,7 +108,6 @@ func TestFleetJoinAndApproveEndToEnd(t *testing.T) {
 	if entries := fleetEntries(t, admin); len(entries) != 2 {
 		t.Fatalf("approve left files in fleet/: %v", entries)
 	}
-
 }
 
 // joinedMember is a client node named name that joined admin's fleet.
@@ -232,6 +233,19 @@ func TestFleetJoinUpdateRemindsToPublish(t *testing.T) {
 	if accepted(t, member).Version != 4 {
 		t.Fatal("member did not accept version 4")
 	}
+
+	// A first join signs a new version too, so the reminder is the same.
+	publish(t, admin, site)
+	newcomer := joinMember(t, "tablet")
+	imported(t, newcomer, "tablet-2", strings.TrimSpace(string(read(t, generateKey(t, "ed25519", "")+".pub"))))
+	if out, err := setNode(t, newcomer, app.NodeRequest{Name: "tablet", Roles: []string{"client"}, Key: "tablet-2"}, true); err != nil {
+		t.Fatal(out, err)
+	}
+	result = joinSession(t, admin, runner, true, newcomer, joinCode, true, func(options *app.FleetOptions) { options.Client = client })
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.joinOut, "First acceptance") ||
+		!strings.Contains(result.approveOut, "The new node accepted roster version 5.\nPublish roster version 5 at "+url+" with fleet export") {
+		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
+	}
 }
 
 // Updates that would change trust are refused with guidance, and change
@@ -279,11 +293,109 @@ func TestFleetJoinUpdateRefusals(t *testing.T) {
 	}
 	beforeMember = read(t, statePath(member))
 	result = joinSession(t, admin, runner, true, member, joinCode, true)
-	if result.joinErr == nil || !strings.Contains(result.joinErr.Error(), "not a pinned root") || !strings.Contains(result.joinErr.Error(), "--repin") ||
+	if result.joinErr == nil || !strings.Contains(result.joinErr.Error(), "the admin node signed roster version 4, but fleet join never accepts a version that needs fleet accept --repin") ||
+		!strings.Contains(result.joinErr.Error(), "not a pinned root") || !strings.Contains(result.joinErr.Error(), "Get the files with fleet export on the admin node, then run fleet accept --repin <dir> here") ||
 		!strings.Contains(result.approveOut, "the new node did not accept it") {
 		t.Fatal(result.approveErr, result.joinErr, result.approveOut)
 	}
 	unchanged(t, member, beforeMember, "a join that needs --repin")
+}
+
+// A version that forks from the node's accepted one in a chained fleet needs
+// --supersede: refused, pointing to the published files.
+func TestFleetJoinUpdateRefusesAFork(t *testing.T) {
+	admin, runner := joinAdmin(t)
+	member := joinedMember(t, admin, runner, "desk")
+	const url = "https://keys.example/fleet/"
+	offline := func(options *app.FleetOptions) { options.Offline = true }
+	if out, _, err := signOn(t, admin, runner, func(options *app.FleetOptions) { options.Target = url }, app.SetPublishURL); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := acceptExport(t, member, exportFleet(t, admin), false); err != nil {
+		t.Fatal(err, out)
+	}
+	// The member accepts a version 4 that the admin node then loses.
+	adminState := read(t, statePath(admin))
+	adminChain, chainErr := os.ReadFile(chainPath(admin))
+	if out, _, err := signOn(t, admin, runner, offline, app.SignFleet); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := acceptExport(t, member, exportFleet(t, admin), false); err != nil {
+		t.Fatal(err, out)
+	}
+	write(t, statePath(admin), string(adminState))
+	if chainErr == nil {
+		write(t, chainPath(admin), string(adminChain))
+	}
+	before := read(t, statePath(member))
+	result := joinSession(t, admin, runner, true, member, joinCode, true, offline)
+	if result.approveErr != nil || result.joinErr == nil ||
+		!strings.Contains(result.joinErr.Error(), "the admin node signed roster version 4, but fleet join never accepts a version that needs fleet accept --supersede") ||
+		!strings.Contains(result.joinErr.Error(), "the fleet forked") ||
+		!strings.Contains(result.joinErr.Error(), "or download roster.json, roster.json.sig and fleet-root.pub from "+url+" once it is published, then run fleet accept --supersede <dir> here") {
+		t.Fatal(result.approveErr, result.joinErr, result.approveOut)
+	}
+	unchanged(t, member, before, "a join that needs --supersede")
+}
+
+// fakeAdmin serves one join on loopback as an admin node would up to the
+// request, then runs reply; it reports the request and any error.
+type fakeExchange struct {
+	request []byte
+	err     error
+}
+
+func fakeAdmin(t *testing.T, reply func(*pake.Channel) error) (string, <-chan fakeExchange) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	done := make(chan fakeExchange, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			done <- fakeExchange{err: err}
+			return
+		}
+		defer conn.Close()
+		channel, err := pake.Handshake(conn, pake.B, joinCode, pake.ReadTimeout)
+		if err != nil {
+			done <- fakeExchange{err: fmt.Errorf("handshake: %w", err)}
+			return
+		}
+		request, err := channel.Receive()
+		if err != nil {
+			done <- fakeExchange{err: fmt.Errorf("receive request: %w", err)}
+			return
+		}
+		done <- fakeExchange{request: request, err: reply(channel)}
+	}()
+	return listener.Addr().String(), done
+}
+
+// exchanged waits for the fake admin and fails on its error.
+func exchanged(t *testing.T, done <-chan fakeExchange) []byte {
+	t.Helper()
+	select {
+	case result := <-done:
+		if result.err != nil {
+			t.Fatal("fake admin:", result.err)
+		}
+		return result.request
+	case <-time.After(time.Minute):
+		t.Fatal("fake admin did not finish")
+		return nil
+	}
+}
+
+// fakeJoin runs fleet join on home against address.
+func fakeJoin(t *testing.T, home, address string) error {
+	t.Helper()
+	join, _, _ := acceptOptions(t, home, "", true)
+	join.Input = strings.NewReader(joinCode + "\n")
+	return app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: address})
 }
 
 // The node checks the fleet of the received roster itself: an admin node that
@@ -293,11 +405,6 @@ func TestFleetJoinRejectsARosterOfAnotherFleet(t *testing.T) {
 	member := joinedMember(t, admin, runner, "desk")
 	other, _ := joinAdmin(t)
 	export := exportFleet(t, other)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
 	decision, err := json.Marshal(map[string]string{
 		"roster":    base64.StdEncoding.EncodeToString(read(t, filepath.Join(export, "roster.json"))),
 		"signature": base64.StdEncoding.EncodeToString(read(t, filepath.Join(export, "roster.json.sig"))),
@@ -306,32 +413,25 @@ func TestFleetJoinRejectsARosterOfAnotherFleet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent := make(chan string, 1)
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			sent <- err.Error()
-			return
+	address, done := fakeAdmin(t, func(channel *pake.Channel) error {
+		if err := channel.Send(decision); err != nil {
+			return fmt.Errorf("send decision: %w", err)
 		}
-		defer conn.Close()
-		channel, err := pake.Handshake(conn, pake.B, joinCode, pake.ReadTimeout)
+		result, err := channel.Receive()
 		if err != nil {
-			sent <- err.Error()
-			return
+			return fmt.Errorf("receive result: %w", err)
 		}
-		request, _ := channel.Receive()
-		channel.Send(decision)
-		channel.Receive()
-		sent <- string(request)
-	}()
+		if string(result) != `{"accepted":false}` {
+			return fmt.Errorf("result %s, want not accepted", result)
+		}
+		return nil
+	})
 	before := read(t, statePath(member))
-	join, _, _ := acceptOptions(t, member, "", true)
-	join.Input = strings.NewReader(joinCode + "\n")
-	err = app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: listener.Addr().String()})
+	err = fakeJoin(t, member, address)
 	if err == nil || !strings.Contains(err.Error(), "this node pins fleet "+load(t, admin).Fleet.ID) || !strings.Contains(err.Error(), "run fleet leave first") {
 		t.Fatal(err)
 	}
-	if request := <-sent; !strings.Contains(request, `"fleet_id":"`+load(t, admin).Fleet.ID+`"`) {
+	if request := exchanged(t, done); !strings.Contains(string(request), `"fleet_id":"`+load(t, admin).Fleet.ID+`"`) {
 		t.Fatalf("the request did not name the pinned fleet: %s", request)
 	}
 	unchanged(t, member, before, "a roster of another fleet")
@@ -339,37 +439,35 @@ func TestFleetJoinRejectsARosterOfAnotherFleet(t *testing.T) {
 
 // A first join sends no fleet_id, so admin nodes before v0.17.0 accept it.
 func TestFleetFirstJoinSendsNoFleetID(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	sent := make(chan []byte, 1)
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			sent <- nil
-			return
+	address, done := fakeAdmin(t, func(channel *pake.Channel) error {
+		if err := channel.Send([]byte(`{"refused":"test"}`)); err != nil {
+			return fmt.Errorf("send refusal: %w", err)
 		}
-		defer conn.Close()
-		channel, err := pake.Handshake(conn, pake.B, joinCode, pake.ReadTimeout)
-		if err != nil {
-			sent <- nil
-			return
-		}
-		request, _ := channel.Receive()
-		channel.Send([]byte(`{"refused":"test"}`))
-		sent <- request
-	}()
-	join, _, _ := acceptOptions(t, joinMember(t, "desk"), "", true)
-	join.Input = strings.NewReader(joinCode + "\n")
-	if err := app.JoinFleet(context.Background(), app.JoinOptions{FleetOptions: join, Address: listener.Addr().String()}); err == nil || !strings.Contains(err.Error(), "test") {
+		return nil
+	})
+	if err := fakeJoin(t, joinMember(t, "desk"), address); err == nil || !strings.Contains(err.Error(), "test") {
 		t.Fatal(err)
 	}
 	var fields map[string]any
-	if err := json.Unmarshal(<-sent, &fields); err != nil || len(fields) != 1 || fields["node"] == nil {
+	if err := json.Unmarshal(exchanged(t, done), &fields); err != nil || len(fields) != 1 || fields["node"] == nil {
 		t.Fatalf("a first join request should hold only node: %v %v", fields, err)
 	}
+}
+
+// An admin node before v0.17.0 cannot read fleet_id and closes the
+// connection; the updating node says why and what to do.
+func TestFleetJoinUpdateExplainsAnOlderAdminNode(t *testing.T) {
+	admin, runner := joinAdmin(t)
+	member := joinedMember(t, admin, runner, "desk")
+	address, done := fakeAdmin(t, func(*pake.Channel) error { return nil })
+	before := read(t, statePath(member))
+	err := fakeJoin(t, member, address)
+	exchanged(t, done)
+	if err == nil || !strings.Contains(err.Error(), "before v0.17.0 cannot read an update") ||
+		!strings.Contains(err.Error(), "node export here, fleet add on the admin node, then fleet export and fleet accept") {
+		t.Fatal(err)
+	}
+	unchanged(t, member, before, "a join an older admin node could not read")
 }
 
 func TestFleetJoinWrongCodeChangesNothing(t *testing.T) {
