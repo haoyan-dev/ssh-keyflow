@@ -1,9 +1,9 @@
 # node update: change some fields of the node description
 
-Status: ready-for-human (PR pending on `feat/node-and-join-updates`)
+Status: ready-for-human (merged in PR #76 as `de0e2f2`; targeted for v0.17.0)
 Branch: `feat/node-update` from `32bc8b5` (PR #74), integrated with
 `feat/fleet-rejoin` on `feat/node-and-join-updates`
-Target release: next MINOR (compatible feature in 0.x)
+Target release: v0.17.0 (MINOR in 0.x)
 
 ## Background (2026-12-02)
 
