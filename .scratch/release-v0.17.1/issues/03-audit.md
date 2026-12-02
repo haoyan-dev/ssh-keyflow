@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 02
 
 # 03: Audit v0.17.1 and integrate the record
@@ -8,3 +8,12 @@ results, render the record with `scripts/audit_release.py record`, fill in
 the maintainer lines and merge the audit PR.
 
 ## Comments
+
+- 2026-12-02: the workflow's audit (nine checks, no failures) and six native
+  smoke tests passed. The record was rendered with `record --refresh` and
+  completed in `docs/verification.md`, including the PowerShell installer run
+  and the crash check on the published Windows binaries.
+- 2026-12-02: separate standards and spec reviews of `eebb333`. No blockers;
+  the record lists the fixes and the nits left. Audit PR pending.
+- 2026-12-02: rechecks of `318dd4e` found no blockers or should-fix items;
+  two small accuracy edits followed. PR #83.
