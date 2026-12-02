@@ -16,7 +16,7 @@ func nodeCommand(options Options) *cobra.Command {
 		Use: "node", Short: "Describe this machine as a fleet node", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
 	}
-	node.AddCommand(nodeSetCommand(options), nodeShowCommand(options),
+	node.AddCommand(nodeSetCommand(options), nodeUpdateCommand(options), nodeShowCommand(options),
 		exportCommand(options, "Write this node's node.json for the admin node's fleet add", app.ExportNode))
 	return node
 }
@@ -33,7 +33,7 @@ func nodeSetCommand(options Options) *cobra.Command {
 				return err
 			}
 			if !request.DryRun && !terminal(options.Input) {
-				return executionError{fmt.Errorf("this operation requires a real terminal for explicit confirmation; --dry-run needs none")}
+				return executionError{errNoConfirmationTerminal}
 			}
 			home, err := userHome(options)
 			if err != nil {
@@ -56,6 +56,57 @@ func nodeSetCommand(options Options) *cobra.Command {
 	flags.BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
 	command.MarkFlagRequired("name")
 	command.MarkFlagRequired("roles")
+	return command
+}
+
+func nodeUpdateCommand(options Options) *cobra.Command {
+	request := app.NodeRequest{}
+	command := &cobra.Command{
+		Use: "update", Short: "Change some fields of this machine's node description, keeping the others", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			given := command.Flags().Changed
+			update := app.NodeUpdate{DryRun: request.DryRun}
+			if given("name") {
+				update.Name = &request.Name
+			}
+			if given("roles") {
+				update.Roles = &request.Roles
+			}
+			if given("key") {
+				update.Key = &request.Key
+			}
+			if given("addresses") {
+				update.Addresses = &request.Addresses
+			}
+			if given("port") {
+				update.Port = &request.Port
+			}
+			if given("login-account") {
+				update.LoginAccount = &request.LoginAccount
+			}
+			if given("sshd-config") {
+				update.SSHDConfig = &request.SSHDConfig
+			}
+			home, err := userHome(options)
+			if err != nil {
+				return executionError{err}
+			}
+			return asExecutionError(app.UpdateNode(app.NodeUpdateOptions{
+				Home: home, Output: options.Output, Error: options.Error, Update: update,
+				Confirm:         func(string) (bool, error) { return app.ReadConfirmation(options.Input) },
+				RequireTerminal: requireConfirmationTerminal(options.Input),
+			}))
+		},
+	}
+	flags := command.Flags()
+	flags.StringVar(&request.Name, "name", "", "Node name: one lowercase DNS label")
+	flags.Var(&listFlag{target: &request.Roles}, "roles", "Comma-separated roles: client, remote; replaces the stored roles")
+	flags.StringVar(&request.Key, "key", "", "Client role: managed key fixed ID or unambiguous name")
+	flags.Var(&listFlag{target: &request.Addresses}, "addresses", "Remote role: comma-separated DNS names or IP addresses; replaces the stored addresses")
+	flags.IntVar(&request.Port, "port", 0, "Remote role: SSH port; 22 returns to the default")
+	flags.StringVar(&request.LoginAccount, "login-account", "", `Remote role: login account; "" returns to the fleet's common account`)
+	flags.StringVar(&request.SSHDConfig, "sshd-config", "", `Remote role: sshd_config to read HostKey entries from; "" returns to the platform's`)
+	flags.BoolVar(&request.DryRun, "dry-run", false, "Print the plan without asking or writing")
 	return command
 }
 

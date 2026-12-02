@@ -81,17 +81,18 @@
 
 ### 命令
 
-- `node set` 创建或替换本机的节点描述，首次生成节点 ID 并在之后保留。必须指定 `--name` 和 `--roles`（`client` / `remote` 中的一个或多个，以一个逗号分隔的值指定）。连接源必须指定 `--key`（受管密钥，创建或导入均可）；连接目标必须指定 `--addresses`，可选 `--port`、`--login-account`、`--sshd-config`。`node show` 显示节点描述以及本机是否为管理节点；`node export --out <dir>` 写出节点描述文件 `node.json`。
+- `node set` 创建或替换本机的节点描述，首次生成节点 ID 并在之后保留。必须指定 `--name` 和 `--roles`（`client` / `remote` 中的一个或多个，以一个逗号分隔的值指定）。连接源必须指定 `--key`（受管密钥，创建或导入均可）；连接目标必须指定 `--addresses`，可选 `--port`、`--login-account`、`--sshd-config`。`node update`（v0.17.0 及更高版本；标志与 `node set` 相同，均为可选，除 `--dry-run` 外至少指定一个）只更改现有节点描述中指定的字段，保留其他字段和节点 ID，不创建节点描述。`node show` 显示节点描述以及本机是否为管理节点；`node export --out <dir>` 写出节点描述文件 `node.json`。
 - `fleet init --login-account` 在管理节点上创建并固定机群根密钥，为只包含本节点的名册版本 1 签名。`fleet sign` 用本机当前的节点描述为下一个版本签名（即使没有变化也更新 `created_at`）。`fleet add <dir>` 添加或替换 `<dir>/node.json` 中的节点并为下一个版本签名。
 - `fleet show`（可选 `--json`、`--max-age <天数>`，1 至 36500，默认 30）显示已接受的名册、已固定根的指纹、版本和经过天数。`fleet export --out <dir>` 写出已接受的名册、签名和根公钥 3 个文件，非管理节点也可使用，不要求口令。`fleet accept <dir>` 验证名册，确认后接受，首次接受时固定根公钥。
 - 列表值的标志（`--roles`、`--addresses`）重复指定是用法错误。节点名称、账户名称和地址的格式，各标志可用的角色，以及从 `sshd_config` 的 `HostKey` 行和 Include 读取主机公钥的规则见正本。没有 `HostKey` 行时读取默认目录（`/etc/ssh` 或 `%ProgramData%\ssh`，与 `--sshd-config` 的指定无关）中的 `ssh_host_{rsa,ecdsa,ed25519}_key.pub`，相对路径的 Include 也以默认目录为基准。不打开私有主机密钥。
+- `node update`（v0.17.0 及更高版本）只把命令行中出现的标志视为已指定，因此能区分空值和省略。它把已保存的节点描述还原为请求（连接源密钥按固定 ID，默认 `sshd_config` 路径视为默认），用指定的标志覆盖后，按 `node set` 的规则检查并生成计划。指定的列表（`--roles`、`--addresses`）整体替换已保存的值，省略则保留；没有添加或删除用的标志。`--login-account ""` 恢复为机群的共同账户，`--sshd-config ""` 恢复为平台默认值，`--port 22` 恢复为默认端口。去掉角色时同时去掉该角色的字段（`client`：连接源密钥；`remote`：地址、端口、登录账户、`sshd_config` 路径和主机密钥）。结果中没有对应角色时指定该角色专用的标志（包括空值）是用法错误。添加 `client` 时若没有已保存的密钥需要 `--key`，添加 `remote` 需要 `--addresses`，否则是指明该标志的用法错误。`--name`、`--roles`、`--key`、`--addresses` 为空值、`--port` 超出范围，以及除 `--dry-run` 外没有任何标志，也是用法错误。没有节点描述时，提示 `node set` 并以执行失败（1）结束，不初始化存储。结果带有连接目标角色期间，与 `node set` 相同，每次都重新从 `sshd_config` 读取主机密钥。计划以 `旧 -> 新` 显示每个变化的字段（主机密钥显示指纹）；没有任何变化时，显示节点描述未变，不确认、不需要终端，以 0 结束。保存的描述保留节点 ID 并更新 `updated_at`，状态仍为模式 v4。名册不变，因此保存后按节点类型提示一种做法。管理节点：运行 `fleet sign`，分发新版本（`fleet export` 和 `fleet accept`，或 `fleet sync`），并在各节点上运行 `fleet apply`。已固定机群但没有根密钥的节点：在管理节点上运行 `fleet approve`，在本节点上运行 `fleet join <管理节点>`（两个节点都需为 v0.17.0 或更高版本）；或者运行 `node export`，把目录复制到管理节点，在那里运行 `fleet add` 并分发新版本。其他节点在接受新版本并运行 `fleet apply` 后才会看到变化。没有机群的节点不提示。`node set` 的行为、`node show` / `node export` 的输出、JSON 和名册格式不变。
 
 正本：[コマンド](../../application-contract.md#コマンド)（日语）
 
 ### 终端、确认与退出码
 
-- 退出码与 v0.11.0 相同：成功 0，执行失败或取消 1，用法错误 2。不存在或无法读取的 `<dir>`、错误的标志值，以及不存在或含糊的 `node set --key` 是用法错误。
-- 更改状态的命令（`node set`、`fleet init`、`fleet sign`、`fleet add`、`fleet accept`）先显示计划，再在真实终端中要求完全一致的 `yes`，批准前不产生副作用。`--dry-run` 执行确认以外的全部计划（包括 `ssh-keygen` 的版本检查，以及 `fleet accept` 的签名验证和拒绝检查）并显示结果，不确认、不写入、不初始化存储；计划成功时以 0 结束，检查拒绝时以 1 结束，不需要真实终端。`fleet init`、`fleet sign`、`fleet add` 因需要为 `ssh-keygen` 输入口令，`node set` 因需要确认，在显示计划前要求真实终端；`fleet accept` 只在显示计划后需要确认时才要求真实终端，因此重新接受与已接受内容相同的名册时，无终端也会成功。
+- 退出码与 v0.11.0 相同：成功 0，执行失败或取消 1，用法错误 2。不存在或无法读取的 `<dir>`、错误的标志值，以及 `node set` 或 `node update`（v0.17.0 及更高版本）中不存在或含糊的 `--key` 是用法错误。
+- 更改状态的命令（`node set`、`node update`（v0.17.0 及更高版本）、`fleet init`、`fleet sign`、`fleet add`、`fleet accept`）先显示计划，再在真实终端中要求完全一致的 `yes`，批准前不产生副作用。`--dry-run` 执行确认以外的全部计划（包括 `ssh-keygen` 的版本检查，以及 `fleet accept` 的签名验证和拒绝检查）并显示结果，不确认、不写入、不初始化存储；计划成功时以 0 结束，检查拒绝时以 1 结束，不需要真实终端。`fleet init`、`fleet sign`、`fleet add` 因需要为 `ssh-keygen` 输入口令，`node set` 因需要确认，在显示计划前要求真实终端；`fleet accept` 只在显示计划后需要确认时才要求真实终端，因此重新接受与已接受内容相同的名册时，无终端也会成功。`node update` 同样只在显示计划后有变化时才要求真实终端，因此没有变化的运行无终端也会成功。
 - 写出（`node export`、`fleet export`）不更改状态，因此不确认。`--out` 必须是不存在或为空的普通目录，非空或为链接时不写入任何内容而失败。文件以独占方式创建（模式 0644），中途失败时删除已写入的文件。读取操作不初始化存储，也不迁移状态，迁移预告和警告只输出到 stderr。
 
 正本：[端末・確認・終了コード](../../application-contract.md#端末確認終了コード)（日语）
@@ -160,9 +161,10 @@
 ## 机群同步第 3 阶段（v0.13.0 起）
 
 - 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0008](../../adr/0008-signed-fleet-roster.md) 的“参加”（日语）。第 3 阶段让新节点无需手动搬运文件即可加入机群：管理节点在 TCP 上监听并显示加入口令，新节点输入该口令（由监听的一方显示口令）。不包括中继服务器、同步、吊销和密钥轮换，状态模式仍为 v4。
-- `fleet approve`（仅限完成 `fleet init` 的管理节点；可选 `--listen <host:port>`，默认 `:7422`，以及 `--timeout <时长>`，1m 到 1h，默认 10m）显示端口、本机除回环和链路本地以外的地址和形如 `4821-9067-3315` 的 12 位加入口令，在超时前只接受第一个连接，之后无论结果如何都会退出。它以 `fleet add` 的计划显示收到的节点，在 `yes` 和密码短语之后为下一版本签名，并发送名册、签名和根公钥。
-- `fleet join <host[:port]>`（端口默认 7422；需已 `node set` 且尚未固定机群）从终端读取口令，从不接受参数传入，忽略空格和 `-`。它发送本节点的 `node.json`，以 `fleet accept` 的计划显示收到的名册，在 `yes` 之后固定根并接受，最后提示运行 `fleet apply`，把名册写入本节点的 SSH 文件。它不写 SSH 文件。已固定机群的节点会被引导使用 `node export`、`fleet add`、`fleet export` 和 `fleet accept`。
+- `fleet approve`（仅限完成 `fleet init` 的管理节点；可选 `--listen <host:port>`，默认 `:7422`，以及 `--timeout <时长>`，1m 到 1h，默认 10m）显示端口、本机除回环和链路本地以外的地址和形如 `4821-9067-3315` 的 12 位加入口令，在超时前只接受第一个连接，之后无论结果如何都会退出。它以 `fleet add` 的计划显示收到的节点，在 `yes` 和密码短语之后为下一版本签名，并发送名册、签名和根公钥。v0.17.0 起，在有发布 URL 的机群中，无论是首次加入还是条目更新，它都会在签名后提醒管理员用 `fleet export` 发布该版本。
+- `fleet join <host[:port]>`（端口默认 7422；需已 `node set`；在 v0.16.0 及更早版本中还须尚未固定机群）从终端读取口令，从不接受参数传入，忽略空格和 `-`。它发送本节点的 `node.json`，以 `fleet accept` 的计划显示收到的名册，在 `yes` 之后固定根并接受，最后提示运行 `fleet apply`，把名册写入本节点的 SSH 文件。它不写 SSH 文件。在 v0.16.0 及更早版本中，已固定机群的节点会被引导使用 `node export`、`fleet add`、`fleet export` 和 `fleet accept`。v0.17.0 起只拒绝持有机群根密钥的节点（引导使用 `fleet sign`），其他已固定机群的节点改为更新自己的条目（见下一项）。
 - `fleet add` 的所有拒绝和 `fleet accept` 的所有检查都照常适用；加入还要求收到的名册包含本节点。管理节点上的拒绝或谢绝会连同原因发送给新节点。
+- 通过加入更新条目（v0.17.0 起；不属于 v0.16.0 及更早版本）：在已固定机群的节点上，`fleet join` 把当前的节点描述发送给同一机群管理节点上的 `fleet approve`，作为其条目的更新，不新增命令，使 `node set` 或 `node update` 的更改无需手动搬运文件即可进入名册。加入请求新增可选的 `fleet_id`，只有已固定机群的节点才发送。`fleet approve` 在显示任何计划之前拒绝与自己机群不同的 `fleet_id`，并告知该节点先运行 `fleet leave`；否则描述照常经过 `fleet add` 的计划（包括有发布 URL 的机群中的签名前获取），以替换的形式并列显示新旧值，未更改的条目也会以刷新的 `created_at` 重新签名。授权依靠口令和管理员的审阅（`yes` 和密码短语）；节点无需证明持有名册中的客户端密钥，因此轮换客户端密钥的更新也可行。节点在已固定的根之下以 `fleet accept` 的计划处理收到的名册：从不重新固定或取代，需要 `--repin` 或 `--supersede` 的名册会被拒绝，错误中给出管理节点签署的版本号和 `fleet accept` 的原因，并引导用户用管理节点上的 `fleet export`（有发布 URL 时也可用已发布的 3 个文件）获取文件后运行 `fleet accept --repin <dir>` 或 `--supersede <dir>`，不要求确认根但仍要求 `yes`，属于其他机群的名册会被拒绝并提示 `fleet leave`，要求名册以本节点的 ID 包含它，最后显示 `fleet apply` 那一行。持有机群根密钥的节点（管理节点或共同管理节点）在连接之前被拒绝，并被告知使用 `fleet sign`。由于加入协议拒绝未知字段，更新需要 v0.17.0 或更高版本的管理节点；旧版管理节点无法读取请求，会不签名地结束会话；此时更新的节点会说明管理节点未作出决定就关闭了连接，若其版本早于 v0.17.0 则无法读取更新，应升级管理节点，或使用 `node export`、`fleet add`、`fleet export` 和 `fleet accept`（v0.17.0 的管理节点在用户于计划或密码短语提示处中止时也会显示同样的信息）。不发送 `fleet_id` 的首次加入仍可与旧版管理节点配合使用。更改节点固定的机群（仍是先 `fleet leave` 再 `fleet join`）和不签名地分发名册不在范围内。
 - 两者都需要真实终端，没有 `--dry-run` 和 JSON 输出。任何一方在自己的 `yes` 之前都不更改状态。退出码为 0、1（失败、拒绝、谢绝、超时或口令错误）和 2（用法）。
 - 端口只在 `fleet approve` 运行期间打开，并在一个连接后关闭。不知道口令的人会在密钥确认时失败，会话随之结束：每个口令只能猜一次（约 2^-40），错误的口令不会显示或保存任何内容。要重试，请重新运行 `fleet approve` 获取新口令。
 - 认证使用 RFC 9382 `SPAKE2-P256-SHA256-HKDF-HMAC`（身份 `ssh-keyflow join` 和 `ssh-keyflow approve`，AAD `ssh-keyflow join v1`），`w` = scrypt(口令数字, N=32768, r=8, p=1, 盐 `ssh-keyflow fleet join v1`, 40 字节) 对群阶取模。密钥确认后，每个方向使用由 HKDF-SHA256 导出密钥的 AES-256-GCM。协议版本 1：双方先发送 `ssh-keyflow-join 1` 行，再交换由 4 字节大端长度和最多 1 MiB 内容组成的帧。读取在 2 分钟后超时，等待对方用户的两次读取为 15 分钟。超时、连接关闭、过大的帧或认证失败都会结束会话，尚未签名的更改不会保存。
@@ -212,7 +214,7 @@
   - 无法解析已接受的名册。
 - `fleet apply --remove` 计划器的注记不会导致拒绝，会显示在计划中：未带标记的 `Include`，以及 Windows 上未提升权限的 Administrators 组账户（此时不检查 `administrators_authorized_keys`）。如果 `fleet apply` 写入过该文件，请先在提升权限的终端中运行 `fleet apply --remove`。
 - 已接受的名册列出本节点和其他节点时（使用 `--abandon-fleet` 离开的情况除外），计划和结果会提醒运行 `fleet remove <本节点在名册中的名称>`：没有 `root_key` 的节点在管理节点上运行，有 `root_key` 的节点在仍能为机群签名的节点上运行。离开不会更改名册。
-- 离开之后，`fleet show` 显示没有机群，`node show --json` 显示 `is_admin: false`，`fleet init` 和 `fleet join` 的“已固定机群”和“根密钥已存在”拒绝不再适用。
+- 离开之后，`fleet show` 显示没有机群，`node show --json` 显示 `is_admin: false`，`fleet init` 和 `fleet join` 的“已固定机群”和“根密钥已存在”拒绝不再适用（v0.17.0 起，`fleet join` 只拒绝持有机群根密钥的已固定节点）。
 - 终端：先显示计划，然后在真实终端中要求输入 `yes`；与 `fleet accept` 和 `fleet root use` 相同，只在需要确认时才检查终端。状态中没有机群时，显示没有可离开的机群，不经确认以 0 结束。`--dry-run` 只做计划，不需要终端。
 - 退出码：0（已离开、没有可离开的机群、或计划成功的 dry run）、1（失败、拒绝、谢绝或不是真实终端；不保存任何内容）、2（用法：未知标志、多余参数）。不进行网络连接，不更改其他节点，没有 JSON 输出。
 

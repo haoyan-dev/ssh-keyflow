@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -29,11 +30,53 @@ type NodeRequest struct {
 	SSHDir string
 }
 
+// invalid returns a usage error.
+func invalid(format string, arguments ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalidInput, fmt.Sprintf(format, arguments...))
+}
+
+// defaultSSHDConfig returns sshd's directory (sshDir, or the platform's
+// when empty) and the absolute path of its default sshd_config.
+func defaultSSHDConfig(sshDir string) (string, string) {
+	if sshDir == "" {
+		sshDir = sshd.Directory()
+	}
+	config := filepath.Join(sshDir, "sshd_config")
+	if absolute, err := filepath.Abs(config); err == nil {
+		config = absolute
+	}
+	return sshDir, config
+}
+
+// samePath compares file paths, ignoring case on Windows.
+func samePath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// remoteShown returns a remote node's port and login account as plans show them.
+func remoteShown(node state.Node) (port, account string) {
+	port, account = fmt.Sprint(roster.DefaultPort), "(the fleet's common account)"
+	if node.Port != 0 {
+		port = fmt.Sprint(node.Port)
+	}
+	if node.LoginAccount != "" {
+		account = node.LoginAccount
+	}
+	return port, account
+}
+
+// saveNode stores node as this machine's description with a new updated_at.
+func saveNode(store *state.LockedStore, document state.State, node state.Node) error {
+	node.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	document.Node = &node
+	return store.Save(document)
+}
+
 // Validate checks the flags alone, before any file is read. Failures are usage errors.
 func (request *NodeRequest) Validate() error {
-	invalid := func(format string, arguments ...any) error {
-		return fmt.Errorf("%w: %s", ErrInvalidInput, fmt.Sprintf(format, arguments...))
-	}
 	if !roster.ValidName(request.Name) {
 		return invalid("--name must be one lowercase DNS label (a-z, 0-9, -; at most 63 characters)")
 	}
@@ -115,13 +158,10 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 		node.ClientKeyIDs = []string{key.ID}
 	}
 	if slices.Contains(request.Roles, roster.RoleRemote) {
-		dir := request.SSHDir
-		if dir == "" {
-			dir = sshd.Directory()
-		}
+		dir, standard := defaultSSHDConfig(request.SSHDir)
 		config, required := request.SSHDConfig, true
 		if config == "" {
-			config, required = filepath.Join(dir, "sshd_config"), false
+			config, required = standard, false
 		}
 		config, err := filepath.Abs(expandPath(home, config))
 		if err != nil {
@@ -158,15 +198,8 @@ func (plan nodePlan) describe(output io.Writer, previous *state.Node) error {
 		fmt.Fprintf(&text, "Client key: %q [%s] %s\n", plan.key.Name, plan.key.ID, plan.key.Fingerprint)
 	}
 	if slices.Contains(node.Roles, roster.RoleRemote) {
-		port := node.Port
-		if port == 0 {
-			port = roster.DefaultPort
-		}
-		account := node.LoginAccount
-		if account == "" {
-			account = "(the fleet's common account)"
-		}
-		fmt.Fprintf(&text, "Addresses: %s\nPort: %d\nLogin account: %s\nsshd config: %s\n", strings.Join(node.Addresses, ", "), port, account, node.SSHDConfig)
+		port, account := remoteShown(node)
+		fmt.Fprintf(&text, "Addresses: %s\nPort: %s\nLogin account: %s\nsshd config: %s\n", strings.Join(node.Addresses, ", "), port, account, node.SSHDConfig)
 		for _, key := range plan.hostKeys {
 			fmt.Fprintf(&text, "Host key: %s %s (%s)\n", key.Key.Type, key.Key.Fingerprint, key.Path)
 		}
@@ -243,9 +276,7 @@ func SetNode(options NodeOptions) error {
 				return err
 			}
 		}
-		node.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		document.Node = &node
-		if err := store.Save(document); err != nil {
+		if err := saveNode(store, document, node); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(options.Output, "Node description saved as %s.\n", node.ID)
