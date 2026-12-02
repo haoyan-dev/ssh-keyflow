@@ -5,16 +5,19 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"ssh-keyflow/internal/app"
 	"ssh-keyflow/internal/roster"
+	"ssh-keyflow/internal/state"
 )
 
 func digestOf(text string) string {
@@ -321,61 +324,94 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	}
 }
 
-// A holds two unpublished versions when B publishes its own version 5. A's
-// fetch sees B's 5 one behind its 6, but not the 5 its 6 was signed on, and
-// refuses to sign; once A publishes, B gets the fork error.
-func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
-	a, runnerA := joinAdmin(t)
+// forkFixture is admin nodes A and B sharing a publish URL: version 4 is
+// published and B signs with the backup root; A then signs unpublished
+// versions (offline) and B, on version 4, publishes its own version 5 adding
+// phone.
+type forkFixture struct {
+	a, b             string
+	runnerA, runnerB app.Runner
+	site, url        string
+	client           *http.Client
+	requests         *atomic.Int64
+}
+
+func (fixture forkFixture) online(target string) func(*app.FleetOptions) {
+	return func(options *app.FleetOptions) { options.Client, options.Target = fixture.client, target }
+}
+
+func newForkFixture(t *testing.T, unpublished int) forkFixture {
+	t.Helper()
+	fixture := forkFixture{site: filepath.Join(t.TempDir(), "site")}
+	fixture.a, fixture.runnerA = joinAdmin(t)
 	backup := generateKey(t, "ed25519", "backup-pass-2")
-	runnerB := newKeygenRunner(t, always("backup-pass-2"))
-	site := filepath.Join(t.TempDir(), "site")
-	url, client, requests := serveDir(t, site)
-	online := func(target string) func(*app.FleetOptions) {
-		return func(options *app.FleetOptions) { options.Client, options.Target = client, target }
-	}
+	fixture.runnerB = newKeygenRunner(t, always("backup-pass-2"))
+	fixture.url, fixture.client, fixture.requests = serveDir(t, fixture.site)
 	add := func(dir string, offline bool) func(*app.FleetOptions) {
-		return func(options *app.FleetOptions) { options.Client, options.Dir, options.Offline = client, dir, offline }
+		return func(options *app.FleetOptions) {
+			options.Client, options.Dir, options.Offline = fixture.client, dir, offline
+		}
+	}
+	a := fixture.a
+
+	fixture.b = memberHome(t, "desk", otherPublicKey)
+	if out, err := edit(t, app.AddRoot, a, fixture.runnerA, backup+".pub", true, false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, _, err := signOn(t, a, fixture.runnerA, add(nodeExport(t, fixture.b), false), app.AddNode); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, _, err := signOn(t, a, fixture.runnerA, fixture.online(fixture.url), app.SetPublishURL); err != nil {
+		t.Fatal(err, out)
+	}
+	publish(t, a, fixture.site)
+	if out, err := acceptExport(t, fixture.b, exportFleet(t, a), false); err != nil {
+		t.Fatal(err, out)
+	}
+	if out, err := edit(t, app.UseRoot, fixture.b, fixture.runnerB, backup, true, false); err != nil {
+		t.Fatal(err, out)
 	}
 
-	// Version 4 on A, published and accepted by B, which signs with the
-	// backup root.
-	b := memberHome(t, "desk", otherPublicKey)
-	if out, err := edit(t, app.AddRoot, a, runnerA, backup+".pub", true, false); err != nil {
-		t.Fatal(err, out)
-	}
-	if out, _, err := signOn(t, a, runnerA, add(nodeExport(t, b), false), app.AddNode); err != nil {
-		t.Fatal(err, out)
-	}
-	if out, _, err := signOn(t, a, runnerA, online(url), app.SetPublishURL); err != nil {
-		t.Fatal(err, out)
-	}
-	publish(t, a, site)
-	if out, err := acceptExport(t, b, exportFleet(t, a), false); err != nil {
-		t.Fatal(err, out)
-	}
-	if out, err := edit(t, app.UseRoot, b, runnerB, backup, true, false); err != nil {
-		t.Fatal(err, out)
-	}
-
-	// 1. A signs versions 5 and 6 without publishing.
-	for n, name := range []string{"spare", "third"} {
-		node := memberHome(t, name, edKey(byte(5+n))+" "+name+"@example")
-		if out, _, err := signOn(t, a, runnerA, add(nodeExport(t, node), true), app.AddNode); err != nil {
+	for n, name := range []string{"spare", "third", "fourth"}[:unpublished] {
+		node := memberHome(t, name, edKey(byte(10+n))+" "+name+"@example")
+		if out, _, err := signOn(t, a, fixture.runnerA, add(nodeExport(t, node), true), app.AddNode); err != nil {
 			t.Fatal(err, out)
 		}
 	}
-	// 2. B, on version 4, signs and publishes its own version 5.
 	phone := memberHome(t, "phone", edKey(7)+" phone@example")
-	if out, _, err := signOn(t, b, runnerB, add(nodeExport(t, phone), false), app.AddNode); err != nil || accepted(t, b).Version != 5 {
+	if out, _, err := signOn(t, fixture.b, fixture.runnerB, add(nodeExport(t, phone), false), app.AddNode); err != nil || accepted(t, fixture.b).Version != 5 {
 		t.Fatal(err, out)
 	}
-	publish(t, b, site)
+	publish(t, fixture.b, fixture.site)
+	return fixture
+}
 
-	// 3. A's next signing sees B's 5, which is not A's 5: refused.
+// chainPath is home's chain record.
+func chainPath(home string) string { return filepath.Join(state.Directory(home), state.ChainFile) }
+
+// stateSchema is the version field of home's state.json.
+func stateSchema(t *testing.T, home string) int {
+	t.Helper()
+	var document struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(read(t, statePath(home)), &document); err != nil {
+		t.Fatal(err)
+	}
+	return document.Version
+}
+
+// A holds two unpublished versions when B publishes its own version 5. A's
+// fetch sees B's 5 one behind its 6, but not the 5 its 6 descends from, and
+// refuses to sign; once A publishes, B gets the fork error.
+func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
+	fixture := newForkFixture(t, 2)
+	a, b, url := fixture.a, fixture.b, fixture.url
+
 	before := read(t, statePath(a))
-	_, _, err := signOn(t, a, runnerA, online("spare"), app.RemoveNode)
+	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 6",
-		"is not the version 5 that version 6 was signed on top of", "the fleet forked; rejected", "would lose its changes",
+		"is not the version 5 that version 6 descends from", "the fleet forked; rejected", "would lose its changes",
 		"Publish this node's version 6 there with fleet export first", "nothing was changed"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
@@ -384,35 +420,81 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 	unchanged(t, a, before, "a published fork one behind")
 
 	// --offline still skips the fetch.
-	fetched := requests.Load()
-	if out, errs, err := signOn(t, a, runnerA, func(options *app.FleetOptions) {
+	fetched := fixture.requests.Load()
+	if out, errs, err := signOn(t, a, fixture.runnerA, func(options *app.FleetOptions) {
 		options.Offline, options.Target, options.DryRun = true, "spare", true
-	}, app.RemoveNode); err != nil || !strings.Contains(errs, "warning: --offline") || !strings.Contains(out, "Sign roster version 7") || requests.Load() != fetched {
+	}, app.RemoveNode); err != nil || !strings.Contains(errs, "warning: --offline") || !strings.Contains(out, "Sign roster version 7") || fixture.requests.Load() != fetched {
 		t.Fatal(err, out, errs)
 	}
 	unchanged(t, a, before, "an offline dry run")
 
 	// A publishes its 6; B's next signing sees the fork and names --supersede.
-	publish(t, a, site)
+	publish(t, a, fixture.site)
 	before = read(t, statePath(b))
-	if _, _, err := signOn(t, b, runnerB, online("phone"), app.RemoveNode); err == nil ||
+	if _, _, err := signOn(t, b, fixture.runnerB, fixture.online("phone"), app.RemoveNode); err == nil ||
 		!strings.Contains(err.Error(), "was not signed on top of the accepted version 5") || !strings.Contains(err.Error(), "fleet accept --supersede <dir>") {
 		t.Fatal(err)
 	}
 	unchanged(t, b, before, "a fork after publishing")
 
-	// A's own version 6 published one behind its 7 is a notice; two behind
-	// its 8 cannot be checked and is a warning. Signing continues.
-	if out, _, err := signOn(t, a, runnerA, online("spare"), app.RemoveNode); err != nil || accepted(t, a).Version != 7 {
+	// A's own version 6 published one behind its 7, and two behind its 8
+	// through the chain record, is a notice; signing continues.
+	if out, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode); err != nil || accepted(t, a).Version != 7 {
 		t.Fatal(err, out)
 	}
-	out, _, err := signOn(t, a, runnerA, online("third"), app.RemoveNode)
+	out, _, err := signOn(t, a, fixture.runnerA, fixture.online("third"), app.RemoveNode)
 	if err != nil || !strings.Contains(out, "The version published at "+url+" is 6, older than this node's accepted version 7;") || accepted(t, a).Version != 8 {
 		t.Fatal(err, out)
 	}
-	out, _, err = signOn(t, a, runnerA, func(options *app.FleetOptions) { online("desk")(options); options.DryRun = true }, app.RemoveNode)
+	dryRun := func(options *app.FleetOptions) { fixture.online("desk")(options); options.DryRun = true }
+	out, _, err = signOn(t, a, fixture.runnerA, dryRun, app.RemoveNode)
+	if err != nil || !strings.Contains(out, "The version published at "+url+" is 6, older than this node's accepted version 8;") ||
+		!strings.Contains(out, "Sign roster version 9") {
+		t.Fatal(err, out)
+	}
+	if schema := stateSchema(t, a); schema != 4 {
+		t.Fatal("the chain record changed the state schema:", schema)
+	}
+
+	// Without the chain record, two behind cannot be checked: a warning.
+	if err := os.Remove(chainPath(a)); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = signOn(t, a, fixture.runnerA, dryRun, app.RemoveNode)
 	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked") ||
 		!strings.Contains(out, "Sign roster version 9") {
 		t.Fatal(err, out)
 	}
+	// An invalid record is the same.
+	if err := os.WriteFile(chainPath(a), []byte(`{"schema": 1, "entries": [{"version": 7}]}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err = signOn(t, a, fixture.runnerA, dryRun, app.RemoveNode); err != nil || !strings.Contains(out, "and cannot be checked") {
+		t.Fatal(err, out)
+	}
+}
+
+// With three unpublished versions, A's version 7 is two ahead of B's
+// published 5: nodes on B's 5 would accept it without a fork error. The
+// refusal lists the nodes for A to redo B's changes after publishing.
+func TestCoAdminRefusesAnOlderPublishedForkTwoBehind(t *testing.T) {
+	fixture := newForkFixture(t, 3)
+	a, url := fixture.a, fixture.url
+
+	before := read(t, statePath(a))
+	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
+	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 7",
+		"is not the version 5 that version 7 descends from", "the fleet forked; rejected",
+		"accept this node's version 7 without a fork error", "Publish it there with fleet export, then redo the other admin node's changes; nothing was changed\n",
+		"Nodes that differ between this node's version 7 and version 5; after publishing, redo the changes the other admin node made with fleet add or fleet remove:\n",
+		"Only in this node's version (added here, or removed by the other admin node):\n", "\n    spare ", "\n    third ", "\n    fourth ",
+		"Only in version 5 (removed here, or added by the other admin node):\n    phone "} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("A's signing lacks %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "--supersede") {
+		t.Fatal("two behind, --supersede on the other admin node does not apply:", err)
+	}
+	unchanged(t, a, before, "a published fork two behind")
 }

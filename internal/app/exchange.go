@@ -519,7 +519,7 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		fmt.Fprintf(&text, "Supersede: roster version %d forks from this node's accepted version %d; this replaces the accepted version with it.\n",
 			received.Version, plan.previous.Version)
 		if plan.admin {
-			describeLost(&text, *plan.previous, received)
+			describeLost(&text, *plan.previous, received, "redo the changes this node made with fleet add or fleet remove after accepting")
 		} else {
 			describeChanges(&text, *plan.previous, received)
 		}
@@ -577,13 +577,12 @@ func describeChanges(text *strings.Builder, previous, next roster.Roster) {
 	}
 }
 
-// describeLost lists, on an admin node that supersedes its own version mine
-// with published, the nodes the two versions disagree on. Without their
-// common version it cannot tell which admin made each change, so it lists
-// both sides for the user to redo this node's changes.
-func describeLost(text *strings.Builder, mine, published roster.Roster) {
-	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; redo the changes this node made with fleet add or fleet remove after accepting:\n",
-		mine.Version, published.Version)
+// describeLost lists, under the header redo, the nodes this node's version
+// mine and another admin node's version published disagree on. Without
+// their common version it cannot tell which admin made each change, so it
+// lists both sides for the user to redo the lost ones.
+func describeLost(text *strings.Builder, mine, published roster.Roster, redo string) {
+	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; %s:\n", mine.Version, published.Version, redo)
 	theirs := map[string]roster.Node{}
 	for _, node := range published.Nodes {
 		theirs[node.ID] = node
@@ -642,8 +641,8 @@ func (plan acceptPlan) acceptInto(fleet *state.Fleet) error {
 	if err := followRoots(fleet, plan.roots, now); err != nil {
 		return err
 	}
-	fleet.Accepted = &state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
-		Signature: plan.signature, AcceptedAt: now}
+	fleet.Accept(&state.Accepted{Version: plan.received.Version, SHA256: rosterDigest(plan.data), Roster: string(plan.data),
+		Signature: plan.signature, AcceptedAt: now})
 	return nil
 }
 
