@@ -96,7 +96,11 @@ The admin node shows the same plan as `fleet add`. Compare the name, roles and f
 
 - A code serves one connection. After a typo or a timeout (default 10 minutes, `--timeout`), run `fleet approve` again for a new code. Someone without the code who connects ends that one attempt.
 - The code is typed on the terminal, never passed as an argument, so it stays out of shell history.
-- A machine that already pins a fleet cannot join; after changing its name or keys, update it with steps 3 and 4.
+- On a machine that already pins a fleet, `fleet join` updates its own entry in the roster (v0.17.0 and later; v0.16.0 and earlier cannot join and update with steps 3 and 4). After changing roles, addresses, the login account or keys with `node set` (or `node update`), run `fleet approve` on the admin node and `fleet join <admin node address>` on this machine. The admin node shows the old and new values side by side; compare them, then enter `yes` and the passphrase. This machine accepts the new version under its pinned roots without a root confirmation. Then run `fleet apply` (step 5).
+  - An update needs the admin node on v0.17.0 or later too. A v0.16.0 or earlier admin node cannot read the request and ends without changing anything. A first join works with v0.16.0 and earlier admin nodes.
+  - A machine that pins another fleet is refused by the admin node. To move to that fleet, run `fleet leave` (step 8) first.
+  - Admin and co-admin nodes update their own entry with `fleet sign`, not `fleet join`.
+  - In a fleet with a publish URL (step 9), publish with `fleet export` after `fleet approve`.
 
 ## 5. Apply the roster to SSH files (v0.13.0 and later)
 
