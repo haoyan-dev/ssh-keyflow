@@ -120,7 +120,9 @@ Settled during implementation and the separate standards and spec reviews:
   unpublished versions only sees a newer co-admin publication as older, and
   members later accept its version without a chain check, so the co-admin's
   changes can be lost silently. Documented in the contract and guide;
-  follow-up in ticket 06. Git publishing prevents it.
+  follow-up in ticket 06. Git publishing prevents it. Ticket 06 (unreleased
+  on `main`) narrows it to three or more unpublished versions; the rest is
+  ticket 07.
 - `fleet show` prints the publish URL. `fleet show --json` carries it in the
   embedded roster and adds no top-level field.
 

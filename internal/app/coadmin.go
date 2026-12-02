@@ -90,8 +90,9 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 	accepted := document.Fleet.Accepted
 	change := caughtUp{publishURL: publishURL}
 	if fetched.received.Version < accepted.Version {
-		change.notice = fmt.Sprintf("The version published at %s is %d, older than this node's accepted version %d; publish this node's version there with fleet export.\n",
-			publishURL, fetched.received.Version, accepted.Version)
+		if change.notice, err = checkOlderPublished(fetched.received.Version, rosterDigest(fetched.data), accepted, publishURL); err != nil {
+			return nil, err
+		}
 	} else {
 		if err := fetched.checkVersion(document.Fleet); err != nil {
 			return nil, forkError(err, publishURL)
@@ -115,6 +116,30 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 		return nil, err
 	}
 	return change, nil
+}
+
+// checkOlderPublished returns the notice for a published version older than
+// this node's accepted version, which means this node has unpublished
+// versions, or refuses. Only the version just before the accepted one can be
+// checked: the accepted roster's previous_sha256 is its digest. A published
+// version of that number with another digest was published by another admin
+// node from another version, and signing on top of this node's version would
+// lose its changes: a fork, refused. An older published version cannot be
+// checked: warn.
+func checkOlderPublished(version int64, digest string, accepted *state.Accepted, publishURL string) (string, error) {
+	own, err := roster.Parse([]byte(accepted.Roster))
+	if err != nil {
+		return "", fmt.Errorf("accepted roster: %w; nothing was changed", err)
+	}
+	older := fmt.Sprintf("version published at %s is %d, older than this node's accepted version %d", publishURL, version, accepted.Version)
+	if version != accepted.Version-1 || own.PreviousSHA256 == "" {
+		return fmt.Sprintf("warning: the %s, and cannot be checked against the versions before it. If another admin node published it, signing here loses its changes. Publish this node's version there with fleet export.\n", older), nil
+	}
+	if digest != own.PreviousSHA256 {
+		return "", fmt.Errorf("the %s, but it is not the version %d that version %d was signed on top of (SHA-256 %s): the fleet forked; rejected. Another admin node published it from another version, and signing on top of this node's version would lose its changes. Publish this node's version %d there with fleet export first: nodes on the published version then reject it as a fork, and fleet accept --supersede on the other admin node lists the changes to redo; nothing was changed",
+			older, version, accepted.Version, own.PreviousSHA256, accepted.Version)
+	}
+	return fmt.Sprintf("The %s; publish this node's version there with fleet export.\n", older), nil
 }
 
 // forkError adds to a fork rejection where to get the published files.
