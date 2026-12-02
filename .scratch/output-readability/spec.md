@@ -1,0 +1,131 @@
+# Output readability: polish the human-readable output
+
+Status: ready-for-agent
+Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02;
+03-07 not started
+Target release: a MINOR after the node update, fleet join update and
+fleet serve work. Relaxing the contract-pinned text lines is a breaking
+change to text output (MINOR in 0.x); the release notes name it and give
+the migration: parse `--json` output instead of text.
+
+## Background (2026-12-02)
+
+While setting up a two-node fleet, the user found the text output hard
+to read and asked to polish it for readability. Examples seen in this
+session:
+
+- `fleet show` prints the fleet header (fleet ID, root fingerprint,
+  version, SHA-256, account) as a flat list, then each node as
+  `<name> <node-id>, roles <roles>` with keys indented below. It does not
+  mark which entry is this node, and does not show which nodes become
+  `ssh <name>` aliases after `fleet apply` (the remotes), which was the
+  user's first question.
+- `node show` and `fleet show` show a client-only node without saying
+  that it cannot be connected to; the missing `remote` role was only
+  found by reading the roles.
+- Refusals and guidance are long single lines joined by semicolons, for
+  example the "already pins fleet" refusal of `fleet join`
+  (`internal/app/join.go:347`), which lists four commands in one line.
+- The `node set` plan says `Replace this machine's node description …
+  (was "<name>", roles …)` and then prints only the new values, so the
+  user cannot see what changes (`node update`, in
+  `.scratch/node-set-update`, adds an old → new plan for its own use).
+
+## Contract constraints
+
+- JSON output (`keys list --json`, `node show --json`,
+  `fleet show --json`) is part of the public contract and is out of
+  scope; it must not change.
+- Some text is also specified by the contract, for example the
+  `Publish URL:` line of `fleet show` and the `keys list` table
+  (`docs/application-contract.md`). Changing those lines is a contract
+  change that must be assessed under the versioning policy.
+- Warnings and notices go to stderr; that split stays.
+
+## Decisions from the user (2026-12-02)
+
+- **Scope: all four areas.** `fleet show` and `node show`; the plans of
+  every state-changing command; refusals and guidance messages; and
+  `keys list`.
+- **Style: sections and tables.** Titled sections with aligned
+  `Label  value` lines, node and key lists as aligned tables, `*`
+  marking this node, and an "SSH aliases on this node" section in
+  `fleet show`. Plain ASCII.
+- **No colour.** Layout alone carries the structure.
+- **Text output is for people.** The contract states that scripts rely
+  only on `--json` output, exit codes and `keys public`; the text of
+  other output may change in a MINOR release, called out in the release
+  notes. The contract's wording about the `Publish URL:` line and the
+  `keys list` table is relaxed to describe content, not exact form.
+
+## Style rules (defaults made in this spec)
+
+- **Full values.** Fingerprints, fleet IDs, node IDs and key IDs are
+  never shortened: users compare them before typing `yes`.
+- **Sections.** A title line at column 0, then content indented by two
+  spaces, with one blank line between sections. `Label  value` lines in a
+  section align their values on the longest label.
+- **Tables.** A header row in capitals, columns separated by at least
+  two spaces and aligned by character count; `*` in a leading marker
+  column marks this node. An empty table prints `(none)`.
+- **`fleet show`.** Sections: Fleet (ID, version, age, SHA-256, login
+  account, publish URL), Roots, Nodes (NAME, ROLES, ADDRESSES, and the
+  node ID on a second line or column), then "SSH aliases on this node
+  (after fleet apply)" with `ssh <name>  -> <user>@<host>:<port>` per
+  other remote, or a line saying there are none and why (no other
+  remote, or this node lacks the client role). Keys follow per node.
+- **`node show`.** Sections for the description and each role; a node
+  without the remote role says other nodes cannot connect to it and
+  names `node update --roles … --addresses …`.
+- **Plans.** A one-line summary, then sections; a replacement shows
+  each changed field as `old -> new` and unchanged fields once. The
+  "Only … changes" line and the `Type yes …` prompt come last.
+- **Refusals and guidance.** The first line is the reason. Next steps
+  follow under `Next:` as numbered lines, one command each. Exit codes
+  do not change.
+- **Unchanged.** JSON output byte for byte, exit codes, the stderr /
+  stdout split, `--version` output, `keys public`, and the confirmation
+  word `yes`.
+- **Guides.** Sample outputs in the guides (ja, en, zh-CN) are updated
+  in the same change.
+
+## Acceptance criteria
+
+1. Every command in scope follows the style rules above, through one
+   shared formatter: sections, aligned label/value lines, tables, and
+   full (never shortened) values.
+2. `fleet show` marks this node with `*`, shows each node's roles and has
+   the "SSH aliases on this node" section; `node show` notes when other
+   nodes cannot connect to this node.
+3. Refusals state the reason first and list the next commands under
+   `Next:`, one per line; exit codes are unchanged.
+4. Plans show `old -> new` for changed fields; the closing line and the
+   `yes` prompt come last.
+5. JSON output, exit codes, the stdout/stderr split, `--version` output,
+   `keys public` and the confirmation word `yes` are unchanged; tests pin
+   the new text output.
+6. The contract states that text output is for people (scripts rely on
+   `--json` output, exit codes, `--version` output and `keys public`);
+   guides (ja, en, zh-CN) show the new output; `go vet ./...`,
+   `go test ./...` and the docs checks pass.
+
+## Dependencies
+
+01 triage → 02 formatter and contract → 03 show, 04 plans, 05 refusals,
+06 keys list → 07 docs. Tickets 03-07 start after the node update,
+fleet join update and fleet serve work merges into `main`, because those
+add output that these tickets convert.
+
+## Related
+
+- `.scratch/node-set-update`, `.scratch/fleet-rejoin`,
+  `.scratch/fleet-pull`: in progress on parallel branches and add new
+  output; this ticket should follow them to avoid conflicts.
+
+## Comments
+
+- 2026-12-02: PR #74 review. `--version` output joins the script-facing
+  list: the contract pins `SSH KeyFlow <version>` and the release audit
+  and CI parse it (decided while implementing ticket 02, PR #75). The
+  acceptance criteria lost in the triage edit are restored. Scope of
+  `--help`/usage text is decided in tickets 03-05.
