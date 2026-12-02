@@ -1,10 +1,10 @@
 # Output readability: polish the human-readable output
 
 Status: ready-for-agent
-Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02;
-03-07 not started
-Target release: a MINOR after the node update, fleet join update and
-fleet serve work. Relaxing the contract-pinned text lines is a breaking
+Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
+merged in PR #75 as `d50a599`; 03-07 not started
+Target release: ticket 02 (the formatter and the contract statement) is
+targeted for v0.17.0; 03-07 for a later MINOR. Relaxing the contract-pinned text lines is a breaking
 change to text output (MINOR in 0.x); the release notes name it and give
 the migration: parse `--json` output instead of text.
 

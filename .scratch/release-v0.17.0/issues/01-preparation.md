@@ -1,0 +1,19 @@
+Status: ready-for-agent
+Blocked by: none
+
+# 01: Prepare and integrate v0.17.0
+
+Complete spec criterion 1 and separate standards/specification reviews.
+Use the tested source SHA, not a self-referential preparation commit SHA.
+Reuse evidence only when the inputs and conditions support it.
+
+Also mark the merged `node-set-update`, `fleet-rejoin` and `fleet-pull`
+specs, and ticket 02 of `output-readability`, as targeted for v0.17.0.
+
+## Comments
+- 2026-12-02: preparation written on `docs/release-v0.17.0-prep` against
+  the tested source `f9638e715b8ddf1547b3e812806726b9a78ff282`. Added the
+  notes and the record in `docs/verification.md`; marked the merged feature
+  specs and output-readability ticket 02 as targeted for v0.17.0. Local Go,
+  script and packaging checks passed on a clean worktree of `f9638e7`; docs
+  checks passed on the preparation tree.

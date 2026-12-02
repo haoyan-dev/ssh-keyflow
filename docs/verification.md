@@ -3562,3 +3562,112 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
+
+## 2026-12-02: v0.17.0 release preparation
+
+- Proposed version: **v0.17.0**. The previous highest published stable release
+  is **v0.16.0** (tag `v0.16.0`,
+  `b4d00a5cb6b785a5e60e67eabb8eb3041edf7489`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version; the latest release is v0.16.0.
+  - v0.17.0 was unreserved locally and remotely.
+- Version rationale: since v0.16.0 the release contains the node update and
+  `fleet join` update (PR #76), the output formatter and text-output contract
+  statement (PR #75), and `fleet serve` with `fleet sync http://` (PR #77),
+  with their tickets (PR #74) and the v0.16.0 audit and closing records
+  (PRs #72 and #73).
+  - New commands: `node update` and `fleet serve`. `fleet sync` accepts
+    `http://` (a usage error, exit 2, in v0.16.0). These are compatible
+    features.
+  - Breaking change (behaviour and exit code): `fleet join` on a node that
+    pins a fleet failed with exit 1 in v0.16.0. Now it sends the node's
+    description to `fleet approve` and, after `yes` on both sides, replaces
+    the node's entry. An update needs v0.17.0 or later on both nodes.
+  - Breaking change (contract): text output is for people. Only `--json`
+    output, exit codes, the `--version` output and the `keys public` output
+    are for scripts. The contract no longer quotes text lines such as the
+    `fleet apply` hint or the `Publish URL:` line. This release does not
+    reformat them; the formatter package is not used by any command yet.
+  - On Windows, saving `state.json` retries the rename for about 1.07 s on
+    access-denied and sharing-violation errors.
+  - New dependency `golang.org/x/text` v0.44.0 (`go.mod`, `go.sum`,
+    `THIRD_PARTY_NOTICES.txt`). `git diff v0.16.0 f9638e7` changes no
+    script, installer or workflow. The state schema (v4), roster format and
+    chain record are unchanged.
+  - Migration: scripts that relied on the `fleet join` refusal check
+    `fleet show --json` first; scripts that parse text output use `--json`
+    output and exit codes. Downgrading to v0.16.0 needs no restore.
+
+  In 0.x development a compatible feature or a breaking change increments MINOR and resets PATCH. This is not a 1.0.0 readiness decision.
+- Full tested source: `f9638e715b8ddf1547b3e812806726b9a78ff282`, the
+  integrated `main` after PR #77.
+  - The Go, script and packaging checks ran on a clean detached worktree of
+    that commit (`git status` empty before and after). The preparation changes
+    only documentation and `.scratch`, so these results apply unchanged to the
+    preparation tree.
+  - This preparation adds the release tracker and notes and this record. It
+    marks the `node-set-update`, `fleet-rejoin` and `fleet-pull` specs and
+    ticket 02 of `output-readability` as targeted for v0.17.0. The user
+    documentation already says "v0.17.0 and later", so no notice changes.
+    No code, test, script, workflow, dependency or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.17.0/release-notes.md](../.scratch/release-v0.17.0/release-notes.md),
+    the path the release workflow publishes for a stable tag. They cover
+    changes since v0.16.0, breaking changes and migration, upgrade and
+    downgrade, exposure, installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.10,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (436 tests and subtests passed in 9 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64; `gofmt -l` on the committed files was empty;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
+    `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50)
+    and `scripts/test_installer_profiles.py` (30);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory that was then
+    deleted; nothing was published.
+
+  `test_release.py`, `test_audit_release.py` and
+  `test_installer_profiles.py` import sibling scripts, so they were run with
+  `python -s -E`; the other scripts ran with `python -I`.
+- Because the preparation changes documentation, `scripts/test_docs.py`
+  (with `python -s -E`) and `scripts/check_docs.py` were rerun on the
+  preparation tree and exited 0 (26 tests; 56 pages, 13 page sets, 26
+  complete translations, 0 stale, 0 Japanese fallbacks).
+- The tag workflow builds its own six-target matrix and runs the native smoke
+  test on each target, so the matrix is not duplicated locally beyond the
+  packaging check.
+- Required CI on the tested source passed: the `main` push run
+  `46833944604` on `f9638e7` (test on ubuntu-latest, windows-latest and
+  macos-latest, crossbuild and docs). PR #75's run `46825344077` on
+  `2010c41`, PR #76's run `46829872329` on `79c18ce` and PR #77's run
+  `46831334297` on `d7d8e28` passed before they merged.
+- Reviews of the release content: PRs #75, #76 and #77 each had separate
+  standards and spec reviews before merging, with their resolved findings
+  recorded in the `output-readability`, `node-set-update`, `fleet-rejoin`
+  and `fleet-pull` tickets and in the PR descriptions.
+- Standards and spec reviews of this preparation: REVIEWS.
+- Limits:
+  - The new commands ran on temporary homes over loopback: `fleet join`
+    updates against a real `fleet approve` and against a simulated
+    pre-v0.17.0 admin node, and `fleet serve` with `fleet sync http://`
+    between two homes. Nothing ran between real machines, against a real
+    v0.16.0 binary or on real user state.
+  - The systemd, launchd, Task Scheduler and firewall examples in the fleet
+    guide were not run. `-race` was not run (cgo is off locally).
+  - No native local runs on macOS, Linux or arm64. CI ran the tests on three
+    OSes; the release workflow's smoke jobs run the published archives
+    natively after publication.
+  - The English and Simplified Chinese documentation was written by a model
+    from the Japanese source.
+  - Published-asset checks follow publication in a separate audit PR.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag
+  (created with `--cleanup=verbatim`), the published notes and the audit.
+
