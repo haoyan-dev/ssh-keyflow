@@ -3,7 +3,8 @@
 Status: ready-for-human
 Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
 merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
-from `3163d36`, awaiting review and merge
+from `3163d36`, with `main` at `6974bff` (v0.17.1) merged in, awaiting
+review and merge
 Target release: ticket 02 (the formatter and the contract statement) is
 released in v0.17.0; 03-07 for the next MINOR. Since v0.17.0 the contract
 promises no text output beyond `--version` and `keys public`, so the new
@@ -80,7 +81,8 @@ session:
   without the remote role says other nodes cannot connect to it and
   names `node update --roles … --addresses …`.
 - **Plans.** A one-line summary, then sections; a replacement shows
-  each changed field as `old -> new` and unchanged fields once. The
+  each changed field as `old -> new` (changed keys as an `old` and a
+  `new` list, one key per line) and unchanged fields once. The
   "Only … changes" line and the `Type yes …` prompt come last.
 - **Refusals and guidance.** The first line is the reason. Next steps
   follow under `Next:` as numbered lines, one command each. Exit codes
@@ -101,7 +103,8 @@ session:
    nodes cannot connect to this node.
 3. Refusals state the reason first and list the next commands under
    `Next:`, one per line; exit codes are unchanged.
-4. Plans show `old -> new` for changed fields; the closing line and the
+4. Plans show `old -> new` for changed fields, and changed keys as an
+   `old` and a `new` list with one key per line; the closing line and the
    `yes` prompt come last.
 5. JSON output, exit codes, the stdout/stderr split, `--version` output,
    `keys public` and the confirmation word `yes` are unchanged; tests pin
@@ -128,7 +131,8 @@ add output that these tickets convert.
 
 - **Package.** `internal/textout`. Callers build lines with `Fields`,
   `Table`, `MarkedTable` or `Rows` and place them in `Section`s rendered
-  by `Sections`; `Change` renders `old -> new` for plans; `Guidance`
+  by `Sections`; `Change` renders `old -> new` for plans and
+  `ChangedList` a changed key list, one key per line; `Guidance`
   renders a refusal or notice. Results are strings, written by the
   caller.
 - **Refusals (ticket 05).** Errors returned to `internal/cli` are
@@ -192,13 +196,30 @@ Copy into the next release's notes under "Changes":
     the fleet's common login account by name, and a note when other nodes
     cannot connect to this node;
   - `node export` and `fleet join` show the node description in the
-    same sections as the plans, and `node set`/`node update` end with
-    `Next:` steps for sending the change to the roster;
+    same sections as the plans, and on a node in a fleet `node update`
+    ends with `Next:` steps for sending a saved change to the roster;
   - when there is no fleet or no node description, `fleet show` and
     `node show` say so and name the command to run next;
-  - `old -> new` for each changed field in a plan; for a node without
-    the remote role, plans and views leave out addresses, port, login
-    account and sshd config, and host keys unless it has some;
+  - `old -> new` for each changed field in a plan, except that changed
+    client or host keys are an `old` and a `new` list, one key per line;
+  - for a node without the remote role, plans and the node details in
+    views leave out addresses, port, login account and sshd config, and
+    host keys unless it has some; client keys are left out for a node
+    without the client role unless it has some. A plan that adds or drops
+    a role still lists that role's fields. The Nodes table of `fleet show`
+    keeps its ADDRESSES column, with `(none)` for a client-only node;
+  - in `fleet show`, the fleet's account is labelled
+    `Common login account`; `fleet show` and `node show` show a node's own
+    account as the common one when the two are equal;
+  - `keys list` prints a "Key pairs" table and, only when there are any,
+    an "Unfinished creations" table whose title names
+    `ssh-keyflow resume --id <id>`;
+  - more refusals end with `Next:` steps, such as those for a missing
+    terminal (`fleet join`, `fleet approve` and the `keys` commands that
+    change something), no sshd host key found, an ambiguous key
+    name, and a private key given as a public key; steps for a machine
+    without a fleet depend on the command, so a command that cannot start
+    a fleet lists only the steps that fit it;
   - refusals give the reason on the first line, then numbered steps under
     `Next:`, one command each.
 

@@ -26,3 +26,5 @@ merges into `main`.
   (CR-stripped), `python scripts/check_docs.py` and
   `python scripts/test_docs.py` pass. Not tested: Linux and macOS runs;
   guide samples are not updated (ticket 07).
+- 2026-12-03: The title is now "Unfinished creations (finish one with
+  ssh-keyflow resume --id <id>)" (`9062e09`).

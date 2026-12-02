@@ -43,7 +43,7 @@ ssh-keyflow node update --login-account deploy
 ssh-keyflow node update --login-account ""
 ```
 
-A given `--roles` or `--addresses` replaces the whole list. Dropping a role also drops its fields. `--sshd-config ""` returns to the default `sshd_config`, and `--port 22` to the default port. The plan shows each changed field as `old -> new`; when nothing changes, it ends without asking. The roster does not change by itself; after saving, the output names the path for this node. On the admin node, run `fleet sign`, distribute the new version (step 4, or `fleet sync` in step 6) and run `fleet apply` on the nodes. On another node, send the change as in "Instead of 3 and 4: join with a code" below: run `fleet approve` on the admin node and `fleet join <admin>` here (both nodes need v0.17.0 or later). Or copy the `node export` directory to the admin node as in step 3, run `fleet add` and distribute the new version. Other nodes see the change after accepting it and running `fleet apply`. Outside a fleet there is no reminder.
+A given `--roles` or `--addresses` replaces the whole list. Dropping a role also drops its fields. `--sshd-config ""` returns to the default `sshd_config`, and `--port 22` to the default port. The plan shows each changed field as `old -> new` (keys as an `old` and a `new` list, one key per line); when nothing changes, it ends without asking. The roster does not change by itself; after saving, the output names the path for this node. On the admin node, run `fleet sign`, distribute the new version (step 4, or `fleet sync` in step 6) and run `fleet apply` on the nodes. On another node, send the change as in "Instead of 3 and 4: join with a code" below: run `fleet approve` on the admin node and `fleet join <admin>` here (both nodes need v0.17.0 or later). Or copy the `node export` directory to the admin node as in step 3, run `fleet add` and distribute the new version. Other nodes see the change after accepting it and running `fleet apply`. Outside a fleet there is no reminder.
 
 ## 2. Create the fleet on the admin node
 
@@ -72,7 +72,7 @@ On the admin node, add it and sign the next version.
 ssh-keyflow fleet add ./desk-node
 ```
 
-Compare the name, roles and fingerprints shown with `node show` on the machine being added, then enter `yes`. Adding the same node again is a replacement, and the plan shows each changed field as `old -> new`.
+Compare the name, roles and fingerprints shown with `node show` on the machine being added, then enter `yes`. Adding the same node again is a replacement, and the plan shows each changed field as `old -> new` (keys as an `old` and a `new` list, one key per line).
 
 ## 4. Distribute and accept the roster
 
@@ -114,7 +114,7 @@ The admin node shows the same plan as `fleet add`. Compare the name, roles and f
 
 - A code serves one connection. After a typo or a timeout (default 10 minutes, `--timeout`), run `fleet approve` again for a new code. Someone without the code who connects ends that one attempt.
 - The code is typed on the terminal, never passed as an argument, so it stays out of shell history.
-- On a machine that already pins a fleet, `fleet join` updates its own entry in the roster (v0.17.0 and later; in v0.16.0 and earlier it cannot join; update it with steps 3 and 4). After changing roles, addresses, the login account or keys with `node update` (or `node set`) in step 1, run `fleet approve` on the admin node and `fleet join <admin node address>` on this machine. The admin node's plan shows each changed field as `old -> new`; compare them, then enter `yes` and the passphrase. This machine accepts the new version under its pinned roots without a root confirmation. Then run `fleet apply` (step 5).
+- On a machine that already pins a fleet, `fleet join` updates its own entry in the roster (v0.17.0 and later; in v0.16.0 and earlier it cannot join; update it with steps 3 and 4). After changing roles, addresses, the login account or keys with `node update` (or `node set`) in step 1, run `fleet approve` on the admin node and `fleet join <admin node address>` on this machine. The admin node's plan shows each changed field as `old -> new` (keys as an `old` and a `new` list, one key per line); compare them, then enter `yes` and the passphrase. This machine accepts the new version under its pinned roots without a root confirmation. Then run `fleet apply` (step 5).
   - An update needs v0.17.0 or later on both this machine and the admin node. A v0.16.0 or earlier admin node cannot read the request and ends without changing anything. A first join works with v0.16.0 and earlier admin nodes.
   - A machine that pins another fleet is refused by the admin node. To move to that fleet, run `fleet leave` (step 8) first.
   - Admin and co-admin nodes update their own entry with `fleet sign`, not `fleet join`.
