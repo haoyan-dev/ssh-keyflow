@@ -57,7 +57,7 @@
 
 ## 保存模式与兼容性
 
-- 存储区域为 `<Home>/.ssh/ssh-keyflow`，使用 `state.json`、生成密钥用的 `keys/`、滚动更新式的 `state.json.bak`、临时的 `state.lock`、从旧模式迁移时的 `state.v<N>-<UTC时间>.json`，以及带发布 URL 的机群的链记录 `fleet-chain.json`（见签名前的获取；`main` 上尚未发布）。没有状态时只返回空状态，读取时不创建文件。
+- 存储区域为 `<Home>/.ssh/ssh-keyflow`，使用 `state.json`、生成密钥用的 `keys/`、滚动更新式的 `state.json.bak`、临时的 `state.lock`、从旧模式迁移时的 `state.v<N>-<UTC时间>.json`，以及带发布 URL 的机群的链记录 `fleet-chain.json`（见签名前的获取；v0.16.0 起）。没有状态时只返回空状态，读取时不创建文件。
 - v0.11.0 唯一写入的模式是 v3，只包含 `version`、必需数组 `keys` 和可选数组 `creations`。v0.12.0 起（第 1 阶段）只写入 v4。v4 在 v3 的字段之外增加可选的 `node` 和 `fleet`，`version` 为 4（见[状态模式 v4](#状态模式-v4)）。状态记录分为 Key 和 Creation，各自的保存字段见正本中的字段表。
 - 密钥 ID 为固定的随机 `key-<128-bit hex>`，指纹为 OpenSSH 公钥 blob 的 SHA256 格式，路径为绝对路径。导入保存 `origin: imported` 和非零的 UTC RFC3339Nano `imported_at`，创建保存 `origin: created` 和 `created_at`。私钥摘要用于在不要求口令的情况下检测替换，不保存私钥内容。完成的创建在添加密钥的同一次保存中从 `creations` 去除。
 - v3 的读取是严格的：无效 JSON 或带有尾随内容的 JSON、重复或仅大小写不同的字段、未知字段、不支持的版本、缺少 `keys`、无效元数据、重复的 ID / 指纹 / 路径，都会被拒绝，不自动恢复或覆盖。v4 的读取也遵循同样的规则。
@@ -229,7 +229,7 @@
 - 名册模式 3 在 `version` 与 `created_at` 之间增加 `previous_sha256`，在 `login_account` 与 `roots` 之间增加 `publish_url`。字段顺序为 `format`、`schema`、`fleet_id`、`version`、`previous_sha256`、`created_at`、`login_account`、`publish_url`、`roots`、`nodes`。`previous_sha256` 是该版本所基于的已接受名册的 SHA-256（64 位小写十六进制）：版本 1 没有，之后的版本必须有。`publish_url` 在模式 3 中必须有，须是符合上述 `<https-url>` 规则的规范形式（带末尾 `/`，不超过 2048 字节）。模式 3 中 `roots` 可选，规则与模式 2 相同。模式 1 和 2 没有这两个字段。其他格式和规范形式规则见[名册与文件](#名册与文件)。
 - 管理节点写入能表示内容的最低模式：有发布 URL 时为 3，否则有两个或更多根时为 2，其他情况为 1。本程序读取模式 1 至 3，遇到 4 或更高时提示升级。
 - 签名前的获取：在已接受名册带有发布 URL 的管理节点上，签名命令（`fleet sign`、`fleet add <dir>`、`fleet remove`、`fleet approve`、`fleet root add`、`fleet root retire`、`fleet publish-url set`）在没有 `--offline` 时，先用 `fleet sync` 的方式和检查（由已固定的根签名、规范形式、同一机群）从发布 URL 获取 3 个文件。`--dry-run` 也会获取。更改 URL 的 `fleet publish-url set` 从已接受名册中的旧 URL 获取。
-  - 已发布版本比已接受版本旧：本节点有未发布的版本。从已接受名册的 `previous_sha256` 沿链记录回溯，将已发布版本的 SHA-256 与已接受版本所衔接的同一编号版本的 SHA-256 比较（`main` 上尚未发布；v0.15.0 不比较，落后一个版本时显示通知，落后两个或更多时显示警告，并继续）。
+  - 已发布版本比已接受版本旧：本节点有未发布的版本。从已接受名册的 `previous_sha256` 沿链记录回溯，将已发布版本的 SHA-256 与已接受版本所衔接的同一编号版本的 SHA-256 比较（v0.16.0 起；v0.15.0 不比较，落后一个版本时显示通知，落后两个或更多时显示警告，并继续）。
     - 一致（本节点自己的版本）：计划提示用 `fleet export` 发布本节点的版本，并继续签名。
     - 不一致：它是另一个管理节点从其他版本发布的，在本节点版本上签名会丢失其变更，因此拒绝签名，不做任何更改。
       - 落后一个版本：错误提示先用 `fleet export` 发布本节点的版本；发布后，接受了已发布版本的节点会把它作为分叉拒绝，另一个管理节点可以用 `fleet accept --supersede` 确认丢失的变更并重做。

@@ -3316,3 +3316,129 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `go 1.26.0` line of `go.mod`); local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
+
+## 2026-12-02: v0.16.0 release preparation
+
+- Proposed version: **v0.16.0**. The previous highest published stable release
+  is **v0.15.0** (tag `v0.15.0`,
+  `9a346f8f6e5010282f44d89082d985ada400a764`, Latest).
+  - Remote branches, tags and the release list were refreshed before choosing
+    the version; the latest release is v0.15.0.
+  - v0.16.0 was unreserved locally and remotely.
+- Version rationale: since v0.15.0 the release contains co-admin tickets 06
+  (PR #67) and 07 (PR #69), with their triage and closing records (PRs #66,
+  #68 and #70) and the v0.15.0 audit record (PR #65).
+  - In a fleet with a publish URL, the fetch before signing compares a
+    published version older than the accepted one with the version this
+    node's chain descends from. This node's own version gets the notice. Another
+    admin node's version is refused with exit code 1 (one behind: publish
+    first, then `fleet accept --supersede` on the other admin node; two or
+    more behind: publish, then redo the listed changes). A chain that
+    cannot be followed gets the v0.15.0 warning.
+  - New storage file: the chain record `fleet-chain.json` (schema 1, newest
+    32 linked entries, 64 KiB read cap), written under the state lock before
+    `state.json`. `state.json` stays v4; v0.15.0 ignores the file.
+  - No command, flag, JSON field, configuration or state schema changed
+    (`git diff v0.15.0 56faf02` changes no `go.mod`, `go.sum`,
+    `THIRD_PARTY_NOTICES.txt`, script, installer or workflow, and no file
+    under `internal/cli` or `internal/roster`). The refusal above is a
+    breaking change to the exit code: signing that v0.15.0 continued with a
+    notice or a warning (exit 0) now exits 1. The notes identify it under
+    "Breaking changes and migration".
+  - Migration: none. Downgrading to v0.15.0 needs no restore; checks across
+    versions accepted under v0.15.0 fall back to the warning.
+
+  In 0.x development a breaking change increments MINOR and resets PATCH. This is not a 1.0.0 readiness decision.
+- Full tested source: `56faf026ec1652c2cb81e6571fbd53c73905f360`, the
+  integrated `main` after PR #70.
+  - The Go, script and packaging checks ran on a clean detached worktree of
+    that commit (`git status` empty before and after). The preparation changes
+    only documentation and `.scratch`, so these results apply unchanged to the
+    preparation tree.
+  - This preparation adds the release tracker and notes and this record, and
+    changes user documentation only: the tickets 06 and 07 "unreleased on
+    `main`" notices become "v0.16.0 and later" in Japanese, English and
+    Simplified Chinese (contract storage list and fetch before signing,
+    fleet guide, glossary "Chain record"), ADR 0010 records the implementing
+    version, and the `fleet-co-admin` spec marks tickets 06 and 07 as
+    targeted for v0.16.0. No heading or anchor changes. No code, test,
+    script, workflow, dependency or installer changes.
+  - The release notes are tracked in
+    [.scratch/release-v0.16.0/release-notes.md](../.scratch/release-v0.16.0/release-notes.md),
+    the path the release workflow publishes for a stable tag. They cover
+    changes since v0.15.0, upgrade and downgrade, the known limit,
+    installation and update, and limits.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, Python 3.12.10,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all exited 0:
+  - `go test -count=1 ./...` (352 tests and subtests passed in 8 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64; `gofmt -l` on the committed files was empty;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
+    `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50)
+    and `scripts/test_installer_profiles.py` (30);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory that was then
+    deleted; nothing was published.
+
+  `test_release.py`, `test_audit_release.py` and
+  `test_installer_profiles.py` import sibling scripts, so they were run with
+  `python -s -E`; the other scripts ran with `python -I`.
+- Because the preparation changes documentation, `scripts/test_docs.py`
+  (with `python -s -E`) and `scripts/check_docs.py` were rerun on the
+  preparation tree and exited 0 (26 tests; 55 pages, 13 page sets, 26
+  complete translations, 0 stale, 0 Japanese fallbacks). No "unreleased"
+  notice remains in the maintained documentation.
+- The tag workflow builds its own six-target matrix and runs the native smoke
+  test on each target, so the matrix is not duplicated locally beyond the
+  packaging check.
+- Required CI on the tested source passed: the `main` push run
+  `46802605033` on `56faf02` (test on ubuntu-latest, windows-latest and
+  macos-latest, crossbuild and docs). PR #67's run `46777133459` on
+  `5b366f4` and PR #69's run `46790483070` on `cc3655a` passed before they
+  merged.
+- Reviews of the release content: PRs #67 and #69 each had separate
+  standards and spec reviews before merging, with their resolved findings
+  recorded in tickets 06 and 07 under `.scratch/fleet-co-admin/issues`.
+- Standards and spec reviews of this preparation (on `4bad258`, separate
+  contexts). The spec review confirmed the claims against `56faf02`: the
+  commands that fetch, the refusals and their exit code, the chain record's
+  limits, write order and removal by `fleet leave`, and the unchanged
+  dependencies, scripts, installers, workflows, `internal/cli` and
+  `internal/roster`. Fixed findings:
+  - the notes and this record classify the new refusal explicitly as a
+    breaking change to the exit code (exit 0 in v0.15.0, exit 1 now), with
+    the migration for scripts, instead of calling it only "the fix";
+  - the notes say ADR 0010 was updated in Japanese only, since ADRs are not
+    translated;
+  - the notes say member nodes in a fleet with a publish URL also keep the
+    chain record.
+
+  Not changed: no README line is added, because no command changes; the
+  known-limit wording repeats across the notes, this record and the tracker
+  spec, as in v0.15.0; the downgrade note stays cautious about checks
+  across versions accepted under v0.15.0.
+- Limits:
+  - The older-version checks and the chain record ran with two admin nodes
+    on temporary homes against a local TLS test server
+    (`httptest.NewTLSServer`); nothing ran against a real published site or
+    real user state.
+  - Known limit: when the chain record cannot reach the published version
+    (more than 32 unpublished versions, a removed record, or a chain through
+    versions accepted with v0.15.0 or earlier), only the warning is shown and
+    the other admin node's changes can still be lost. Git publishing rejects
+    the push until the admin node pulls.
+  - No native local runs on macOS, Linux or arm64. CI ran the tests on three
+    OSes; the release workflow's smoke jobs run the published archives
+    natively after publication.
+  - The English and Simplified Chinese documentation was written by a model
+    from the Japanese source.
+  - Published-asset checks follow publication in a separate audit PR.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Preparation-only records and notes may reuse unchanged
+  check inputs. Rerun the documentation checks and require passing candidate
+  CI. Record the exact candidate and the comparison in the annotated tag
+  (created with `--cleanup=verbatim`), the published notes and the audit.
