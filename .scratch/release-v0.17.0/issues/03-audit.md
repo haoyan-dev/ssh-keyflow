@@ -12,3 +12,9 @@ Complete spec criteria 5–6. Review the workflow's audit result and record:
 - limits.
 
 ## Comments
+
+- 2026-12-02: the workflow's `audit`, six `smoke` and `audit-report` jobs
+  passed. The record was rendered from `audit-v0.17.0.json` with
+  `record --refresh` and completed in `docs/verification.md` ("v0.17.0
+  publication audit"), including the PowerShell installer run on Windows
+  amd64. Audit PR pending.

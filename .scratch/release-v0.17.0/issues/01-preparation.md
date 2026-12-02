@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.17.0
@@ -28,3 +28,4 @@ specs, and ticket 02 of `output-readability`, as targeted for v0.17.0.
   - formatting.
 
   The record in `docs/verification.md` lists them.
+- 2026-12-02: preparation PR #78 merged as `6803348`, the final candidate.
