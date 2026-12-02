@@ -35,9 +35,11 @@ output is for people; scripts should rely on `--json` output and exit codes.
   - the admin node closes the connection without a decision. An admin node
     before v0.17.0 cannot read an update, so the error says both nodes need
     v0.17.0 or later.
-- **`fleet approve`** names updates in its banner. In a fleet with a
-  publish URL, after any signed join (a first join or an update), it reminds
-  the admin to publish the version with `fleet export`.
+- **`fleet approve`:** its banner says that a node of this fleet can also
+  use it to update its entry, and the received update shows as the
+  `fleet add` replacement plan. In a fleet with a publish URL, after any
+  signed join (a first join or an update), it reminds the admin to publish
+  the version with `fleet export`.
 - **`fleet serve` (new).** Any node that has accepted a roster serves the
   accepted version's `roster.json`, `roster.json.sig` and `fleet-root.pub`
   over plain HTTP. These are the same bytes `fleet export` writes, read from
@@ -48,10 +50,11 @@ output is for people; scripts should rely on `--json` output and exit codes.
     firewall note, and a note that anyone who can reach the port can read the
     roster.
   - It answers `GET` and `HEAD` for those three paths only: other paths get
-    404, other methods 405, and a state that cannot be read gets 500. Each
-    request is logged to stderr in one line.
-  - It exits 1 when no roster is accepted, when it cannot listen, and when
-    this node leaves its fleet while it runs. It runs in the foreground until
+    404, other methods 405, and a state that cannot be read while it runs
+    gets 500. Each request is logged to stderr in one line.
+  - It exits 1 when the state cannot be read or no roster is accepted at
+    startup, when it cannot listen, and when this node leaves its fleet while
+    it runs. It runs in the foreground until
     interrupted. The app installs no service; the fleet guide shows systemd,
     launchd and Task Scheduler setups and how to remove them.
 - **`fleet sync` accepts `http://`** as well as `https://`. The redirect
@@ -81,21 +84,31 @@ output is for people; scripts should rely on `--json` output and exit codes.
   on the refusal must check `fleet show --json` themselves before running
   `fleet join`. An update needs v0.17.0 or later on both the joining node and
   the admin node; with an older admin node, nothing is signed or changed.
-- **Breaking change (text output contract):** the exact text lines the
-  contract used to quote (such as the `fleet apply` hint after `fleet join`
-  and `fleet sync`, or the `Publish URL:` line of `fleet show`) are no longer
-  promised. This release does not reformat them, but later MINOR releases
-  will. Scripts that parse text output should use `--json` output and exit
-  codes instead.
-- **`fleet sync http://`:** v0.16.0 treated an `http://` URL as a usage
-  error (exit code 2); v0.17.0 fetches it. A node that runs v0.16.0 or
-  earlier can still accept what `fleet serve` serves with `fleet accept`,
-  but cannot sync from it.
+- **Breaking change (text output contract):** the text formats the
+  contract used to promise are no longer promised:
+  - the `Run fleet apply to write the roster to this node's SSH files.` line
+    after `fleet join` and `fleet sync`;
+  - the `Publish URL:` line of `fleet show`;
+  - the table layout of `keys list`;
+  - the `(no line ending)` marker in `fleet apply` diffs;
+  - the `already missing` and `requires review` wording in the `fleet leave`
+    plan and result.
+
+  This release does not reformat them, but later MINOR releases will.
+  Scripts that parse text output should use `--json` output and exit codes
+  instead.
+- **`fleet sync http://` (compatible):** v0.16.0 treated an `http://` URL
+  as a usage error (exit code 2); v0.17.0 fetches it. A node that runs
+  v0.16.0 or earlier can still accept what `fleet serve` serves with
+  `fleet accept`, but cannot sync from it.
 - **Upgrading:** no migration step. The state schema (v4), the roster
   format and the chain record are unchanged.
 - **Downgrading:** v0.16.0 reads the same state. On v0.16.0, `node update`,
   `fleet serve` and `fleet sync http://` are not available, and `fleet join`
-  on a pinned node fails again.
+  on a pinned node fails again. Before downgrading, remove any `fleet serve`
+  service (see the fleet guide), and switch scheduled `fleet sync` jobs back
+  to an `https://` URL or to `fleet accept`; otherwise they fail on v0.16.0
+  (an `http://` URL is a usage error there).
 - **Exposure:** `fleet serve` uses plain HTTP. Anyone who can reach its port
   can read node names, addresses and public keys, and anyone on the path can
   block or delay versions. Tampering is rejected by the signature check, and

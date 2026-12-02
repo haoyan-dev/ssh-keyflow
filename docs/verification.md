@@ -3585,9 +3585,12 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     the node's entry. An update needs v0.17.0 or later on both nodes.
   - Breaking change (contract): text output is for people. Only `--json`
     output, exit codes, the `--version` output and the `keys public` output
-    are for scripts. The contract no longer quotes text lines such as the
-    `fleet apply` hint or the `Publish URL:` line. This release does not
-    reformat them; the formatter package is not used by any command yet.
+    are for scripts. The contract no longer promises the text formats it
+    used to: the `fleet apply` hint after `fleet join` and `fleet sync`, the
+    `Publish URL:` line, the `keys list` table, the `(no line ending)` diff
+    marker, and the `already missing` and `requires review` wording of
+    `fleet leave`. This release does not reformat them; the formatter
+    package is not used by any command yet.
   - On Windows, saving `state.json` retries the rename for about 1.07 s on
     access-denied and sharing-violation errors.
   - New dependency `golang.org/x/text` v0.44.0 (`go.mod`, `go.sum`,
@@ -3596,7 +3599,9 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     chain record are unchanged.
   - Migration: scripts that relied on the `fleet join` refusal check
     `fleet show --json` first; scripts that parse text output use `--json`
-    output and exit codes. Downgrading to v0.16.0 needs no restore.
+    output and exit codes. Downgrading to v0.16.0 needs no state restore;
+    remove any `fleet serve` service and switch `fleet sync http://` jobs
+    back to `https://` or `fleet accept` first.
 
   In 0.x development a compatible feature or a breaking change increments MINOR and resets PATCH. This is not a 1.0.0 readiness decision.
 - Full tested source: `f9638e715b8ddf1547b3e812806726b9a78ff282`, the
@@ -3650,7 +3655,30 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   standards and spec reviews before merging, with their resolved findings
   recorded in the `output-readability`, `node-set-update`, `fleet-rejoin`
   and `fleet-pull` tickets and in the PR descriptions.
-- Standards and spec reviews of this preparation: REVIEWS.
+- Standards and spec reviews of this preparation (on `e16a82b`, separate
+  contexts). The spec review confirmed the claims against `f9638e7`:
+  - the behaviour of `node update`, the `fleet join` update and its
+    refusals, the `fleet approve` reminder, `fleet serve` and `fleet sync
+    http://`;
+  - the Windows retry budget (1065 ms);
+  - that no command imports `internal/textout`;
+  - the unchanged scripts, installers, workflows and state formats;
+  - the four CI runs.
+
+  Fixed findings:
+  - the text-output breaking change lists every text format the contract
+    stopped promising, not two examples;
+  - the downgrade note says to remove a `fleet serve` service and switch
+    `fleet sync http://` jobs back first;
+  - `fleet sync http://` is labelled compatible in the notes' breaking
+    changes section;
+  - the `fleet approve` banner and the `fleet serve` exit-1 cases are
+    described exactly;
+  - formatting in the tracker and the `output-readability` spec.
+
+  Not changed: `fleet join` on a pinned admin node (still exit 1, with a
+  different message) and the `fleet sync` usage text are not listed as
+  breaking. The "In 0.x development" line keeps the v0.16.0 form.
 - Limits:
   - The new commands ran on temporary homes over loopback: `fleet join`
     updates against a real `fleet approve` and against a simulated
@@ -3670,4 +3698,3 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   check inputs. Rerun the documentation checks and require passing candidate
   CI. Record the exact candidate and the comparison in the annotated tag
   (created with `--cleanup=verbatim`), the published notes and the audit.
-
