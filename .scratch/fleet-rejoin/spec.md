@@ -1,6 +1,6 @@
 # fleet join as an update: send a joined node's new entry over the network
 
-Status: ready-for-human (merged in PR #76 as `de0e2f2`; targeted for v0.17.0)
+Status: ready-for-human (merged in PR #76 as `de0e2f2`; released in v0.17.0)
 Branch: `feat/fleet-rejoin` from `b234e66` (PR #74), integrated with
 `feat/node-update` on `feat/node-and-join-updates`
 Target release: v0.17.0 (MINOR in 0.x)
