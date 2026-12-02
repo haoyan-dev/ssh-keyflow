@@ -53,3 +53,28 @@ and the fleet guide ("署名の前の取得").
     guide (ja, en, zh-CN) to the narrower limit.
   - The complete check (needs a state schema change) is split into ticket 07
     and waits for a maintainer decision.
+- 2026-12-02: implemented on `fix/co-admin-unpublished-loss`.
+  - `checkOlderPublished` in `internal/app/coadmin.go`: a published version
+    one behind whose SHA-256 is not the accepted roster's `previous_sha256`
+    is refused with `the fleet forked; rejected`. The error says to publish
+    this node's version first. Two or more behind gives a plan warning
+    (`warning: ...`); this node's own version one behind keeps the notice.
+  - `TestCoAdminRefusesToDropAnOlderPublishedFork` reproduces steps 1-3 and
+    checks:
+    - the refusal and unchanged state;
+    - `--offline` skipping the fetch;
+    - B's fork error after A publishes;
+    - the notice and the warning.
+    It fails without the fix.
+  - Contract and fleet guide (ja, en, zh-CN) narrowed the limit to three or
+    more unpublished versions, marked unreleased on `main`.
+  - Separate standards and spec reviews of `9aeb1da`. Fixed:
+    - the unreleased-marker wording;
+    - lowercase `warning:`;
+    - "lose" instead of "drop";
+    - no ticket references in code;
+    - the function's name and narrower parameters;
+    - fork wording in the refusal;
+    - an `--offline` test;
+    - the guide marker's placement.
+    No open findings.

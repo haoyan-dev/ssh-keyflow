@@ -321,15 +321,15 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	}
 }
 
-// Ticket 06: A holds two unpublished versions when B publishes its own
-// version 5. A's fetch sees B's 5 one behind its 6, but not A's own 5, and
+// A holds two unpublished versions when B publishes its own version 5. A's
+// fetch sees B's 5 one behind its 6, but not the 5 its 6 was signed on, and
 // refuses to sign; once A publishes, B gets the fork error.
 func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 	a, runnerA := joinAdmin(t)
 	backup := generateKey(t, "ed25519", "backup-pass-2")
 	runnerB := newKeygenRunner(t, always("backup-pass-2"))
 	site := filepath.Join(t.TempDir(), "site")
-	url, client, _ := serveDir(t, site)
+	url, client, requests := serveDir(t, site)
 	online := func(target string) func(*app.FleetOptions) {
 		return func(options *app.FleetOptions) { options.Client, options.Target = client, target }
 	}
@@ -374,13 +374,23 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 	// 3. A's next signing sees B's 5, which is not A's 5: refused.
 	before := read(t, statePath(a))
 	_, _, err := signOn(t, a, runnerA, online("spare"), app.RemoveNode)
-	for _, want := range []string{"the roster published at " + url, "roster version 5 is not this node's version 5", "would drop its changes",
+	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 6",
+		"is not the version 5 that version 6 was signed on top of", "the fleet forked; rejected", "would lose its changes",
 		"Publish this node's version 6 there with fleet export first", "nothing was changed"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}
 	}
 	unchanged(t, a, before, "a published fork one behind")
+
+	// --offline still skips the fetch.
+	fetched := requests.Load()
+	if out, errs, err := signOn(t, a, runnerA, func(options *app.FleetOptions) {
+		options.Offline, options.Target, options.DryRun = true, "spare", true
+	}, app.RemoveNode); err != nil || !strings.Contains(errs, "warning: --offline") || !strings.Contains(out, "Sign roster version 7") || requests.Load() != fetched {
+		t.Fatal(err, out, errs)
+	}
+	unchanged(t, a, before, "an offline dry run")
 
 	// A publishes its 6; B's next signing sees the fork and names --supersede.
 	publish(t, a, site)
@@ -401,7 +411,7 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	out, _, err = signOn(t, a, runnerA, func(options *app.FleetOptions) { online("desk")(options); options.DryRun = true }, app.RemoveNode)
-	if err != nil || !strings.Contains(out, "Warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked") ||
+	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked") ||
 		!strings.Contains(out, "Sign roster version 9") {
 		t.Fatal(err, out)
 	}
