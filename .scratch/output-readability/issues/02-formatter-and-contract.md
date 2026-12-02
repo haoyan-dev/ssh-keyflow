@@ -50,3 +50,18 @@ the `Publish URL:` and `keys list` table wording to describe content.
   command output (03-06). x/text is not yet in the executable because no
   command imports `internal/textout`; the six-target module set is
   unchanged until 03-06.
+- 2026-12-02: Fix verification follow-up. Raw control and bidi
+  characters written by mistake in the package doc, the spec and this
+  ticket are now the literal escapes they stood for. The en and zh-CN
+  overviews describe the `fleet leave` link refusal as needing review,
+  and the ja contract describes a missing root key file by content
+  instead of quoting "already missing". The notices list x/text before
+  any command links it, so the first of tickets 03-06 that imports
+  `internal/textout` must re-run the six-target
+  `go list -buildvcs=false -deps` check and confirm x/text v0.44.0 is
+  the only new module. Tested commit
+  `47eb66e2f3db4239b5d71a1ba7c54e8eb8e46920` on Windows 11, Go 1.26.2:
+  `go vet ./...`, `go test ./internal/textout -count=1`,
+  `python scripts/check_docs.py` (0 stale) and
+  `python scripts/test_docs.py` (26 tests) pass, and `git grep` finds no
+  C0 control or bidi characters.
