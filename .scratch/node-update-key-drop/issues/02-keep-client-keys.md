@@ -16,3 +16,6 @@ Implement the acceptance criteria in `../spec.md` on a `fix/` branch from
   decision split from the fix, the dependency, the scope of the bug, the
   effect on this node, unusable keys, and the test and documentation
   criteria.
+- 2026-12-02: rechecks of `24bc1de` found all findings resolved and no
+  blockers. Fixed their nits: the limit of the `--key` reproduction, the
+  `--key` and unusable key tests, and a file path.

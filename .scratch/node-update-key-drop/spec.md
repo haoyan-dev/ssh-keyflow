@@ -19,7 +19,7 @@ files are not deleted.
 Effects of a dropped key:
 
 - On this node, the next `fleet apply` leaves it out of the SSH config
-  (`apply.go:230-246`). If the roster lists the dropped key but not the
+  (`internal/app/apply.go:230-246`). If the roster lists the dropped key but not the
   remaining one, `fleet apply` fails. Read in the code, not run.
 - If the shorter list reaches the roster and other nodes apply it, their
   fleet-managed entries stop accepting the key.
@@ -40,7 +40,9 @@ saved keys, answered yes and reloaded the state:
 
 - `--port 2200`, `--name <current name>` and `--roles client` each saved only
   the lowest-ID key. The unchanged name still showed a plan and asked.
-- `--key <name>` saved only the named key.
+- `--key <name>` saved only the named key. In both runs it was also the
+  lowest-ID key; `internal/app/node_update.go:87-88` shows that the named key
+  is the one used.
 - `--roles remote` saved none, as intended.
 - `--port` with the lowest-ID key's `.pub` missing failed and saved nothing.
   With the other key's `.pub` missing, it succeeded and dropped that key.
@@ -65,8 +67,9 @@ saved keys, answered yes and reloaded the state:
 4. `--key` follows the answer to question 1, including naming a key that is
    already saved. Unusable saved keys follow the answer to question 2.
 5. Tests with two saved keys cover `--port`, no change, removing each role,
-   `--key`, an unusable first and second key, and `--dry-run`. They check the
-   saved state after yes, not only the plan.
+   `--key` naming a key that does not have the lowest ID, an unusable first
+   and second key (in ID order), and `--dry-run`. They check the saved state
+   after yes, not only the plan.
 6. The contract (Japanese authoritative, then en and zh-CN) and affected
    guides say how `--key` and several saved keys work, and
    `scripts/check_docs.py` passes.
