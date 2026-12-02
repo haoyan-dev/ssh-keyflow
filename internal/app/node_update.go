@@ -213,7 +213,10 @@ func rosterReminder(fleet *state.Fleet) string {
 			"on the admin node: ssh-keyflow fleet approve",
 			"then, here: ssh-keyflow fleet join <host[:port]>",
 			"or, without fleet approve, here: ssh-keyflow node export --out <dir>",
-			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>")
+			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
+			"then, either way, on the admin node: ssh-keyflow fleet export --out <dir>",
+			"then, on the other nodes, and here after fleet add: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
+			"then, on the same nodes: ssh-keyflow fleet apply")
 	}
 }
 

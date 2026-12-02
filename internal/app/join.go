@@ -387,6 +387,9 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	// signs changes its entry itself.
 	pinned := ""
 	if fleet := document.Fleet; fleet != nil {
+		if unfinishedInit(fleet) {
+			return errUnfinishedInit
+		}
 		if fleet.IsAdmin() {
 			return textout.Refuse(fmt.Sprintf("this node signs fleet %s", fleet.ID), "change its own entry instead of fleet join: ssh-keyflow fleet sign")
 		}

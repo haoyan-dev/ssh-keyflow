@@ -48,3 +48,5 @@ merges into `main`.
   (CR-stripped), `python scripts/check_docs.py` and
   `python scripts/test_docs.py` pass. Not tested: Linux and macOS
   runs, a real terminal; guide samples are not updated (ticket 07).
+- 2026-12-03: Changed again on `implement/output-readability` after review,
+  in `9062e09` and the commit that adds this note. Results: ticket 07.

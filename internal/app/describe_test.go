@@ -78,7 +78,7 @@ func TestPlanNodeSectionsListRemoteFieldsOnlyForTheRemoteRole(t *testing.T) {
 
 // A published fork two behind that differs only in the common login account
 // names the account as what is lost, not the nodes, and does not say that
-// nothing is lost; with node changes too, both steps follow.
+// nothing is lost; with node changes too, the step to redo them follows.
 func TestLostChangesRefusalFollowsWhatDiffers(t *testing.T) {
 	node := roster.Node{ID: "node-" + strings.Repeat("aa", 16), Name: "desk", Roles: []string{"client"}}
 	mine := roster.Roster{Version: 7, LoginAccount: "admin", Nodes: []roster.Node{node}}
@@ -87,7 +87,6 @@ func TestLostChangesRefusalFollowsWhatDiffers(t *testing.T) {
 
 	text := lostChangesRefusal("forked", mine, published).Error()
 	want := "forked\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
-		"  2. then, here: compare the common login account listed below with the other admin node's\n" +
 		"\nCommon login account\n  admin -> ops"
 	if text != want {
 		t.Fatalf("account only:\n%s\nwant:\n%s", text, want)
@@ -96,7 +95,7 @@ func TestLostChangesRefusalFollowsWhatDiffers(t *testing.T) {
 	published.Nodes = nil
 	text = lostChangesRefusal("forked", mine, published).Error()
 	for _, line := range []string{"  2. then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)\n",
-		"  3. then, here: compare the common login account listed below with the other admin node's\n", "\nOnly in this node's version 7: node desk (", "\nCommon login account\n  admin -> ops"} {
+		"\nOnly in this node's version 7: node desk (", "\nCommon login account\n  admin -> ops"} {
 		if !strings.Contains(text, line) {
 			t.Fatalf("nodes and account lack %q:\n%s", line, text)
 		}

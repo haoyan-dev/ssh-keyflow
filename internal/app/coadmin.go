@@ -180,7 +180,6 @@ func lostChangesRefusal(reason string, mine, published roster.Roster) error {
 	if mine.LoginAccount != published.LoginAccount {
 		differences = append(differences, textout.Section{Title: "Common login account",
 			Lines: []string{textout.Change(mine.LoginAccount, published.LoginAccount)}})
-		steps = append(steps, "then, here: compare the common login account listed below with the other admin node's")
 	}
 	if len(differences) == 0 {
 		differences = lostSections(mine, published)

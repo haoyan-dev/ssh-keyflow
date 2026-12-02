@@ -277,6 +277,33 @@ func TestFleetShowBeforeAnyRoster(test *testing.T) {
 	assertEmptyHome(test, home)
 }
 
+// After an unfinished fleet init, fleet show names only the step to finish it.
+func TestFleetShowAfterAnUnfinishedInit(test *testing.T) {
+	home, _ := acceptedFleet(test)
+	document, err := state.Load(home)
+	if err != nil {
+		test.Fatal(err)
+	}
+	path := filepath.Join(state.Directory(home), "fleet", "root_ed25519")
+	document.Fleet.Accepted = nil
+	document.Fleet.RootKey = &state.RootKey{Fingerprint: document.Fleet.Roots[0].Fingerprint, PublicPath: path + ".pub", PrivatePath: path}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state.Directory(home), "state.json"), encoded, 0600); err != nil {
+		test.Fatal(err)
+	}
+	code, output, diagnostics := run(test, home, "fleet", "show")
+	if code != 0 || output != "No accepted roster yet.\nNext:\n  1. to sign version 1, here: ssh-keyflow fleet init --login-account <name>\n" || !strings.Contains(diagnostics, "fleet init is unfinished") {
+		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
+	}
+	code, output, _ = run(test, home, "fleet", "show", "--json")
+	if code != 0 || output != "{\"fleet\":null}\n" {
+		test.Fatalf("exit=%d stdout=%q", code, output)
+	}
+}
+
 // acceptedFleet writes a state whose accepted roster was signed long ago.
 // State checks the signature's form, not its validity.
 func acceptedFleet(test *testing.T) (home, text string) {

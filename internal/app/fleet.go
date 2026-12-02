@@ -485,10 +485,10 @@ func (options FleetOptions) planInit(ctx context.Context, document state.State) 
 		plan.private, plan.public = private, public
 	case fleet.Accepted != nil:
 		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already accepted fleet %s; fleet init runs once", fleet.ID),
-			"to start a new fleet: ssh-keyflow fleet leave")
+			newFleetSteps...)
 	case fleet.RootKey == nil:
 		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already pins fleet %s without its root key; fleet init runs on the admin node only", fleet.ID),
-			"to start a new fleet: ssh-keyflow fleet leave")
+			newFleetSteps...)
 	default:
 		if err := checkRootKey(*fleet); err != nil {
 			return initPlan{}, err
@@ -644,6 +644,12 @@ type signPlan struct {
 	added bool
 }
 
+// newFleetSteps start a new fleet on a node that is in another one.
+var newFleetSteps = []string{
+	"to start a new fleet, here: ssh-keyflow fleet leave",
+	"then, here: " + fleetInitCommand,
+}
+
 // adminRoster is the accepted roster of an admin node that can sign the next one.
 func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
@@ -651,7 +657,7 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	case fleet == nil:
 		return roster.Roster{}, textout.Refuse("no fleet", "here: "+fleetInitCommand)
 	case fleet.RootKey == nil:
-		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
+		return roster.Roster{}, textout.Refuse("this node has no fleet root key; only the admin node signs", "on the admin node: rerun the same command")
 	case fleet.Accepted == nil:
 		return roster.Roster{}, errUnfinishedInit
 	}
@@ -783,6 +789,8 @@ func SignFleet(ctx context.Context, options FleetOptions) error {
 // (roster-format 4); Fleet is nil before any roster is accepted.
 type FleetView struct {
 	Fleet *FleetRecord `json:"fleet"`
+	// UnfinishedInit is set, without a Fleet, after an unfinished fleet init.
+	UnfinishedInit bool `json:"-"`
 }
 
 type FleetRecord struct {
@@ -823,7 +831,7 @@ func ShowFleet(home string, maxAge time.Duration, now time.Time) (FleetView, []s
 		if fleet.RootKey != nil {
 			warnings = append(warnings, fmt.Sprintf("fleet init is unfinished: root key %s is pinned but no roster is signed; rerun ssh-keyflow fleet init --login-account <name>", fleet.RootKey.Fingerprint))
 		}
-		return FleetView{}, warnings, nil
+		return FleetView{UnfinishedInit: unfinishedInit(fleet)}, warnings, nil
 	}
 	parsed, err := roster.Parse([]byte(fleet.Accepted.Roster))
 	if err != nil {

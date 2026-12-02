@@ -270,9 +270,7 @@ func identities(document state.State, self roster.Node) ([]string, error) {
 	}
 	if len(paths) == 0 {
 		return nil, textout.Refuse("none of this node's client keys in the roster is a managed key here",
-			"here: ssh-keyflow node update --key <name>",
-			"here: ssh-keyflow node export --out <dir>",
-			"on the admin node: ssh-keyflow fleet add <dir>")
+			append([]string{"here: ssh-keyflow node update --key <key>"}, ownEntrySteps(document.Fleet, "then, ")...)...)
 	}
 	return paths, nil
 }
@@ -353,6 +351,9 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	var self roster.Node
 	if !options.Remove {
 		fleet := document.Fleet
+		if unfinishedInit(fleet) {
+			return applyPlan{}, errUnfinishedInit
+		}
 		if fleet == nil || fleet.Accepted == nil {
 			return applyPlan{}, textout.Refuse("no accepted roster", noRosterSteps("ssh-keyflow fleet apply")...)
 		}
@@ -366,9 +367,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 		index := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return node.ID == document.Node.ID })
 		if index < 0 {
 			return applyPlan{}, textout.Refuse(fmt.Sprintf("this node (%s %s) is not in roster version %d", document.Node.Name, document.Node.ID, current.Version),
-				"here: ssh-keyflow node export --out <dir>",
-				"on the admin node: ssh-keyflow fleet add <dir>",
-				"here, with the new roster: ssh-keyflow fleet accept <dir>")
+				ownEntrySteps(fleet, "")...)
 		}
 		self = current.Nodes[index]
 		plan.fleetID, plan.version, plan.roles = current.FleetID, current.Version, self.Roles

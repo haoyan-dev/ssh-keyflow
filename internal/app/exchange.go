@@ -143,6 +143,9 @@ func ExportNode(options ExportOptions) error {
 // verb names the command in the no-roster error.
 func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Root, error) {
 	fleet := document.Fleet
+	if unfinishedInit(fleet) {
+		return nil, state.Root{}, errUnfinishedInit
+	}
 	if fleet == nil || fleet.Accepted == nil {
 		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb), noRosterSteps("")...)
 	}
@@ -454,9 +457,8 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 	if fleet == nil {
 		plan.pin = pinFirst
 	}
-	if fleet != nil && fleet.RootKey != nil && fleet.Accepted == nil {
-		return acceptPlan{}, textout.Refuse("fleet init is unfinished on this admin node",
-			"to sign version 1 instead of accepting a roster: ssh-keyflow fleet init --login-account <name>")
+	if unfinishedInit(fleet) {
+		return acceptPlan{}, errUnfinishedInit
 	}
 	if fleet != nil && pinIndex(fleet.Roots, root.Text) < 0 {
 		if !options.Repin {

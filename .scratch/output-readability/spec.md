@@ -3,7 +3,7 @@
 Status: ready-for-human
 Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
 merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
-from `3163d36`, with `main` at `6974bff` (v0.17.1) merged in, awaiting
+from `3163d36`, with `main` at `73cae24` merged in, awaiting
 review and merge
 Target release: ticket 02 (the formatter and the contract statement) is
 released in v0.17.0; 03-07 for the next MINOR. Since v0.17.0 the contract
@@ -85,8 +85,8 @@ session:
   `new` list, one key per line) and unchanged fields once. The
   "Only … changes" line and the `Type yes …` prompt come last.
 - **Refusals and guidance.** The first line is the reason. Next steps
-  follow under `Next:` as numbered lines, one command each. Exit codes
-  do not change.
+  follow under `Next:` as numbered lines, one command each; a short
+  alternative may follow it in parentheses. Exit codes do not change.
 - **Unchanged.** JSON output byte for byte, exit codes, the stderr /
   stdout split, `--version` output, `keys public`, and the confirmation
   word `yes`.
@@ -215,8 +215,8 @@ Copy into the next release's notes under "Changes":
     an "Unfinished creations" table whose title names
     `ssh-keyflow resume --id <id>`;
   - more refusals end with `Next:` steps, such as those for a missing
-    terminal (`fleet join`, `fleet approve` and the `keys` commands that
-    change something), no sshd host key found, an ambiguous key
+    terminal (`fleet join`, `fleet approve`, `resume` and the `keys`
+    commands that change something), no sshd host key found, an ambiguous key
     name, and a private key given as a public key; steps for a machine
     without a fleet depend on the command, so a command that cannot start
     a fleet lists only the steps that fit it;
@@ -229,7 +229,7 @@ Copy into the next release's notes under "Changes":
   `yes` are unchanged. Scripts that still parse other text should switch
   to `--json` output and exit codes.
 - **`fleet join` refusals from the admin node** now arrive with their
-  `Next:` steps. A joining node on v0.17.0 prints the reason and the
+  `Next:` steps. A joining node on v0.17.0 or v0.17.1 prints the reason and the
   `Next:` steps over several lines, with "; nothing was changed" after the
   last step.
 

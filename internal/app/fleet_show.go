@@ -13,7 +13,12 @@ import (
 )
 
 // NoRosterText is the text view of `fleet show` before any roster is accepted.
-var NoRosterText = textout.Guidance("No accepted roster yet.", noRosterSteps("")...)
+var NoRosterText = textout.Guidance(noRosterReason, noRosterSteps("")...)
+
+// UnfinishedInitText is NoRosterText after an unfinished fleet init.
+var UnfinishedInitText = textout.Guidance(noRosterReason, finishInitStep)
+
+const noRosterReason = "No accepted roster yet."
 
 // DescribeRoster is the text view of `fleet show`, with the roster's age at
 // now: the fleet, its roots, the nodes with this node marked "*", the SSH

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ssh-keyflow/internal/app"
 	"ssh-keyflow/internal/roster"
@@ -455,8 +456,14 @@ func TestRootUseAndSyncWithoutARoster(t *testing.T) {
 	document.Fleet.Accepted = nil
 	saveFixture(t, unfinished, document)
 	home = unfinished
-	for _, err := range []error{rootUse(), sync()} {
+	applying, _ := applyOptions(t, home, true)
+	for _, err := range []error{rootUse(), sync(), app.ApplyFleet(context.Background(), applying),
+		app.ExportFleet(app.ExportOptions{Home: home, Out: filepath.Join(home, "out"), Output: &bytes.Buffer{}})} {
 		assertRefusal(t, err, "fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
+	}
+	view, _, err := app.ShowFleet(home, 0, time.Now())
+	if want := "No accepted roster yet.\nNext:\n  1. to sign version 1, here: ssh-keyflow fleet init --login-account <name>\n"; err != nil || !view.UnfinishedInit || app.UnfinishedInitText != want {
+		t.Fatal(view, err, app.UnfinishedInitText)
 	}
 }
 

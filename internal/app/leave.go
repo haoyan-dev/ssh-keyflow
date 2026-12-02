@@ -160,7 +160,10 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 			if !options.AbandonFleet {
 				return leavePlan{}, textout.Refuse(fmt.Sprintf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; nothing was saved", fleet.ID, current.Version),
 					"here: ssh-keyflow fleet root add <public-key-file> (or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet)",
-					"on another node: ssh-keyflow fleet root use <private-key-file>")
+					"then, here: ssh-keyflow fleet export --out <dir>",
+					"then, on another node, with a copy of the directory: ssh-keyflow fleet accept <dir>",
+					"then, on that node: ssh-keyflow fleet root use <private-key-file>",
+					"then, here: ssh-keyflow fleet leave")
 			}
 			plan.abandoned = true
 		}

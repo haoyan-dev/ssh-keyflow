@@ -142,7 +142,32 @@ const fleetInitCommand = "ssh-keyflow fleet init --login-account <name>"
 
 // errUnfinishedInit refuses on a node whose fleet init pinned the root key but
 // did not sign version 1; such a node cannot join a fleet.
-var errUnfinishedInit = textout.Refuse("fleet init is unfinished", "to sign version 1, here: "+fleetInitCommand)
+var errUnfinishedInit = textout.Refuse("fleet init is unfinished", finishInitStep)
+
+const finishInitStep = "to sign version 1, here: " + fleetInitCommand
+
+// unfinishedInit reports whether fleet init pinned the root key but did not
+// sign version 1.
+func unfinishedInit(fleet *state.Fleet) bool { return fleet.IsAdmin() && fleet.Accepted == nil }
+
+// ownEntrySteps bring this node's entry in the roster up to date, then run
+// fleet apply; first starts the first step ("then, " after another one). A
+// node that signs does so itself, since fleet add refuses its own entry.
+func ownEntrySteps(fleet *state.Fleet, first string) []string {
+	if fleet.IsAdmin() {
+		return []string{
+			first + "here: ssh-keyflow fleet sign",
+			"then, here: ssh-keyflow fleet apply",
+		}
+	}
+	return []string{
+		first + "here: ssh-keyflow node export --out <dir>",
+		"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
+		"then, on the admin node: ssh-keyflow fleet export --out <dir>",
+		"then, here, with a copy of that directory: ssh-keyflow fleet accept <dir>",
+		"then, here: ssh-keyflow fleet apply",
+	}
+}
 
 // noNodeStep is the next step on a machine without a node description.
 const noNodeStep = "here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)"

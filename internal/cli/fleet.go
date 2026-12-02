@@ -295,7 +295,11 @@ func fleetShowCommand(options Options) *cobra.Command {
 			return asExecutionError(json.NewEncoder(options.Output).Encode(view))
 		}
 		if view.Fleet == nil {
-			_, err := fmt.Fprint(options.Output, app.NoRosterText)
+			text := app.NoRosterText
+			if view.UnfinishedInit {
+				text = app.UnfinishedInitText
+			}
+			_, err := fmt.Fprint(options.Output, text)
 			return asExecutionError(err)
 		}
 		_, err = fmt.Fprint(options.Output, app.DescribeRoster(*view.Fleet, now))

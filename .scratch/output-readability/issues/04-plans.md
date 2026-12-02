@@ -81,3 +81,5 @@ merges into `main`.
     07 should recheck: `docs/guides/fleet.md:75` and its en/zh-CN
     counterparts ("old and new values side by side", now `old -> new`
     per field), and line 135 ("Check the diff").
+- 2026-12-03: Changed again on `implement/output-readability` after review,
+  in `9062e09` and the commit that adds this note. Results: ticket 07.

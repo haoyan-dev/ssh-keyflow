@@ -328,6 +328,35 @@ func TestFleetApplyNeedsThisNodeInTheRoster(t *testing.T) {
 	}
 }
 
+// addedByAdmin are the steps after node export on a node that does not sign.
+var addedByAdmin = []string{
+	"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
+	"then, on the admin node: ssh-keyflow fleet export --out <dir>",
+	"then, here, with a copy of that directory: ssh-keyflow fleet accept <dir>",
+	"then, here: ssh-keyflow fleet apply",
+}
+
+// signFixture makes home a node that signs, without key files.
+func signFixture(t *testing.T, home string) {
+	t.Helper()
+	document := load(t, home)
+	path := filepath.Join(state.Directory(home), "fleet", "root_ed25519")
+	document.Fleet.RootKey = &state.RootKey{Fingerprint: document.Fleet.Roots[0].Fingerprint, PublicPath: path + ".pub", PrivatePath: path}
+	saveFixture(t, home, document)
+}
+
+// A node that signs adds its own entry with fleet sign, as fleet add refuses it.
+func TestFleetApplyStepsForANodeOutsideTheRoster(t *testing.T) {
+	home, _ := applyFleet(t)
+	document := load(t, home)
+	document.Node.ID = "node-" + strings.Repeat("ab", 16)
+	saveFixture(t, home, document)
+	options, _ := applyOptions(t, home, true)
+	assertRefusalSteps(t, app.ApplyFleet(context.Background(), options), append([]string{"here: ssh-keyflow node export --out <dir>"}, addedByAdmin...)...)
+	signFixture(t, home)
+	assertRefusalSteps(t, app.ApplyFleet(context.Background(), options), "here: ssh-keyflow fleet sign", "then, here: ssh-keyflow fleet apply")
+}
+
 // The roster lists a client key this node no longer uses.
 func TestFleetApplyRefusesWithoutAManagedClientKey(t *testing.T) {
 	home, _ := applyFleet(t)
@@ -337,7 +366,10 @@ func TestFleetApplyRefusesWithoutAManagedClientKey(t *testing.T) {
 	saveFixture(t, home, document)
 	options, _ := applyOptions(t, home, true)
 	assertRefusal(t, app.ApplyFleet(context.Background(), options), "none of this node's client keys in the roster is a managed key here",
-		"here: ssh-keyflow node update --key <name>",
-		"here: ssh-keyflow node export --out <dir>",
-		"on the admin node: ssh-keyflow fleet add <dir>")
+		append([]string{"here: ssh-keyflow node update --key <key>", "then, here: ssh-keyflow node export --out <dir>"}, addedByAdmin...)...)
+	signFixture(t, home)
+	assertRefusal(t, app.ApplyFleet(context.Background(), options), "none of this node's client keys in the roster is a managed key here",
+		"here: ssh-keyflow node update --key <key>",
+		"then, here: ssh-keyflow fleet sign",
+		"then, here: ssh-keyflow fleet apply")
 }

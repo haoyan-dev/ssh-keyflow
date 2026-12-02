@@ -290,7 +290,10 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply. With fleet join, both nodes need v0.17.0 or later.\nNext:\n"+
 		"  1. on the admin node: ssh-keyflow fleet approve\n  2. then, here: ssh-keyflow fleet join <host[:port]>\n"+
 		"  3. or, without fleet approve, here: ssh-keyflow node export --out <dir>\n"+
-		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n") ||
+		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n"+
+		"  5. then, either way, on the admin node: ssh-keyflow fleet export --out <dir>\n"+
+		"  6. then, on the other nodes, and here after fleet add: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)\n"+
+		"  7. then, on the same nodes: ssh-keyflow fleet apply\n") ||
 		strings.Contains(text, "fleet sign") {
 		t.Fatal(text, err)
 	}

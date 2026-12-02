@@ -170,7 +170,10 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 		_, err := leave(t, home, true, dryRun, false)
 		assertRefusal(t, err, "this node is the only one that can sign fleet "+testFleetID+": roster version 4 lists other nodes and no other root is pinned; nothing was saved",
 			"here: ssh-keyflow fleet root add <public-key-file> (or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet)",
-			"on another node: ssh-keyflow fleet root use <private-key-file>")
+			"then, here: ssh-keyflow fleet export --out <dir>",
+			"then, on another node, with a copy of the directory: ssh-keyflow fleet accept <dir>",
+			"then, on that node: ssh-keyflow fleet root use <private-key-file>",
+			"then, here: ssh-keyflow fleet leave")
 		unchanged(t, home, before, "a refused leave")
 		if leftDirectories(t, home) != nil {
 			t.Fatal("a refused leave moved the root key")
@@ -229,7 +232,7 @@ func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
 		t.Helper()
 		options, _, _ := fleetOptions(home, nil, true)
 		if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), want) ||
-			!strings.Contains(err.Error(), "\nNext:\n  1. to start a new fleet: ssh-keyflow fleet leave") {
+			!strings.Contains(err.Error(), "\nNext:\n  1. to start a new fleet, here: ssh-keyflow fleet leave\n  2. then, here: ssh-keyflow fleet init --login-account <name>") {
 			t.Fatal("fleet init:", err)
 		}
 	}

@@ -72,3 +72,5 @@ merges into `main`.
     and messages whose next step is not an ssh-keyflow command
     ("put a newer ssh-keygen first on PATH", "resume the recorded path"
     for an interrupted creation).
+- 2026-12-03: Changed again on `implement/output-readability` after review,
+  in `9062e09` and the commit that adds this note. Results: ticket 07.
