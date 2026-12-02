@@ -18,8 +18,8 @@ the `Publish URL:` and `keys list` table wording to describe content.
   command's behaviour changes. Added `internal/textout` (`Sections`,
   `Fields`, `Table`, `MarkedTable`, `Guidance`) with unit tests that pin
   exact output, including empty inputs and non-ASCII values (aligned by
-  rune count here; corrected to display width below). The contract (ja, en, zh-CN) now says that in v0.17.0 and
-  later text output is for people and scripts rely only on `--json`,
+  rune count here; corrected to display width below). The contract
+  (ja, en, zh-CN) now says that in v0.17.0 and later text output is for people and scripts rely only on `--json`,
   exit codes and `keys public`; the `fleet show` publish URL and the
   `keys list` output are described by content. Tested commit
   `03af5a462d81b18d26c708fb671c99ca14d37645` on Windows 11, Go 1.26.2:
@@ -32,7 +32,7 @@ the `Publish URL:` and `keys list` table wording to describe content.
   required by x/crypto; notices, source hashes and the notices log
   updated): wide and fullwidth characters count 2, combining marks 0.
   Control, format and other unprintable code points and invalid UTF-8
-  are escaped (`\t`, `\x1b`, `‮`, `\xff`) before measuring. Only the
+  are escaped (`\t`, `\x1b`, `\u202e`, `\xff`) before measuring. Only the
   formatter's own padding is left off line ends; a value's trailing
   spaces are kept; whitespace-only section lines print empty; an empty
   field value prints `(none)`. Added `Rows`, `Change` and

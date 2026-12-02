@@ -6,7 +6,7 @@
 // Every value is escaped before it is measured: control characters,
 // format characters (such as bidirectional overrides), line and paragraph
 // separators, private-use and surrogate code points, and invalid UTF-8 are
-// written as Go escapes (\t, \x1b, ‮, \xff), so they never reach the
+// written as Go escapes (\t, \x1b, \u202e, \xff), so they never reach the
 // terminal raw. Backslashes are not escaped. Alignment uses display width:
 // East Asian Wide and Fullwidth characters count 2, combining marks (Mn, Me)
 // count 0 and other characters count 1.

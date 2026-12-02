@@ -108,7 +108,7 @@ session:
 - **Escaping.** Control (Cc), format (Cf, including bidi overrides and
   zero-width joiners), private-use, surrogate, line and paragraph
   separator code points and invalid UTF-8 are written as Go escapes
-  (`	`, ``, `‮`, `ÿ`) before measuring, in every value,
+  (`\t`, `\x1b`, `\u202e`, `\xff`) before measuring, in every value,
   title, reason and step. Backslashes are not escaped, so Windows paths
   stay readable; escaping twice changes nothing.
 - **Labels without colons.** `Fields` prints `Label  value`, as in the
