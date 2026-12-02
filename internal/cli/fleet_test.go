@@ -1,18 +1,26 @@
 package cli_test
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"ssh-keyflow/internal/cli"
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
 )
@@ -38,7 +46,10 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "join", "a:b:c"},
 		{"fleet", "join", "admin.lan", "extra"},
 		{"fleet", "sync"},
-		{"fleet", "sync", "http://keys.example/fleet/"},
+		{"fleet", "sync", "ftp://keys.example/fleet/"},
+		{"fleet", "serve", "extra"},
+		{"fleet", "serve", "--bogus"},
+		{"fleet", "serve", "--dry-run"},
 		{"fleet", "sync", "keys.example/fleet"},
 		{"fleet", "sync", "https://user:pw@keys.example/fleet/"},
 		{"fleet", "sync", "https://keys.example/fleet/?v=1"},
@@ -100,12 +111,132 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 // fleet sync needs no terminal: without a pinned fleet it fails on the state,
 // not on the terminal, and makes no request.
 func TestFleetSyncNeedsNoTerminal(test *testing.T) {
+	// http:// is accepted (ADR 0011).
+	for _, url := range []string{"https://keys.invalid/fleet/", "http://keys.invalid:7423/"} {
+		home := test.TempDir()
+		code, _, diagnostics := run(test, home, "fleet", "sync", url)
+		if code != 1 || !strings.Contains(diagnostics, "pins no fleet") || strings.Contains(diagnostics, "terminal") {
+			test.Fatalf("%s: exit=%d stderr=%s", url, code, diagnostics)
+		}
+		assertEmptyHome(test, home)
+	}
+}
+
+// fleet serve listens on every interface at port 7423 unless --listen says
+// otherwise.
+func TestFleetServeDefaultListenAddress(test *testing.T) {
 	home := test.TempDir()
-	code, _, diagnostics := run(test, home, "fleet", "sync", "https://keys.invalid/fleet/")
-	if code != 1 || !strings.Contains(diagnostics, "pins no fleet") || strings.Contains(diagnostics, "terminal") {
-		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
+	code, output, diagnostics := run(test, home, "fleet", "serve", "--help")
+	if code != 0 || !strings.Contains(output, `TCP address to listen on (default ":7423")`) {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)
+}
+
+// fleet serve exits 1 once this node leaves its fleet while it runs.
+func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
+	home, _ := acceptedFleet(test)
+	type result struct {
+		code        int
+		diagnostics string
+	}
+	// Its own context, so a failing test still stops the server.
+	ctx, cancel := context.WithCancel(context.Background())
+	finished, exited := make(chan result, 1), make(chan struct{})
+	// The banner names the bound port, so no port is picked in advance.
+	banner, output := io.Pipe()
+	go func() {
+		defer close(exited)
+		var diagnostics bytes.Buffer
+		code := cli.Run(ctx, []string{"fleet", "serve", "--listen", "127.0.0.1:0"}, cli.Options{
+			Home: home, Input: strings.NewReader(""), Output: output, Error: &diagnostics, Runner: forbiddenSSH{test}})
+		output.Close()
+		finished <- result{code, diagnostics.String()}
+	}()
+	ports := make(chan string, 1)
+	go func() {
+		port := regexp.MustCompile(`on TCP port (\d+)`)
+		lines := bufio.NewScanner(banner)
+		for lines.Scan() {
+			if match := port.FindStringSubmatch(lines.Text()); match != nil {
+				ports <- match[1]
+				break
+			}
+		}
+		close(ports)
+		io.Copy(io.Discard, banner)
+	}()
+	test.Cleanup(func() {
+		cancel()
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			test.Error("fleet serve did not stop within 10 s of cancellation")
+		}
+	})
+	var url string
+	select {
+	case port, ok := <-ports:
+		if !ok {
+			done := <-finished
+			test.Fatalf("fleet serve printed no port: exit=%d stderr=%s", done.code, done.diagnostics)
+		}
+		url = "http://127.0.0.1:" + port + "/roster.json"
+	case <-time.After(10 * time.Second):
+		test.Fatal("fleet serve did not start within 10 s")
+	}
+	if response, err := http.Get(url); err != nil {
+		test.Fatal("request while in the fleet:", err)
+	} else {
+		response.Body.Close()
+	}
+
+	document, err := state.Load(home)
+	if err != nil {
+		test.Fatal(err)
+	}
+	document.Fleet = nil
+	if err := state.WithLock(home, func(store *state.LockedStore) error { return store.Save(document) }); err != nil {
+		test.Fatal(err)
+	}
+	response, err := http.Get(url)
+	if err != nil {
+		test.Fatal("request after leaving:", err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		test.Fatal("request after leaving:", response.Status)
+	}
+	select {
+	case done := <-finished:
+		// One stderr line: the CLI's error; the server adds none.
+		if done.code != 1 || strings.Count(done.diagnostics, "left its fleet") != 1 || strings.Contains(done.diagnostics, "Usage:") {
+			test.Fatalf("exit=%d stderr=%s", done.code, done.diagnostics)
+		}
+	case <-time.After(10 * time.Second):
+		test.Fatal("fleet serve did not exit after the node left its fleet")
+	}
+}
+
+// fleet serve needs no terminal and exits 1 without a roster or a free port.
+func TestFleetServeFailsWithoutRosterOrPort(test *testing.T) {
+	home := test.TempDir()
+	code, output, diagnostics := run(test, home, "fleet", "serve", "--listen", "127.0.0.1:0")
+	if code != 1 || output != "" || !strings.Contains(diagnostics, "no accepted roster to serve") || strings.Contains(diagnostics, "terminal") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
+	assertEmptyHome(test, home)
+
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer busy.Close()
+	home, _ = acceptedFleet(test)
+	code, output, diagnostics = run(test, home, "fleet", "serve", "--listen", busy.Addr().String())
+	if code != 1 || output != "" || !strings.Contains(diagnostics, "cannot listen on") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
 }
 
 func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {

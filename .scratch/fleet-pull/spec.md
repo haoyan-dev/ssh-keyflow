@@ -1,6 +1,6 @@
 # fleet serve: sync the roster from a node on the LAN, without an HTTPS host
 
-Status: ready-for-agent
+Status: ready-for-human (PR pending on `feat/fleet-serve`)
 Branch: `feat/fleet-serve` from `b234e66` (PR #74)
 Target release: next MINOR (compatible feature in 0.x)
 
@@ -78,6 +78,62 @@ because it would be an Internet-facing service.
    contract (Japanese authoritative, en and zh-CN overviews), fleet
    guides (ja, en, zh-CN; step 6 and a LAN alternative) and tests are
    updated; `go vet ./...`, `go test ./...` and the docs checks pass.
+
+## Decisions made while implementing (2026-12-02)
+
+- **Method before path.** A method other than `GET`/`HEAD` gets 405 on any
+  path; only a `GET`/`HEAD` of an unknown path gets 404.
+- **Roster gone while serving (decided by the user, 2026-12-02).** If the
+  node leaves its fleet while `fleet serve` runs, the request that finds
+  no fleet or no accepted roster (a missing `state.json` included) gets
+  404, and the server stops gracefully (running requests get at most 5 s
+  to finish) and returns `ErrLeftFleet`, which the CLI prints as the one
+  stderr line before exiting 1; the server logs no line of its own about
+  it. Without requests, a check about every 30 s stops an idle server the
+  same way. A state that cannot be read is not leaving: it gets 500 and
+  serving continues (the check skips it too). An accepted roster whose
+  signing root is missing from the pins (the app never writes such a
+  state) gets 500 with the export error logged, instead of the earlier
+  404. This replaces the
+  earlier decision that requests get 404 and the server keeps running.
+- **Downgrade rule.** A redirect to `http://` is refused once any hop so
+  far was `https://` (covers `https://` → `http://` and
+  `http://` → `https://` → `http://`). `http://` → `http://` and
+  `http://` → `https://` are followed.
+- **Interrupt.** No signal handling was added; Ctrl+C ends the process as
+  the OS does and that exit code is not in the contract. `ServeRoster`
+  returns nil when its context is cancelled (used by tests).
+- **`--listen` validation.** Not checked as a usage error; an address that
+  cannot be bound exits 1, as with `fleet approve --listen`.
+- **Response headers.** `Cache-Control: no-store`,
+  `X-Content-Type-Options: nosniff`, `application/json` for
+  `roster.json` and `text/plain; charset=utf-8` for the other two.
+- **Existing tests.** Two assertions that listed `fleet sync http://...`
+  as invalid had to change, since that is the feature (`TestCheckSyncURL`,
+  one usage-error case in `internal/cli/fleet_test.go`). The HTTPS
+  behaviour tests are unchanged.
+- **`docs/guides/cli.md`** (ja/en/zh-CN) now has a v0.17.0 sentence on
+  `fleet serve` and `fleet sync <url>`, appended to the command-summary
+  paragraph that other v0.17.0 branches also edit. The coordinator
+  resolves the conflict at integration. (This replaces the earlier
+  decision to leave it out.)
+- **Unreadable state.** A request when `state.json` cannot be read
+  (such as a corrupt file) gets 500, and serving continues. Documented
+  in the contract (ja/en/zh-CN).
+- **Saves while serving (Windows).** `fleet serve` reads `state.json` with
+  `os.ReadFile`, which on Windows opens it without `FILE_SHARE_DELETE`,
+  so a concurrent save's rename could fail with access denied. The fix
+  is on the writer side: `atomicWrite` renames through `replaceFile`,
+  which on Windows retries `ERROR_ACCESS_DENIED` and
+  `ERROR_SHARING_VIOLATION` up to 10 times with a backoff from 5 ms
+  doubling to at most 250 ms (nine waits, about 1.07 s in total). This covers every
+  state write, including `state.json.bak`. Other platforms rename once.
+- **Stopping.** On cancellation `ServeRoster` calls `Shutdown` with a 5 s
+  timeout, then `Close`, and returns only after that, so running requests
+  finish and log. net/http's own messages go through `http.Server.ErrorLog`
+  to the same stderr, in the request log's format (UTC time first), quoted
+  with `strconv.Quote` so a multi-line message stays on one line and
+  control characters (terminal escapes) are escaped.
 
 ## Related
 

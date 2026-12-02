@@ -24,7 +24,7 @@ func fleetCommand(options Options) *cobra.Command {
 	}
 	fleet.AddCommand(fleetInitCommand(options), fleetSignCommand(options), fleetAddCommand(options), fleetShowCommand(options),
 		exportCommand(options, "Write the accepted roster, its signature and the fleet root public key", app.ExportFleet),
-		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options),
+		fleetAcceptCommand(options), fleetApplyCommand(options), fleetApproveCommand(options), fleetJoinCommand(options), fleetSyncCommand(options), fleetServeCommand(options),
 		targetCommand(options, signingTerminal, "remove <node-name-or-id>", "Sign the next roster version without the node (admin node)", nil, app.RemoveNode),
 		fleetRootCommand(options), fleetPublishURLCommand(options), fleetLeaveCommand(options))
 	return fleet
@@ -346,10 +346,28 @@ func fleetJoinCommand(options Options) *cobra.Command {
 	}
 }
 
+// fleetServeCommand is `fleet serve`: no state change, so no confirmation and
+// no terminal; it runs until interrupted.
+func fleetServeCommand(options Options) *cobra.Command {
+	listen := fmt.Sprintf(":%d", app.ServePort)
+	command := &cobra.Command{
+		Use: "serve", Short: "Serve the accepted roster over plain HTTP for fleet sync http:// on other nodes, until interrupted", Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			home, err := userHome(options)
+			if err != nil {
+				return executionError{err}
+			}
+			return asExecutionError(app.ServeRoster(command.Context(), app.ServeOptions{Home: home, Listen: listen, Output: options.Output, Error: options.Error}))
+		},
+	}
+	command.Flags().StringVar(&listen, "listen", listen, "TCP address to listen on")
+	return command
+}
+
 func fleetSyncCommand(options Options) *cobra.Command {
 	request := &app.SyncOptions{}
 	command := &cobra.Command{
-		Use: "sync <https-url>", Short: "Fetch the fleet export files from an https:// URL and accept a newer verified roster version without a prompt", Args: cobra.ExactArgs(1),
+		Use: "sync <url>", Short: "Fetch the fleet export files from an https:// or http:// URL and accept a newer verified roster version without a prompt", Args: cobra.ExactArgs(1),
 	}
 	readMaxAge := maxAgeFlag(command)
 	command.PreRunE = func(_ *cobra.Command, arguments []string) (err error) {
