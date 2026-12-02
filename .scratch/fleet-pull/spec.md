@@ -101,10 +101,26 @@ because it would be an Internet-facing service.
   as invalid had to change, since that is the feature (`TestCheckSyncURL`,
   one usage-error case in `internal/cli/fleet_test.go`). The HTTPS
   behaviour tests are unchanged.
-- **`docs/guides/cli.md`** (ja/en/zh-CN) was not updated, to avoid a
-  conflict on the command-summary line that other v0.17.0 branches edit.
-  It still says `fleet sync <https-url>` and omits `fleet serve`;
-  update it when integrating.
+- **`docs/guides/cli.md`** (ja/en/zh-CN) now has a v0.17.0 sentence on
+  `fleet serve` and `fleet sync <url>`, appended to the command-summary
+  paragraph that other v0.17.0 branches also edit. The coordinator
+  resolves the conflict at integration. (This replaces the earlier
+  decision to leave it out.)
+- **Unreadable state.** A request when `state.json` cannot be read
+  (such as a corrupt file) gets 500, and serving continues. Documented
+  in the contract (ja/en/zh-CN).
+- **Saves while serving (Windows).** `fleet serve` reads `state.json` with
+  `os.ReadFile`, which on Windows opens it without `FILE_SHARE_DELETE`,
+  so a concurrent save's rename could fail with access denied. The fix
+  is on the writer side: `atomicWrite` renames through `replaceFile`,
+  which on Windows retries `ERROR_ACCESS_DENIED` and
+  `ERROR_SHARING_VIOLATION` up to 10 times with a backoff from 5 ms
+  doubling to at most 250 ms (about 1.5 s in total). This covers every
+  state write, including `state.json.bak`. Other platforms rename once.
+- **Stopping.** On cancellation `ServeRoster` calls `Shutdown` with a 5 s
+  timeout, then `Close`, and returns only after that, so running requests
+  finish and log. net/http's own messages go through `http.Server.ErrorLog`
+  to the same stderr, in the request log's format (UTC time first).
 
 ## Related
 
