@@ -21,6 +21,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Minimum OpenSSH for fleet signing (roster-format 5).
@@ -246,7 +247,7 @@ func createFile(path string, data []byte, mode os.FileMode) error {
 func rosterNode(document state.State, common string) (roster.Node, error) {
 	node := document.Node
 	if node == nil {
-		return roster.Node{}, fmt.Errorf("no node description; run node set first")
+		return roster.Node{}, errNoNode
 	}
 	entry := roster.Node{ID: node.ID, Name: node.Name, Roles: node.Roles, LoginAccount: node.LoginAccount,
 		Addresses: node.Addresses, Port: node.Port, HostKeys: node.HostKeys}
@@ -494,7 +495,7 @@ type initPlan struct {
 
 func (options FleetOptions) planInit(ctx context.Context, document state.State) (initPlan, error) {
 	if document.Node == nil {
-		return initPlan{}, fmt.Errorf("no node description; run node set first")
+		return initPlan{}, errNoNode
 	}
 	plan := initPlan{}
 	switch fleet := document.Fleet; {
@@ -510,9 +511,11 @@ func (options FleetOptions) planInit(ctx context.Context, document state.State) 
 		}
 		plan.private, plan.public = private, public
 	case fleet.Accepted != nil:
-		return initPlan{}, fmt.Errorf("this node already accepted fleet %s; fleet init runs once; to start a new fleet, run fleet leave first", fleet.ID)
+		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already accepted fleet %s; fleet init runs once", fleet.ID),
+			"to start a new fleet: ssh-keyflow fleet leave")
 	case fleet.RootKey == nil:
-		return initPlan{}, fmt.Errorf("this node already pins fleet %s without its root key; fleet init runs on the admin node only; to start a new fleet, run fleet leave first", fleet.ID)
+		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already pins fleet %s without its root key; fleet init runs on the admin node only", fleet.ID),
+			"to start a new fleet: ssh-keyflow fleet leave")
 	default:
 		if err := checkRootKey(*fleet); err != nil {
 			return initPlan{}, err
@@ -667,11 +670,11 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
 	switch {
 	case fleet == nil:
-		return roster.Roster{}, fmt.Errorf("no fleet; run fleet init on the admin node")
+		return roster.Roster{}, textout.Refuse("no fleet", "on the admin node: ssh-keyflow fleet init")
 	case fleet.RootKey == nil:
 		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
 	case fleet.Accepted == nil:
-		return roster.Roster{}, fmt.Errorf("fleet init is unfinished; rerun fleet init --login-account <name> to sign version 1")
+		return roster.Roster{}, textout.Refuse("fleet init is unfinished", "to sign version 1: ssh-keyflow fleet init --login-account <name>")
 	}
 	if err := checkRootKey(*fleet); err != nil {
 		return roster.Roster{}, err

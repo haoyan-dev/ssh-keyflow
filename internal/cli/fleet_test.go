@@ -258,7 +258,7 @@ func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {
 func TestFleetDryRunWithoutNodeStopsBeforeProbing(test *testing.T) {
 	home := test.TempDir()
 	code, _, diagnostics := run(test, home, "fleet", "init", "--login-account", "admin", "--dry-run")
-	if code != 1 || !strings.Contains(diagnostics, "run node set first") {
+	if code != 1 || diagnostics != "no node description\nNext:\n  1. ssh-keyflow node set\n" {
 		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
 	}
 	assertEmptyHome(test, home)

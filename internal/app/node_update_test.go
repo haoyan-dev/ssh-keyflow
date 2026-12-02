@@ -272,7 +272,7 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	text, err := updateNode(t, admin, app.NodeUpdate{Name: strPtr("laptop2")}, true)
-	if err != nil || !strings.Contains(text, "Run fleet sign, then distribute the new roster") || !strings.Contains(text, "fleet apply") ||
+	if err != nil || !strings.Contains(text, "The roster is not changed.\nNext:\n  1. ssh-keyflow fleet sign\n") || !strings.Contains(text, "fleet apply") ||
 		strings.Contains(text, "fleet approve") || strings.Contains(text, "node export") {
 		t.Fatal(text, err)
 	}
@@ -283,9 +283,11 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	text, err = updateNode(t, member, app.NodeUpdate{Name: strPtr("desk2")}, true)
-	if err != nil || !strings.Contains(text, "fleet approve on the admin node and fleet join <admin> here") ||
-		!strings.Contains(text, "(both nodes need v0.17.0 or later)") ||
-		!strings.Contains(text, "node export here") || !strings.Contains(text, "fleet add there") || strings.Contains(text, "Run fleet sign") {
+	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.\nNext:\n"+
+		"  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)\n"+
+		"  3. or, instead of 1 and 2, here: ssh-keyflow node export --out <dir>\n"+
+		"  4. on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>, then distribute the new roster\n") ||
+		strings.Contains(text, "fleet sign") {
 		t.Fatal(text, err)
 	}
 }

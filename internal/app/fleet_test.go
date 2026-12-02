@@ -191,7 +191,7 @@ func TestFleetInitSignAndShow(t *testing.T) {
 
 	options, out, _ = fleetOptions(home, runner, true)
 	if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "already accepted") ||
-		!strings.Contains(err.Error(), "run fleet leave first") {
+		!strings.Contains(err.Error(), "fleet init runs once\nNext:\n  1. to start a new fleet: ssh-keyflow fleet leave") {
 		t.Fatal("second init:", err)
 	}
 
@@ -297,7 +297,7 @@ func TestFleetRefusalsChangeNothing(t *testing.T) {
 		account string
 		want    string
 	}{
-		"no node":         {prepare: func(*testing.T, string) {}, want: "run node set first"},
+		"no node":         {prepare: func(*testing.T, string) {}, want: "no node description\nNext:\n  1. ssh-keyflow node set"},
 		"invalid account": {account: "a b", want: "--login-account"},
 		"existing root file": {want: "never reused or replaced", prepare: func(t *testing.T, home string) {
 			adminNode(t, home)
@@ -342,7 +342,7 @@ func TestFleetSignNeedsAnAdminFleet(t *testing.T) {
 	home := tempHome(t)
 	adminNode(t, home)
 	options, _, _ := fleetOptions(home, fakeRunner{t: t, version: "OpenSSH_9.5p2"}, true)
-	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "run fleet init") {
+	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "Next:\n  1. on the admin node: ssh-keyflow fleet init") {
 		t.Fatal(err)
 	}
 }

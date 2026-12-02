@@ -225,7 +225,7 @@ func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
 		t.Helper()
 		options, _, _ := fleetOptions(home, nil, true)
 		if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), want) ||
-			!strings.Contains(err.Error(), "run fleet leave first") {
+			!strings.Contains(err.Error(), "\nNext:\n  1. to start a new fleet: ssh-keyflow fleet leave") {
 			t.Fatal("fleet init:", err)
 		}
 	}
@@ -260,7 +260,7 @@ func TestFleetLeaveRefusesWhileApplyOutputIsPresent(t *testing.T) {
 		files[path] = read(t, path)
 	}
 	for _, dryRun := range []bool{true, false} {
-		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.Contains(err.Error(), "run fleet apply --remove first") {
+		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.HasSuffix(err.Error(), "; nothing was saved\nNext:\n  1. ssh-keyflow fleet apply --remove\n  2. ssh-keyflow fleet leave") {
 			t.Fatal("leave with applied files:", err, out)
 		}
 		unchanged(t, home, before, "a refused leave")

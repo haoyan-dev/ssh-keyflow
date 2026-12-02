@@ -202,7 +202,7 @@ func TestFleetApplyRefusesAndChangesNothing(t *testing.T) {
 	write(t, authorizedKeys(home), "ssh-ed25519 AAAAbreakglass me\n")
 	try("wrong account", func(options *app.FleetOptions) {
 		options.System.CurrentUser = func() (string, error) { return "mallory", nil }
-	}, "run it as admin")
+	}, "but it runs as mallory\nNext:\n  1. as admin: ssh-keyflow fleet apply")
 	try("unelevated Windows admin", func(options *app.FleetOptions) {
 		options.System.Windows = true
 		options.System.Account = func() (bool, bool, error) { return true, false, nil }

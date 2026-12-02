@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"ssh-keyflow/internal/app"
+	"ssh-keyflow/internal/textout"
 )
 
 // defaultMaxAge is --max-age in days (roster-format 3, decision B).
@@ -216,7 +217,9 @@ const (
 func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, run func(*cobra.Command, app.FleetOptions) error) func(*cobra.Command, []string) error {
 	return func(command *cobra.Command, _ []string) error {
 		if !request.DryRun && need == signingTerminal && !terminal(options.Input) {
-			return executionError{fmt.Errorf("this operation requires a real terminal for explicit confirmation and the passphrase; --dry-run needs none")}
+			return executionError{textout.Refuse("this operation requires a real terminal for explicit confirmation and the passphrase",
+				"rerun it in a real terminal",
+				"or rerun it with --dry-run, which needs no terminal")}
 		}
 		if need == sessionTerminal && !terminal(options.Input) {
 			return executionError{fmt.Errorf("this operation requires a real terminal for the one-time code and explicit confirmation")}

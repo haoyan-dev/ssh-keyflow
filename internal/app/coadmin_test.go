@@ -412,11 +412,14 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 6",
 		"is not the version 5 that version 6 descends from", "the fleet forked; rejected", "would lose its changes",
-		"Publish this node's version 6 there with fleet export first", "nothing was changed"} {
+		"would lose its changes; nothing was changed\nNext:\n  1. publish this node's version 6 there first: ssh-keyflow fleet export --out <dir>\n",
+		"\n  2. on the other admin node (nodes on the published version then reject this node's version as a fork): ssh-keyflow fleet accept --supersede <dir>, which lists the changes to redo"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}
 	}
+	assertRefusalSteps(t, err, "publish this node's version 6 there first: ssh-keyflow fleet export --out <dir>",
+		"on the other admin node (nodes on the published version then reject this node's version as a fork): ssh-keyflow fleet accept --supersede <dir>, which lists the changes to redo")
 	unchanged(t, a, before, "a published fork one behind")
 
 	// --offline still skips the fetch.
@@ -485,7 +488,8 @@ func TestCoAdminRefusesAnOlderPublishedForkTwoBehind(t *testing.T) {
 	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 7",
 		"is not the version 5 that version 7 descends from", "the fleet forked; rejected",
-		"accept this node's version 7 without a fork error", "Publish it there with fleet export, then redo the other admin node's changes; nothing was changed\n",
+		"accept this node's version 7 without a fork error", "because it is two or more ahead; nothing was changed\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
+			"  2. redo the other admin node's changes: ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id>\n",
 		"Nodes that differ between this node's version 7 and version 5; after publishing, redo the changes the other admin node made with fleet add or fleet remove:\n",
 		"Only in this node's version (added here, or removed by the other admin node):\n", "\n    spare ", "\n    third ", "\n    fourth ",
 		"Only in version 5 (removed here, or added by the other admin node):\n    phone "} {

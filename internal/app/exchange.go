@@ -15,6 +15,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Files of an exported roster (roster-format 1.1) and of a node description.
@@ -145,7 +146,9 @@ func ExportNode(options ExportOptions) error {
 func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Root, error) {
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
-		return nil, state.Root{}, fmt.Errorf("no accepted roster to %s; run fleet init on the admin node or fleet accept", verb)
+		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb),
+			"on the admin node: ssh-keyflow fleet init",
+			"or: ssh-keyflow fleet accept <dir>")
 	}
 	root, err := acceptedSigner(*fleet)
 	if err != nil {
@@ -273,11 +276,11 @@ func (options FleetOptions) planAdd(ctx context.Context, document state.State, d
 		node.LoginAccount = ""
 	}
 	if document.Node != nil && node.ID == document.Node.ID {
-		return signPlan{}, fmt.Errorf("%s describes this admin node; sign its own changes with fleet sign", nodeFile)
+		return signPlan{}, textout.Refuse(fmt.Sprintf("%s describes this admin node", nodeFile), "sign its own changes: ssh-keyflow fleet sign")
 	}
 	for _, entry := range current.Nodes {
 		if entry.Name == node.Name && entry.ID != node.ID {
-			return signPlan{}, fmt.Errorf("node name %q is already used by %s; rename one node with node set", node.Name, entry.ID)
+			return signPlan{}, textout.Refuse(fmt.Sprintf("node name %q is already used by %s", node.Name, entry.ID), "rename one node: ssh-keyflow node set")
 		}
 	}
 	return options.planNext(ctx, current, node, true)
@@ -424,7 +427,8 @@ func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 	case fork != "" && chained && plan.allowSupersede:
 		plan.superseding = true
 	case fork != "" && chained:
-		return trustChangeError{flag: "--supersede", err: fmt.Errorf("%s: the fleet forked; rejected. To replace this node's version with it, run fleet accept --supersede <dir>", fork)}
+		return trustChangeError{flag: "--supersede", err: textout.Refuse(fork+": the fleet forked; rejected",
+			"to replace this node's version with it: ssh-keyflow fleet accept --supersede <dir>")}
 	case fork != "":
 		return fmt.Errorf("%s; rejected", fork)
 	}
@@ -451,12 +455,14 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 		plan.pin = pinFirst
 	}
 	if fleet != nil && fleet.RootKey != nil && fleet.Accepted == nil {
-		return acceptPlan{}, fmt.Errorf("fleet init is unfinished on this admin node; rerun fleet init --login-account <name> to sign version 1 instead of accepting a roster")
+		return acceptPlan{}, textout.Refuse("fleet init is unfinished on this admin node",
+			"to sign version 1 instead of accepting a roster: ssh-keyflow fleet init --login-account <name>")
 	}
 	if fleet != nil && pinIndex(fleet.Roots, root.Text) < 0 {
 		if !options.Repin {
-			return acceptPlan{}, trustChangeError{flag: "--repin", err: fmt.Errorf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected. "+
-				"If the admin node added this root in a version this node missed, compare the fingerprint with fleet show there and run fleet accept --repin <dir>", root.Fingerprint, fleet.ID)}
+			return acceptPlan{}, trustChangeError{flag: "--repin", err: textout.Refuse(fmt.Sprintf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected", root.Fingerprint, fleet.ID),
+				"if the admin node added this root in a version this node missed, compare the fingerprint there: ssh-keyflow fleet show",
+				"ssh-keyflow fleet accept --repin <dir>")}
 		}
 		plan.pin = pinRepin
 	}

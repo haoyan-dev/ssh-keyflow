@@ -16,6 +16,7 @@ import (
 	"ssh-keyflow/internal/sshd"
 	"ssh-keyflow/internal/sshfiles"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // ApplySystem is what `fleet apply` reads about the platform and account.
@@ -147,7 +148,8 @@ func (options FleetOptions) remoteTarget(system ApplySystem, writing bool) (appl
 		return target, nil, nil
 	}
 	if writing {
-		return applyTarget{}, nil, fmt.Errorf("this account is an administrator, so sshd reads %s, which only an elevated process may change; open an elevated terminal (Run as administrator) and rerun fleet apply; nothing was changed", target.path)
+		return applyTarget{}, nil, textout.Refuse(fmt.Sprintf("this account is an administrator, so sshd reads %s, which only an elevated process may change; nothing was changed", target.path),
+			"in an elevated terminal (Run as administrator): ssh-keyflow fleet apply")
 	}
 	target.skip = true
 	return target, []string{fmt.Sprintf("%s was not checked: this administrator account needs an elevated terminal to change it", target.path)}, nil
@@ -168,7 +170,8 @@ func checkLoginAccount(system ApplySystem, account string) error {
 	} else if name == account {
 		return nil
 	}
-	return fmt.Errorf("fleet apply writes the authorized_keys of login account %s, but it runs as %s; run it as %s", account, name, account)
+	return textout.Refuse(fmt.Sprintf("fleet apply writes the authorized_keys of login account %s, but it runs as %s", account, name),
+		fmt.Sprintf("as %s: ssh-keyflow fleet apply", account))
 }
 
 // remoteBody is one line per client key of every other client node.
@@ -242,7 +245,10 @@ func identities(document state.State, self roster.Node) ([]string, error) {
 		paths = append(paths, key.PrivatePath)
 	}
 	if len(paths) == 0 {
-		return nil, fmt.Errorf("none of this node's client keys in the roster is a managed key here; run node set --key <name>, then node export and fleet add on the admin node")
+		return nil, textout.Refuse("none of this node's client keys in the roster is a managed key here",
+			"ssh-keyflow node set --key <name>",
+			"ssh-keyflow node export --out <dir>",
+			"on the admin node: ssh-keyflow fleet add <dir>")
 	}
 	return paths, nil
 }
@@ -266,16 +272,20 @@ func (options FleetOptions) ownedChange(path, fleetID string, want []byte) (*ssh
 		if want == nil {
 			return nil, []string{fmt.Sprintf("%s has no ssh-keyflow header, so it is not fleet apply's and is left alone", path)}, nil
 		}
-		return nil, nil, fmt.Errorf("requires review: %s exists without an ssh-keyflow header; move it away so fleet apply can own it", path)
+		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s exists without an ssh-keyflow header", path),
+			"move it away so fleet apply can own it")
 	}
 	if !options.Remove && owned.FleetID != fleetID {
 		if want == nil {
 			return nil, []string{fmt.Sprintf("%s belongs to fleet %s, so it is left alone; fleet apply --remove deletes it", path, owned.FleetID)}, nil
 		}
-		return nil, nil, fmt.Errorf("requires review: %s belongs to fleet %s; remove it with fleet apply --remove or by hand", path, owned.FleetID)
+		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s belongs to fleet %s", path, owned.FleetID),
+			"ssh-keyflow fleet apply --remove",
+			"or remove it by hand")
 	}
 	if owned.Edited && !options.OverwriteEdited {
-		return nil, nil, fmt.Errorf("requires review: %s was edited by hand; rerun with --overwrite-edited to replace it", path)
+		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s was edited by hand", path),
+			"rerun with --overwrite-edited to replace it")
 	}
 	if want != nil && bytes.Equal(file.Data, want) {
 		return nil, nil, nil
@@ -321,10 +331,12 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	if !options.Remove {
 		fleet := document.Fleet
 		if fleet == nil || fleet.Accepted == nil {
-			return applyPlan{}, fmt.Errorf("no accepted roster; run fleet accept (or fleet init on the admin node) first")
+			return applyPlan{}, textout.Refuse("no accepted roster",
+				"ssh-keyflow fleet accept <dir>",
+				"or, on the admin node: ssh-keyflow fleet init")
 		}
 		if document.Node == nil {
-			return applyPlan{}, fmt.Errorf("no node description; run node set first")
+			return applyPlan{}, errNoNode
 		}
 		var err error
 		if current, err = roster.Parse([]byte(fleet.Accepted.Roster)); err != nil {
@@ -332,7 +344,10 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 		}
 		index := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return node.ID == document.Node.ID })
 		if index < 0 {
-			return applyPlan{}, fmt.Errorf("this node (%s %s) is not in roster version %d; run node export here and fleet add on the admin node, then fleet accept the new roster", document.Node.Name, document.Node.ID, current.Version)
+			return applyPlan{}, textout.Refuse(fmt.Sprintf("this node (%s %s) is not in roster version %d", document.Node.Name, document.Node.ID, current.Version),
+				"here: ssh-keyflow node export --out <dir>",
+				"on the admin node: ssh-keyflow fleet add <dir>",
+				"here, with the new roster: ssh-keyflow fleet accept <dir>")
 		}
 		self = current.Nodes[index]
 		plan.fleetID, plan.version, plan.roles = current.FleetID, current.Version, self.Roles
@@ -404,7 +419,9 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 		return plan, nil
 	}
 	if isRemote && keys.Outside == 0 && !options.NoBreakGlass {
-		return applyPlan{}, fmt.Errorf("refused: %s has no key outside the managed block, so a broken block could lock this account out; add a break-glass key there first (for example with keys public on another machine), or rerun with --no-break-glass", target.path)
+		return applyPlan{}, textout.Refuse(fmt.Sprintf("refused: %s has no key outside the managed block, so a broken block could lock this account out", target.path),
+			"add a break-glass key there first (for example with keys public on another machine)",
+			"or rerun with --no-break-glass")
 	}
 	if options.Remove && keys.Outside == 0 && len(keys.Blocks) > 0 {
 		plan.notes = append(plan.notes, fmt.Sprintf("%s keeps no key after removal; this account then accepts no SSH key login", target.path))
