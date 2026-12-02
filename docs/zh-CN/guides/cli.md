@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-v0.17.0 起，`node update` 只更改现有节点描述中所指定标志对应的字段，其余保持不变（`node set` 仍替换整个描述）。指定的列表整体替换已保存的值。
+v0.17.0 起，`node update` 只更改现有节点描述中所指定标志对应的字段，其余保持不变（`node set` 仍替换整个描述）。指定的列表整体替换已保存的值。更改要在管理节点上用 `fleet sign`、在其他节点上用 `fleet join` 送入名册，然后分发该版本并在各节点上运行 `fleet apply`。
 
 ```sh
 ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run

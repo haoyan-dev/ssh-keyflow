@@ -56,4 +56,5 @@ translations, 0 stale, 0 fallbacks); `python scripts/test_docs.py` ran
 Open: the docs name `fleet join <admin>` for a node that already pins a
 fleet (v0.17.0 admin, from `feat/fleet-rejoin`). Until that branch is
 merged, the contract's phase 3 section still says `fleet join` refuses
-such a node.
+such a node. (Resolved by the merge on `feat/node-and-join-updates`;
+see the comment below.)

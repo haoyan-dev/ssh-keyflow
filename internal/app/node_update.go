@@ -219,7 +219,7 @@ func rosterReminder(fleet *state.Fleet) string {
 			"(fleet export and fleet accept, or fleet sync) and run fleet apply on the nodes.\n"
 	default:
 		return "The roster is not changed. Run fleet approve on the admin node and fleet join <admin> here " +
-			"(the admin node needs v0.17.0 or later), or run node export here, copy the directory to the admin node, " +
+			"(both nodes need v0.17.0 or later), or run node export here, copy the directory to the admin node, " +
 			"run fleet add there and distribute the new roster. Other nodes see the change after accepting it and running fleet apply.\n"
 	}
 }

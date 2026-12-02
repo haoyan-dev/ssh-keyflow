@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-In v0.17.0 and later, `node update` changes only the fields of the given flags in the existing node description and keeps the rest (`node set` still replaces the whole description). A given list replaces the stored one.
+In v0.17.0 and later, `node update` changes only the fields of the given flags in the existing node description and keeps the rest (`node set` still replaces the whole description). A given list replaces the stored one. Send the change to the roster with `fleet sign` on the admin node or `fleet join` on another node, then distribute the version and run `fleet apply` on the nodes.
 
 ```sh
 ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run

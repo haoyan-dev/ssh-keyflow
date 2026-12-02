@@ -209,6 +209,46 @@ func TestFleetJoinUpdatesTheEntryOfAPinnedNode(t *testing.T) {
 	}
 }
 
+// node set (client), fleet join, node update adding the remote role, then
+// fleet join as an update: the admin's roster carries the new roles and
+// addresses, and the update's reminder names the step that sends them.
+func TestNodeUpdateThenFleetJoinUpdatesTheAdminRoster(t *testing.T) {
+	admin, runner := joinAdmin(t)
+	member := joinedMember(t, admin, runner, "desk")
+	id := load(t, member).Node.ID
+	if node := entry(t, admin, id); !slices.Equal(node.Roles, []string{"client"}) || len(node.Addresses) != 0 {
+		t.Fatalf("unexpected first entry: %+v", node)
+	}
+
+	dir := filepath.Join(member, "etc-ssh")
+	hostKey := generateKey(t, "ed25519", "")
+	write(t, filepath.Join(dir, "ssh_host_ed25519_key.pub"), string(read(t, hostKey+".pub")))
+	config := filepath.Join(dir, "sshd_config")
+	write(t, config, "HostKey "+filepath.Join(dir, "ssh_host_ed25519_key")+"\n")
+	out, err := updateNode(t, member, app.NodeUpdate{Roles: listPtr("client", "remote"), Addresses: listPtr("desk.lan", "192.0.2.20"),
+		SSHDConfig: strPtr(config), SSHDir: dir}, true)
+	if err != nil || !strings.Contains(out, "Run fleet approve on the admin node and fleet join <admin> here (both nodes need v0.17.0 or later)") {
+		t.Fatal(out, err)
+	}
+	if node := entry(t, admin, id); len(node.Addresses) != 0 {
+		t.Fatalf("node update changed the roster by itself: %+v", node)
+	}
+
+	result := joinSession(t, admin, runner, true, member, joinCode, true)
+	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.approveOut, "Replaces the entry of node desk:") {
+		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
+	}
+	node := entry(t, admin, id)
+	// The canonical roster sorts addresses.
+	if !slices.Equal(node.Roles, []string{"client", "remote"}) || !slices.Equal(node.Addresses, []string{"192.0.2.20", "desk.lan"}) ||
+		len(node.HostKeys) != 1 || !strings.HasPrefix(string(read(t, hostKey+".pub")), node.HostKeys[0]) || node.Name != "desk" {
+		t.Fatalf("admin roster entry not updated: %+v", node)
+	}
+	if fleet := load(t, member).Fleet; fleet.Accepted.Version != 3 || fleet.Accepted.Roster != load(t, admin).Fleet.Accepted.Roster {
+		t.Fatalf("member did not accept the admin's version 3: %+v", fleet)
+	}
+}
+
 // In a fleet with a publish URL, fleet approve fetches first and reminds the
 // admin to publish what it signed.
 func TestFleetJoinUpdateRemindsToPublish(t *testing.T) {

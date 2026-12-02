@@ -130,8 +130,12 @@ this tedious. They expected to edit the existing record.
   `node export`, copy the directory to the admin node, run `fleet add`
   and distribute; other nodes see the change after accepting and
   running `fleet apply`. With no fleet in state there is no reminder.
-  Until `feat/fleet-rejoin` is merged, the contract's phase 3 section
-  still says `fleet join` refuses a node that already pins a fleet.
+  Until `feat/fleet-rejoin` was merged, the contract's phase 3 section
+  still said `fleet join` refuses a node that already pins a fleet.
+  Resolved on `feat/node-and-join-updates` (2026-12-02): with both
+  branches merged, the contract, guides and code agree that `fleet join`
+  updates the entry of a node that pins the same fleet. The reminder
+  now says both nodes need v0.17.0 or later.
 - **Separate flow, shared parts.** `UpdateNode` reuses
   `NodeRequest.Validate`, `plan`, the prompt and the locked save, but
   has its own flow instead of calling `SetNode`, because the unchanged

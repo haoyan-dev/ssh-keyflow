@@ -61,9 +61,15 @@ func TestNodeUpdateAddsRemoteRoleKeepingTheRest(t *testing.T) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
 	}
-	// Outside a fleet there is no roster reminder.
-	if strings.Contains(out, "Name:") || strings.Contains(out, "Client key:") || strings.Contains(out, "roster") {
-		t.Fatalf("unchanged fields or a roster reminder outside a fleet\n%s", out)
+	if strings.Contains(out, "Name:") || strings.Contains(out, "Client key:") {
+		t.Fatalf("unchanged fields in the plan\n%s", out)
+	}
+	// Outside a fleet there is no roster reminder: the output ends with the
+	// saved line, and neither reminder appears anywhere.
+	if !strings.HasSuffix(out, "Node description "+before.ID+" updated.\n") ||
+		strings.Contains(out, "The roster is not changed.") || strings.Contains(out, "fleet sign") ||
+		strings.Contains(out, "fleet approve") || strings.Contains(out, "fleet join") || strings.Contains(out, "node export") {
+		t.Fatalf("roster reminder outside a fleet\n%s", out)
 	}
 	node := load(t, home).Node
 	if node.ID != before.ID || node.UpdatedAt == before.UpdatedAt || node.Name != "desk" || node.ClientKeyIDs[0] != key.ID ||
@@ -278,6 +284,7 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 	}
 	text, err = updateNode(t, member, app.NodeUpdate{Name: strPtr("desk2")}, true)
 	if err != nil || !strings.Contains(text, "fleet approve on the admin node and fleet join <admin> here") ||
+		!strings.Contains(text, "(both nodes need v0.17.0 or later)") ||
 		!strings.Contains(text, "node export here") || !strings.Contains(text, "fleet add there") || strings.Contains(text, "Run fleet sign") {
 		t.Fatal(text, err)
 	}

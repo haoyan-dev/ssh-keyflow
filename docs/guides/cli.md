@@ -67,7 +67,7 @@ ssh-keyflow node show --json
 ssh-keyflow fleet show --json
 ```
 
-v0.17.0以降では、`node update` が既存のノード記述のうち指定したフラグのフィールドだけを変更し、ほかは保持します（`node set` は引き続き記述全体を置き換えます）。リストは指定すると全体を置き換えます。
+v0.17.0以降では、`node update` が既存のノード記述のうち指定したフラグのフィールドだけを変更し、ほかは保持します（`node set` は引き続き記述全体を置き換えます）。リストは指定すると全体を置き換えます。変更は、管理ノードでは `fleet sign`、ほかのノードでは `fleet join` で名簿へ送り、配布した版を各ノードで `fleet apply` します。
 
 ```sh
 ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run
