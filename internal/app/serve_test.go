@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"ssh-keyflow/internal/app"
 )
@@ -267,5 +269,82 @@ func TestFleetServeServesWhatTheAdminSigns(t *testing.T) {
 		if status, body := request(t, http.MethodGet, url+name); status != http.StatusOK || string(body) != want {
 			t.Fatalf("%s after fleet sign: %d %s", name, status, body)
 		}
+	}
+}
+
+// net/http's own messages stay on one timestamped line with control
+// characters escaped, so a client cannot write terminal escapes or a fake
+// log line.
+func TestFleetServeLogEscapesNetHTTPMessages(t *testing.T) {
+	out := app.LogServeMessage("http: TLS handshake error from \x1b[31mred\nforged line\n")
+	stamp, rest, _ := strings.Cut(out, " ")
+	if _, err := time.Parse(time.RFC3339, stamp); err != nil {
+		t.Fatalf("no timestamp: %q", out)
+	}
+	if strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, "\n") || strings.ContainsRune(out, '\x1b') ||
+		rest != `"http: TLS handshake error from \x1b[31mred\nforged line"`+"\n" {
+		t.Fatalf("log line not escaped: %q", out)
+	}
+}
+
+// Stopping fleet serve lets a request in flight finish and log before
+// ServeRoster returns.
+func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
+	home := syncedHome(t, newSigner(t))
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	app.SetBeforeServe(t, func() {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errs := &bytes.Buffer{}
+	ready, done := make(chan net.Addr, 1), make(chan error, 1)
+	go func() {
+		done <- app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: io.Discard, Error: errs,
+			Ready: func(address net.Addr) { ready <- address }})
+	}()
+	var address net.Addr
+	select {
+	case address = <-ready:
+	case err := <-done:
+		t.Fatal("fleet serve ended:", err)
+	}
+	type result struct {
+		status int
+		body   []byte
+		err    error
+	}
+	got := make(chan result, 1)
+	go func() {
+		response, err := http.Get("http://" + address.String() + "/roster.json")
+		if err != nil {
+			got <- result{err: err}
+			return
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		got <- result{response.StatusCode, body, err}
+	}()
+
+	<-entered
+	cancel()
+	select {
+	case err := <-done:
+		close(release)
+		t.Fatal("fleet serve returned with a request in flight:", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	response := <-got
+	if response.err != nil || response.status != http.StatusOK || string(response.body) != load(t, home).Fleet.Accepted.Roster {
+		t.Fatalf("request in flight: %d %v %q", response.status, response.err, response.body)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if log := errs.String(); !strings.Contains(log, `GET "/roster.json" 200`) {
+		t.Fatalf("request in flight not logged before return:\n%s", log)
 	}
 }

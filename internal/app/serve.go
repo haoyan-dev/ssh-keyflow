@@ -116,9 +116,11 @@ func (l *serveLog) line(format string, arguments ...any) {
 	fmt.Fprintf(l.writer, "%s "+format+"\n", append([]any{time.Now().UTC().Format(time.RFC3339)}, arguments...)...)
 }
 
-// Write takes one log.Logger message from net/http.
+// Write takes one log.Logger message from net/http. It is quoted, so a
+// multi-line message stays on one timestamped line and control characters
+// (such as terminal escapes from a client's request) are escaped.
 func (l *serveLog) Write(message []byte) (int, error) {
-	l.line("%s", strings.TrimSuffix(string(message), "\n"))
+	l.line("%s", strconv.Quote(strings.TrimSuffix(string(message), "\n")))
 	return len(message), nil
 }
 
@@ -156,10 +158,15 @@ var serveContentTypes = map[string]string{
 	rootFile:      "text/plain; charset=utf-8",
 }
 
+// beforeServe runs at the start of each request; tests hold a request in
+// flight with it.
+var beforeServe = func() {}
+
 // rosterHandler answers GET and HEAD of the three files from the state at
 // home, logging one line per request.
 func rosterHandler(home string, requestLog *serveLog) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		beforeServe()
 		status := serveFile(home, writer, request)
 		requestLog.line("%s %s %q %d", request.RemoteAddr, request.Method, request.URL.Path, status)
 	})

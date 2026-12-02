@@ -14,8 +14,9 @@ const (
 	errorSharingViolation syscall.Errno = 32
 )
 
-// renameAttempts and renameFirstDelay bound the retries of replaceFile:
-// about 1.5 seconds in total, far longer than one read of state.json.
+// renameAttempts and renameFirstDelay bound the retries of replaceFile: nine
+// waits of 5, 10, 20, 40, 80, 160, 250, 250 and 250 ms, about 1.07 seconds
+// in total, far longer than one read of state.json.
 var (
 	renameAttempts   = 10
 	renameFirstDelay = 5 * time.Millisecond

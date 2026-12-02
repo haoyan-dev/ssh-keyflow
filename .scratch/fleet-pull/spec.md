@@ -115,12 +115,14 @@ because it would be an Internet-facing service.
   is on the writer side: `atomicWrite` renames through `replaceFile`,
   which on Windows retries `ERROR_ACCESS_DENIED` and
   `ERROR_SHARING_VIOLATION` up to 10 times with a backoff from 5 ms
-  doubling to at most 250 ms (about 1.5 s in total). This covers every
+  doubling to at most 250 ms (nine waits, about 1.07 s in total). This covers every
   state write, including `state.json.bak`. Other platforms rename once.
 - **Stopping.** On cancellation `ServeRoster` calls `Shutdown` with a 5 s
   timeout, then `Close`, and returns only after that, so running requests
   finish and log. net/http's own messages go through `http.Server.ErrorLog`
-  to the same stderr, in the request log's format (UTC time first).
+  to the same stderr, in the request log's format (UTC time first), quoted
+  with `strconv.Quote` so a multi-line message stays on one line and
+  control characters (terminal escapes) are escaped.
 
 ## Related
 
