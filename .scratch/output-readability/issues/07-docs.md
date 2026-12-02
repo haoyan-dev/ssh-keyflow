@@ -22,3 +22,7 @@ text output changed and scripts should use `--json`. Run the docs checks.
   the committed files, `python -I scripts/check_docs.py` and
   `python -s -E scripts/test_docs.py` pass. Not tested: Linux and macOS
   test runs (left to CI).
+- 2026-12-03: Review fixes added in `09f5de2` and `c4326b2`. Tested commit
+  `c4326b2482a11bc1fa70ef2eb7191c1a21076629`, same machine and Go version,
+  with the same checks: all pass. Not tested: Linux and macOS test runs
+  (left to CI).
