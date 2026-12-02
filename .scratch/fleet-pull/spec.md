@@ -1,6 +1,6 @@
 # fleet serve: sync the roster from a node on the LAN, without an HTTPS host
 
-Status: ready-for-human (merged in PR #77 as `f9638e7`; targeted for v0.17.0)
+Status: ready-for-human (merged in PR #77 as `f9638e7`; released in v0.17.0)
 Branch: `feat/fleet-serve` from `b234e66` (PR #74)
 Target release: v0.17.0 (MINOR in 0.x)
 
