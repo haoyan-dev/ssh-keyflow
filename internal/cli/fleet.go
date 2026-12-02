@@ -293,7 +293,7 @@ func fleetShowCommand(options Options) *cobra.Command {
 			return asExecutionError(json.NewEncoder(options.Output).Encode(view))
 		}
 		if view.Fleet == nil {
-			_, err := fmt.Fprintln(options.Output, "No accepted roster yet; run fleet init on the admin node.")
+			_, err := fmt.Fprint(options.Output, app.NoRosterText)
 			return asExecutionError(err)
 		}
 		_, err = fmt.Fprint(options.Output, app.DescribeRoster(*view.Fleet, now))

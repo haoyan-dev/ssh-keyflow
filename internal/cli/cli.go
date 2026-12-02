@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"text/tabwriter"
 
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
@@ -142,15 +141,8 @@ func listCommand(options Options) *cobra.Command {
 					"keys": array(view.State.Keys), "creations": array(view.State.Creations),
 				}))
 			}
-			table := tabwriter.NewWriter(options.Output, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(table, "ID\tNAME\tFINGERPRINT\tPUBLIC PATH")
-			for _, key := range view.State.Keys {
-				fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", key.ID, key.Name, key.Fingerprint, key.PublicPath)
-			}
-			for _, creation := range view.State.Creations {
-				fmt.Fprintf(table, "creation %s\t%s\tstage=%s\n", creation.ID, creation.Name, creation.Stage)
-			}
-			return asExecutionError(table.Flush())
+			_, err = fmt.Fprint(options.Output, app.DescribeKeys(view.State))
+			return asExecutionError(err)
 		},
 	}
 	command.Flags().BoolVar(&asJSON, "json", false, "Write machine-readable JSON; diagnostics go to stderr")

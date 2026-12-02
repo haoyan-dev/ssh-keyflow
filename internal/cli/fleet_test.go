@@ -271,7 +271,7 @@ func TestFleetShowBeforeAnyRoster(test *testing.T) {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.Contains(output, "No accepted roster yet") {
+	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. On the admin node: fleet init --login-account <name>\n") {
 		test.Fatalf("exit=%d stdout=%s", code, output)
 	}
 	assertEmptyHome(test, home)
@@ -396,9 +396,19 @@ func TestFleetShowJSONAndAgeWarning(test *testing.T) {
 		shown.Fleet.SHA256 != hex.EncodeToString(digest[:]) || string(shown.Fleet.Roster) != compact.String() {
 		test.Fatalf("unexpected fleet show --json: %s", output)
 	}
-	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.Contains(output, "Roster version: 7, created 2026-01-01T00:00:00Z (") || !strings.Contains(output, " days old)") || !strings.Contains(output, "Admin node: false") || !strings.Contains(output, "laptop node-") {
+	// The JSON document is exactly the roots, digest and roster, byte for byte.
+	if want := `{"fleet":{"roots":[{"fingerprint":"` + shown.Fleet.Roots[0]["fingerprint"] + `"}],"sha256":"` + shown.Fleet.SHA256 + `","roster":` + compact.String() + "}}\n"; output != want {
+		test.Fatalf("fleet show --json changed:\n%s\nwant:\n%s", output, want)
+	}
+	code, output, diagnostics = run(test, home, "fleet", "show")
+	if code != 0 || !strings.HasPrefix(output, "Fleet\n  ID             fleet-") || !strings.Contains(output, "\n  Version        7\n  Created        2026-01-01T00:00:00Z (") ||
+		!strings.Contains(output, " days old)\n") || !strings.Contains(output, "\n  Admin node     no\n") ||
+		!strings.Contains(output, "\n     laptop  client  -          node-abababababababababababababababab\n") ||
+		!strings.Contains(output, "SSH aliases on this node (after fleet apply)\n  None: this machine has no node description") {
 		test.Fatalf("text view: exit=%d stdout=%s", code, output)
+	}
+	if strings.Contains(output, "was signed") || !strings.Contains(diagnostics, "was signed") {
+		test.Fatalf("age warning must stay on stderr: stdout=%s stderr=%s", output, diagnostics)
 	}
 	if !reflect.DeepEqual(before, tree(test, home)) {
 		test.Fatal("fleet show changed files")

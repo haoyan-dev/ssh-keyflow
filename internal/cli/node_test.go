@@ -2,12 +2,14 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"ssh-keyflow/internal/app"
 	"ssh-keyflow/internal/state"
 )
 
@@ -43,6 +45,57 @@ func TestNodeShowJSONBeforeSetIsNullAndReadOnly(test *testing.T) {
 	home := test.TempDir()
 	code, output, diagnostics := run(test, home, "node", "show", "--json")
 	if code != 0 || output != "{\"node\":null,\"is_admin\":false}\n" || diagnostics != "" {
+		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
+	}
+	assertEmptyHome(test, home)
+}
+
+// node show prints sections with the no-remote note on stdout; --json keeps
+// its exact form; neither writes.
+func TestNodeShowTextAndJSON(test *testing.T) {
+	home := fixture(test)
+	path := filepath.Join(state.Directory(home), "state.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var document state.State
+	if err := json.Unmarshal(data, &document); err != nil {
+		test.Fatal(err)
+	}
+	id := "node-" + strings.Repeat("ab", 16)
+	document.Node = &state.Node{ID: id, Name: "laptop", Roles: []string{"client"}, ClientKeyIDs: []string{"key-known"}, UpdatedAt: "2026-12-01T00:00:00Z"}
+	if data, err = json.Marshal(document); err != nil {
+		test.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	public, err := app.PublicKey(home, "known")
+	if err != nil {
+		test.Fatal(err)
+	}
+	before := tree(test, home)
+	code, output, diagnostics := run(test, home, "node", "show", "--json")
+	if want := `{"node":{"id":"` + id + `","name":"laptop","roles":["client"],"client_keys":["` + public + `"]},"is_admin":false}` + "\n"; code != 0 || output != want || diagnostics != "" {
+		test.Fatalf("exit=%d stdout=%q want=%q stderr=%s", code, output, want, diagnostics)
+	}
+	code, output, diagnostics = run(test, home, "node", "show")
+	want := "Node\n  Name        laptop\n  ID          " + id + "\n  Roles       client\n  Admin node  no\n\n" +
+		"Client role\n  Client key  ssh-ed25519 " + document.Keys[0].Fingerprint + "\n\n" +
+		"Remote role\n  Not set: other nodes cannot connect to this node.\n  To accept connections: node update --roles client,remote --addresses <host>\n"
+	if code != 0 || output != want || diagnostics != "" {
+		test.Fatalf("exit=%d stdout=%s\nwant:\n%s\nstderr=%s", code, output, want, diagnostics)
+	}
+	if !reflect.DeepEqual(before, tree(test, home)) {
+		test.Fatal("node show changed files")
+	}
+}
+
+func TestNodeShowWithoutDescription(test *testing.T) {
+	home := test.TempDir()
+	code, output, diagnostics := run(test, home, "node", "show")
+	if code != 0 || output != "No node description yet.\nNext:\n  1. node set --name <name> --roles <roles>\n" || diagnostics != "" {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)
