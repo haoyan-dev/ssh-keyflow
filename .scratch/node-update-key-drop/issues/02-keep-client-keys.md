@@ -19,3 +19,6 @@ Implement the acceptance criteria in `../spec.md` on a `fix/` branch from
 - 2026-12-02: rechecks of `24bc1de` found all findings resolved and no
   blockers. Fixed their nits: the limit of the `--key` reproduction, the
   `--key` and unusable key tests, and a file path.
+- 2026-12-02: rechecks of `a76014b` found no blockers. Fixed: the missing
+  tests, the meaning of unusable, the only-saved-key wording and small
+  wording.
