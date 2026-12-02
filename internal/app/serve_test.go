@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -346,5 +347,155 @@ func TestFleetServeFinishesRunningRequestsWhenStopped(t *testing.T) {
 	}
 	if log := errs.String(); !strings.Contains(log, `GET "/roster.json" 200`) {
 		t.Fatalf("request in flight not logged before return:\n%s", log)
+	}
+}
+
+// startServe runs fleet serve for home on a loopback port and returns its
+// base URL, its stderr, and the channel ServeRoster's result arrives on.
+func startServe(t *testing.T, home string) (string, *lockedBuffer, chan error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	errs := &lockedBuffer{}
+	ready, done := make(chan net.Addr, 1), make(chan error, 1)
+	go func() {
+		done <- app.ServeRoster(ctx, app.ServeOptions{Home: home, Listen: "127.0.0.1:0", Output: io.Discard, Error: errs,
+			Ready: func(address net.Addr) { ready <- address }})
+	}()
+	t.Cleanup(cancel)
+	select {
+	case address := <-ready:
+		return "http://" + address.String() + "/", errs, done
+	case err := <-done:
+		t.Fatal("fleet serve ended:", err, errs)
+		return "", nil, nil
+	}
+}
+
+// lockedBuffer is a bytes.Buffer safe to read while fleet serve writes it.
+type lockedBuffer struct {
+	mutex  sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(data []byte) (int, error) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	return b.buffer.Write(data)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	return b.buffer.String()
+}
+
+// leaveFleet removes the fleet from home's state, as fleet leave does.
+func leaveFleet(t *testing.T, home string) {
+	t.Helper()
+	document := load(t, home)
+	document.Fleet = nil
+	saveFixture(t, home, document)
+}
+
+// After this node leaves its fleet, the next request gets 404 and fleet
+// serve stops with ErrLeftFleet (decided by the user, 2026-12-02), letting
+// a request in flight finish first.
+func TestFleetServeStopsWhenTheNodeLeavesItsFleet(t *testing.T) {
+	home := syncedHome(t, newSigner(t))
+	entered, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	app.SetBeforeServe(t, func() {
+		if held.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	})
+	url, errs, done := startServe(t, home)
+	inFlight := make(chan int, 1)
+	go func() {
+		response, err := http.Get(url + "roster.json.sig")
+		if err != nil {
+			inFlight <- 0
+			return
+		}
+		io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+		inFlight <- response.StatusCode
+	}()
+	<-entered
+
+	leaveFleet(t, home)
+	if status, _ := request(t, http.MethodGet, url+"roster.json"); status != http.StatusNotFound {
+		t.Fatalf("request after leaving: %d", status)
+	}
+	select {
+	case err := <-done:
+		close(release)
+		t.Fatal("fleet serve returned with a request in flight:", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	if status := <-inFlight; status == 0 {
+		t.Fatal("the request in flight did not complete")
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, app.ErrLeftFleet) || !strings.Contains(err.Error(), "left its fleet") {
+			t.Fatal("expected ErrLeftFleet, got", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("fleet serve did not stop after the node left its fleet")
+	}
+	log := errs.String()
+	for _, want := range []string{`GET "/roster.json" 404`, `GET "/roster.json.sig"`, "it left its fleet); stopping fleet serve"} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
+// Without any request, the periodic check stops an idle fleet serve too.
+func TestFleetServeStopsWhenIdleAfterLeaving(t *testing.T) {
+	app.SetServeCheckInterval(t, 20*time.Millisecond)
+	home := syncedHome(t, newSigner(t))
+	_, errs, done := startServe(t, home)
+	select {
+	case err := <-done:
+		t.Fatal("fleet serve stopped while in the fleet:", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	leaveFleet(t, home)
+	select {
+	case err := <-done:
+		if !errors.Is(err, app.ErrLeftFleet) {
+			t.Fatal("expected ErrLeftFleet, got", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("an idle fleet serve did not stop after the node left its fleet")
+	}
+	if !strings.Contains(errs.String(), "stopping fleet serve") {
+		t.Fatal(errs.String())
+	}
+}
+
+// A state that cannot be read gets 500 and fleet serve keeps serving.
+func TestFleetServeKeepsServingWhenStateIsUnreadable(t *testing.T) {
+	app.SetServeCheckInterval(t, 20*time.Millisecond)
+	home := syncedHome(t, newSigner(t))
+	url, _, done := startServe(t, home)
+	valid := read(t, statePath(home))
+	write(t, statePath(home), "{not json")
+	if status, _ := request(t, http.MethodGet, url+"roster.json"); status != http.StatusInternalServerError {
+		t.Fatalf("unreadable state: %d", status)
+	}
+	time.Sleep(100 * time.Millisecond) // several periodic checks
+	write(t, statePath(home), string(valid))
+	if status, body := request(t, http.MethodGet, url+"roster.json"); status != http.StatusOK || string(body) != load(t, home).Fleet.Accepted.Roster {
+		t.Fatalf("after the state is readable again: %d", status)
+	}
+	select {
+	case err := <-done:
+		t.Fatal("fleet serve stopped on an unreadable state:", err)
+	default:
 	}
 }

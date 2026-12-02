@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
@@ -124,6 +126,66 @@ func TestFleetServeDefaultListenAddress(test *testing.T) {
 		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)
+}
+
+// fleet serve exits 1 once this node leaves its fleet while it runs (the
+// user's decision, 2026-12-02).
+func TestFleetServeExitsOneAfterLeavingTheFleet(test *testing.T) {
+	home, _ := acceptedFleet(test)
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	address := free.Addr().String()
+	free.Close()
+	type result struct {
+		code                int
+		output, diagnostics string
+	}
+	finished := make(chan result, 1)
+	go func() {
+		code, output, diagnostics := run(test, home, "fleet", "serve", "--listen", address)
+		finished <- result{code, output, diagnostics}
+	}()
+	url := "http://" + address + "/roster.json"
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		response, err := http.Get(url)
+		if err == nil {
+			response.Body.Close()
+			break
+		}
+		select {
+		case done := <-finished:
+			test.Fatalf("fleet serve ended early: exit=%d stderr=%s", done.code, done.diagnostics)
+		default:
+		}
+		if time.Now().After(deadline) {
+			test.Fatal("fleet serve did not start:", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	document, err := state.Load(home)
+	if err != nil {
+		test.Fatal(err)
+	}
+	document.Fleet = nil
+	if err := state.WithLock(home, func(store *state.LockedStore) error { return store.Save(document) }); err != nil {
+		test.Fatal(err)
+	}
+	if response, err := http.Get(url); err != nil || response.StatusCode != http.StatusNotFound {
+		test.Fatal("request after leaving:", response, err)
+	} else {
+		response.Body.Close()
+	}
+	select {
+	case done := <-finished:
+		if done.code != 1 || !strings.Contains(done.diagnostics, "left its fleet") || strings.Contains(done.diagnostics, "Usage:") {
+			test.Fatalf("exit=%d stderr=%s", done.code, done.diagnostics)
+		}
+	case <-time.After(10 * time.Second):
+		test.Fatal("fleet serve did not exit after the node left its fleet")
+	}
 }
 
 // fleet serve needs no terminal and exits 1 without a roster or a free port.

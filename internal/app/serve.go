@@ -39,6 +39,9 @@ type ServeOptions struct {
 // request, so a newer accepted or signed version is served without a
 // restart. Only GET and HEAD of /roster.json, /roster.json.sig and
 // /fleet-root.pub are answered; other methods get 405 and other paths 404.
+// When a request or the periodic check finds that this node no longer has
+// an accepted roster (it left its fleet), it stops gracefully and returns
+// ErrLeftFleet; a state that cannot be read gets 500 and serving goes on.
 func ServeRoster(ctx context.Context, options ServeOptions) error {
 	if options.Home == "" {
 		return fmt.Errorf("Home is required")
@@ -68,8 +71,19 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 		return err
 	}
 	requestLog := &serveLog{writer: options.Error}
+	// serving ends on the caller's cancellation, or with ErrLeftFleet when a
+	// request or the idle check finds that this node left its fleet.
+	serving, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	var leaveOnce sync.Once
+	left := func() {
+		leaveOnce.Do(func() {
+			requestLog.line("%s", "this node no longer has an accepted roster (it left its fleet); stopping fleet serve")
+			end(ErrLeftFleet)
+		})
+	}
 	server := &http.Server{
-		Handler:           rosterHandler(options.Home, requestLog),
+		Handler:           rosterHandler(options.Home, requestLog, left),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -77,9 +91,11 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          log.New(requestLog, "", 0),
 	}
-	// On cancellation, let running requests finish (and log) before closing.
+	go checkStillInFleet(serving, options.Home, left)
+	// On cancellation or leaving, let running requests finish (and log)
+	// before closing.
 	stopped := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(serving, func() {
 		defer close(stopped)
 		shutdown, cancel := context.WithTimeout(context.Background(), serveShutdownTimeout)
 		defer cancel()
@@ -94,14 +110,50 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	// Only the cancellation above closes the server.
+	// Only the stop above closes the server.
 	<-stopped
+	if cause := context.Cause(serving); errors.Is(cause, ErrLeftFleet) {
+		return cause
+	}
 	return nil
 }
+
+// ErrLeftFleet ends fleet serve when this node no longer has an accepted
+// roster, such as after fleet leave (exit 1).
+var ErrLeftFleet = errors.New("this node no longer has an accepted roster (it left its fleet); fleet serve stopped")
 
 // serveShutdownTimeout bounds how long fleet serve waits for running requests
 // when it stops.
 const serveShutdownTimeout = 5 * time.Second
+
+// serveCheckInterval is how often fleet serve checks, without a request,
+// that this node still has an accepted roster; tests shorten it.
+var serveCheckInterval = 30 * time.Second
+
+// checkStillInFleet calls left once the state at home, read successfully,
+// has no accepted roster. A state that cannot be read is skipped, as a
+// request answers it with 500 and keeps serving.
+func checkStillInFleet(ctx context.Context, home string, left func()) {
+	ticker := time.NewTicker(serveCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if document, err := state.Load(home); err == nil && !hasAcceptedRoster(document) {
+				left()
+				return
+			}
+		}
+	}
+}
+
+// hasAcceptedRoster reports whether document pins a fleet with an accepted
+// roster; fleet leave removes both.
+func hasAcceptedRoster(document state.State) bool {
+	return document.Fleet != nil && document.Fleet.Accepted != nil
+}
 
 // serveLog writes one line per request or net/http message to the same
 // writer, each starting with the UTC time.
@@ -163,41 +215,51 @@ var serveContentTypes = map[string]string{
 var beforeServe = func() {}
 
 // rosterHandler answers GET and HEAD of the three files from the state at
-// home, logging one line per request.
-func rosterHandler(home string, requestLog *serveLog) http.Handler {
+// home, logging one line per request. A request that finds no accepted
+// roster is answered with 404 and then calls left.
+func rosterHandler(home string, requestLog *serveLog, left func()) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		beforeServe()
-		status := serveFile(home, writer, request)
+		status, gone := serveFile(home, writer, request)
 		requestLog.line("%s %s %q %d", request.RemoteAddr, request.Method, request.URL.Path, status)
+		if gone {
+			left()
+		}
 	})
 }
 
-// serveFile writes one response and returns its status.
-func serveFile(home string, writer http.ResponseWriter, request *http.Request) int {
+// serveFile writes one response and returns its status, and whether the
+// state it read has no accepted roster.
+func serveFile(home string, writer http.ResponseWriter, request *http.Request) (int, bool) {
 	header := writer.Header()
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Content-Type-Options", "nosniff")
 	if request.Method != http.MethodGet && request.Method != http.MethodHead {
 		header.Set("Allow", "GET, HEAD")
 		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-		return http.StatusMethodNotAllowed
+		return http.StatusMethodNotAllowed, false
 	}
 	name := strings.TrimPrefix(request.URL.Path, "/")
 	contentType, known := serveContentTypes[name]
 	if !known {
 		http.NotFound(writer, request)
-		return http.StatusNotFound
+		return http.StatusNotFound, false
 	}
 	document, err := state.Load(home)
 	if err != nil {
+		// A transient read failure: answer 500 and keep serving.
 		http.Error(writer, "cannot read this node's state", http.StatusInternalServerError)
-		return http.StatusInternalServerError
+		return http.StatusInternalServerError, false
+	}
+	if !hasAcceptedRoster(document) {
+		// The node left its fleet while serving; the caller stops.
+		http.NotFound(writer, request)
+		return http.StatusNotFound, true
 	}
 	files, _, err := fleetExportFiles(document, "serve")
 	if err != nil {
-		// The node left its fleet while serving.
-		http.NotFound(writer, request)
-		return http.StatusNotFound
+		http.Error(writer, "cannot export this node's roster", http.StatusInternalServerError)
+		return http.StatusInternalServerError, false
 	}
 	for _, file := range files {
 		if file.name == name {
@@ -207,9 +269,9 @@ func serveFile(home string, writer http.ResponseWriter, request *http.Request) i
 			if request.Method == http.MethodGet {
 				_, _ = writer.Write(file.data)
 			}
-			return http.StatusOK
+			return http.StatusOK, false
 		}
 	}
 	http.NotFound(writer, request)
-	return http.StatusNotFound
+	return http.StatusNotFound, false
 }

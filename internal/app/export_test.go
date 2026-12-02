@@ -31,6 +31,14 @@ func SetBeforeServe(t *testing.T, hook func()) {
 	t.Cleanup(func() { beforeServe = previous })
 }
 
+// SetServeCheckInterval shortens how often fleet serve checks for a roster
+// without a request, for one test.
+func SetServeCheckInterval(t *testing.T, interval time.Duration) {
+	previous := serveCheckInterval
+	serveCheckInterval = interval
+	t.Cleanup(func() { serveCheckInterval = previous })
+}
+
 // LogServeMessage passes message to fleet serve's request log as net/http
 // would, and returns what was written.
 func LogServeMessage(message string) string {
