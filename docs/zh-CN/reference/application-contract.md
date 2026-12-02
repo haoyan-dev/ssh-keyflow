@@ -33,6 +33,7 @@
 - v0.13.0 起的[机群同步第 5 阶段](#机群同步第-5-阶段v0130-起)加入 `fleet remove`（签署不含某节点的版本）、`fleet root add` / `fleet root retire`（签署增加或移除一个根的版本）、`fleet root use`（切换节点用于签名的根密钥）以及 `fleet accept --repin`（接受由未固定的根签名的名册）。不增加网络连接或 SSH 文件写入。
 - v0.14.0 起的[离开机群](#离开机群v0140-起)加入 `fleet leave`，从本节点的状态中删除机群，并把根密钥文件移到 `fleet/left-<机群 ID>-<UTC 时间>/`。不增加网络连接或 SSH 文件写入。
 - v0.15.0 起的[共同管理节点](#共同管理节点v0150-起)加入名册模式 3（带有发布 URL `publish_url` 和上一版本的 SHA-256 `previous_sha256`）以及设置发布 URL 的 `fleet publish-url set`。在有发布 URL 的机群中，管理节点的签名命令会在签名前以 `fleet sync` 的方式获取已发布的版本，`--offline` 可跳过这一步。`fleet sync` 也可在管理节点上使用，`fleet accept --supersede` 替换分叉的版本。不增加 SSH 文件写入。
+- v0.17.0 起的[局域网内分发](#局域网内分发v0170-起)加入 `fleet serve`（只在运行期间打开 TCP 端口，默认 7423，通过明文 HTTP 提供已接受的名册），`fleet sync` 也从 `http://` URL 获取。不增加 SSH 文件写入。
 
 正本：[現行機能の範囲（v0.11.0以降）](../../application-contract.md#現行機能の範囲v0110以降)（日语）
 
@@ -172,11 +173,11 @@
 ## 机群同步第 4 阶段（v0.13.0 起）
 
 - 本节适用于 v0.13.0 及更高版本，不属于 v0.12.0 及更早版本。设计决策见 [ADR 0009](../../adr/0009-static-roster-distribution.md)（日语），它更新了 ADR 0008 中的分发方式。管理节点把 `fleet export` 的 3 个文件放到任何通过 HTTPS 提供的位置，各节点用 `fleet sync` 获取并接受新版本。不包括中继服务器、自动应用、计划任务注册、吊销和密钥轮换，状态模式仍为 v4。
-- `fleet sync <https-url>`（可选 `--max-age <天数>`，默认 30，以及 `--dry-run`）从该目录 URL 获取 `roster.json`、`roster.json.sig` 和 `fleet-root.pub`。只接受绝对的 `https://` URL，缺少末尾的 `/` 时自动补上。其他协议、用户信息、查询或片段都是用法错误。URL 不保存到状态中。
+- `fleet sync <https-url>`（可选 `--max-age <天数>`，默认 30，以及 `--dry-run`）从该目录 URL 获取 `roster.json`、`roster.json.sig` 和 `fleet-root.pub`。只接受绝对的 `https://` URL，缺少末尾的 `/` 时自动补上。其他协议、用户信息、查询或片段都是用法错误。URL 不保存到状态中。v0.17.0 起也接受 `http://`（见[局域网内分发](#局域网内分发v0170-起)）。
 - 仅限已固定机群并接受过名册的节点。同步从不固定根：获取的根必须是已固定的根。未固定的节点（请先使用 `fleet join` 或 `fleet accept`）和持有根密钥的管理节点会在任何请求之前被拒绝。v0.15.0 起的版本不拒绝管理节点（见[共同管理节点](#共同管理节点v0150-起)）。
 - `fleet accept` 的所有检查都照常适用（已固定根的签名、规范形式、同一机群、拒绝回滚、同一版本同一字节、过旧警告）。新版本不经确认、不需终端即保存，并以 `Run fleet apply to write the roster to this node's SSH files.` 结束。再次获取已接受的版本时不写入并成功。`--dry-run` 只获取和验证。不写入任何 SSH 文件。
 - 退出码：0（已接受、无变化或 dry run）、1（获取失败、拒绝或其他失败；不保存任何内容）、2（用法）。过旧警告输出到 stderr，不改变退出码。
-- 每个文件用 GET 获取，必须返回状态 200。最多 5 次重定向，且都必须指向 `https://`。每个文件限时 30 秒，大小上限与 `fleet accept` 相同（名册 1 MiB）。代理遵循标准环境变量。获取的文件写入系统临时目录下的新目录，结束时删除。
+- 每个文件用 GET 获取，必须返回状态 200。最多 5 次重定向，且都必须指向 `https://`（v0.17.0 起的规则见[局域网内分发](#局域网内分发v0170-起)）。每个文件限时 30 秒，大小上限与 `fleet accept` 相同（名册 1 MiB）。代理遵循标准环境变量。获取的文件写入系统临时目录下的新目录，结束时删除。
 - 提供文件的一方无法伪造名册，但可以阻止更新（由 `--max-age` 警告检测），并能读取其内容（节点名、地址、公钥）。请逐字节提供 `fleet export` 的输出；经过转换或重新格式化的名册会被拒绝。
 
 正本：[フリート同期フェーズ4（v0.13.0以降）](../../application-contract.md#フリート同期フェーズ4v0130以降)（日语）
@@ -224,7 +225,7 @@
   - `fleet publish-url set <https-url>`（可选 `--dry-run` 和 `--offline`；管理节点）签署发布 URL 设为 `<https-url>` 的下一个版本。
   - `fleet accept --supersede <dir>`（选项与 `fleet accept` 相同）在有发布 URL 的机群中，经确认后接受从已接受版本分叉的名册，并替换该版本。
   - `fleet sign`、`fleet add <dir>`、`fleet remove`、`fleet approve`、`fleet root add`、`fleet root retire` 和 `fleet publish-url set` 接受可选的 `--offline`，它跳过[签名前的获取](#共同管理节点v0150-起)，并在 stderr 警告未检查已发布的版本、机群分叉时两个版本之一必须被替换。在没有发布 URL 的机群中不起作用。`fleet init` 没有 `--offline`。
-- `<https-url>` 与 `fleet sync` 相同，是存放 3 个文件的目录的绝对 URL：只接受 `https://`，缺少末尾的 `/` 时补上。其他协议、用户信息、查询、片段、非规范形式的 URL 以及超过 2048 字节的 URL 是用法错误。指定已设置的发布 URL 时作为执行失败拒绝。首次设置的版本的计划说明名册将成为模式 3、更早的 SSH KeyFlow 会以 `upgrade SSH KeyFlow` 拒绝它，因此须先升级所有节点；更改的计划显示新旧 URL。没有删除发布 URL 的命令。
+- `<https-url>` 与 `fleet sync` 相同，是存放 3 个文件的目录的绝对 URL：只接受 `https://`（与 v0.17.0 起的 `fleet sync` 不同，不接受 `http://`），缺少末尾的 `/` 时补上。其他协议、用户信息、查询、片段、非规范形式的 URL 以及超过 2048 字节的 URL 是用法错误。指定已设置的发布 URL 时作为执行失败拒绝。首次设置的版本的计划说明名册将成为模式 3、更早的 SSH KeyFlow 会以 `upgrade SSH KeyFlow` 拒绝它，因此须先升级所有节点；更改的计划显示新旧 URL。没有删除发布 URL 的命令。
 - `fleet show` 在 `Publish URL:` 行显示发布 URL。`fleet show --json` 把它作为名册对象中的 `publish_url`，不增加顶层字段。`fleet root use` 的计划说明 `fleet sync` 会接受其他管理节点的新版本。
 - 名册模式 3 在 `version` 与 `created_at` 之间增加 `previous_sha256`，在 `login_account` 与 `roots` 之间增加 `publish_url`。字段顺序为 `format`、`schema`、`fleet_id`、`version`、`previous_sha256`、`created_at`、`login_account`、`publish_url`、`roots`、`nodes`。`previous_sha256` 是该版本所基于的已接受名册的 SHA-256（64 位小写十六进制）：版本 1 没有，之后的版本必须有。`publish_url` 在模式 3 中必须有，须是符合上述 `<https-url>` 规则的规范形式（带末尾 `/`，不超过 2048 字节）。模式 3 中 `roots` 可选，规则与模式 2 相同。模式 1 和 2 没有这两个字段。其他格式和规范形式规则见[名册与文件](#名册与文件)。
 - 管理节点写入能表示内容的最低模式：有发布 URL 时为 3，否则有两个或更多根时为 2，其他情况为 1。本程序读取模式 1 至 3，遇到 4 或更高时提示升级。
@@ -252,6 +253,22 @@
 - 升级与回退的限制：v0.14.0 及更早版本以 `upgrade SSH KeyFlow` 拒绝模式 3 的名册。在 `fleet publish-url set` 之前，把所有节点升级到包含此功能的版本。节点接受模式 3 的名册后，v0.14.0 及更早版本无法读取其 `state.json`（会拒绝已接受的名册）。升级前把 `state.json` 备份到别处；降级需要该备份，备份之后的接受和签名不在恢复的状态中。没有发布 URL 的机群的名册和状态与 v0.14.0 相同。行为也相同，但管理节点上的 `fleet sync` 不再被拒绝，而是进行同步（见上面的管理节点的同步）。
 
 正本：[共同管理ノード（v0.15.0以降）](../../application-contract.md#共同管理ノードv0150以降)（日语）
+
+## 局域网内分发（v0.17.0 起）
+
+- 本节适用于 v0.17.0 及更高版本，不属于 v0.16.0 及更早版本。设计决策见 [ADR 0011](../../adr/0011-lan-roster-serving.md)（日语），它更新了 ADR 0009 中只用 HTTPS 分发的规定。已接受名册的节点用 `fleet serve` 通过明文 HTTP 提供 3 个文件，同一网络中的其他节点用 `fleet sync http://...` 获取。无需准备 HTTPS 位置即可免去手动复制。不包括服务注册、写入、认证和 TLS，状态模式仍为 v4，不增加 SSH 文件写入。
+- `fleet serve`（可选 `--listen <host:port>`，默认 `:7423`）可在任何已接受名册的节点（不限于管理节点）上运行，在前台提供已接受版本的 `roster.json`、`roster.json.sig` 和 `fleet-root.pub`，直到被中断。文件是 `fleet export` 写出的字节，每次请求都从状态读取，因此在 `fleet sign`、`fleet accept`、`fleet sync` 等之后，下一个请求无需重启即返回新版本。`fleet leave` 之后的请求返回 404。
+- 启动时向 stdout 输出所提供的版本、用于 `fleet sync` 的 URL（监听所有接口时，为本机除环回和链路本地以外的每个地址输出 `http://<地址>:<端口>/`）、在防火墙中允许该端口的提示，以及能访问该端口的人都能读取名册的说明。
+- 它不改变状态，因此不需要确认或终端，没有 `--dry-run` 和 JSON 输出。状态迁移的预告输出到 stderr。应用不注册服务；保持运行的方法见指南。
+- `fleet sync <url>` 除 `https://` 外也接受 `http://`，URL 规则相同（绝对 URL，不含用户信息、查询或片段，补上末尾的 `/`）。获取后的检查、不经确认接受、从不重新固定、不写 SSH 文件均不变。
+- `fleet publish-url set` 和[签名前的获取](#共同管理节点v0150-起)仍只接受 `https://`。`fleet serve` 是把名册送到节点的额外途径，不是发布位置。
+- 只有对 `/roster.json`、`/roster.json.sig` 和 `/fleet-root.pub` 的 `GET` 和 `HEAD` 返回状态 200。其他方法返回 405（`Allow: GET, HEAD`），其他路径返回 404。不提供列表、写入或其他状态。响应带有 `Cache-Control: no-store`。每个请求以一行记录到 stderr：UTC 时间、客户端地址、方法、路径和状态。
+- `fleet sync` 最多跟随 5 次重定向，每次都必须指向 `https://` 或 `http://`。获取 `https://` URL 时，一旦经过 `https://`，就拒绝重定向到 `http://`。
+- 由于是明文 HTTP，能访问该端口的人都能读取名册内容（节点名、地址、公钥），网络路径上也可以篡改或阻断。篡改会被签名检查拒绝；阻断和过旧的版本（包括非管理节点提供的落后版本）由 `--max-age` 警告检测。只在可信网络中使用。
+- 退出码：没有已接受的名册或无法监听（如端口被占用）时，`fleet serve` 在监听前以 1 退出，用法错误（多余参数、未知标志）为 2。用 Ctrl+C 等中断时按操作系统的默认方式结束，其退出码不属于契约。`fleet sync` 的退出码与第 4 阶段相同；v0.16.0 及更早版本把 `http://` URL 视为用法错误（2）。
+- 升级与回退：名册和状态格式不变。v0.16.0 及更早版本的节点仍可用 `fleet accept` 接受所提供的版本，但不能使用 `fleet sync http://`。回退后状态仍可使用。
+
+正本：[LAN内の配信（v0.17.0以降）](../../application-contract.md#lan内の配信v0170以降)（日语）
 
 ## 本地密钥的安全条件与保存
 

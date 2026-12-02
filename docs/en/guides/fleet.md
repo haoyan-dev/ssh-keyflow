@@ -176,6 +176,71 @@ A newer version is accepted without a prompt after the same checks as `fleet acc
 
 Roster updates arrive with a delay of up to this interval. A failed fetch or a rejection exits 1 and saves nothing. A roster older than `--max-age` (default 30 days) gives a warning on stderr, because publishing may have stopped.
 
+### Fetch from a node on the LAN (v0.17.0 and later)
+
+In v0.17.0 and later, instead of setting up an HTTPS location, a node that has accepted the roster (it need not be the admin node) can serve it directly to nodes on the same network. On the serving node, run:
+
+```sh
+ssh-keyflow fleet serve
+```
+
+It listens on TCP port 7423 on every interface and prints a URL for `fleet sync` for each address of this machine. `--listen 192.0.2.10:8080` changes the address and port. It runs in the foreground until interrupted (Ctrl+C) and logs one line per request to stderr. It serves only the three files of the accepted version and reads them from the state on each request, so no restart is needed when `fleet sign` or `fleet sync` changes the version. It exits 1 when no roster is accepted or the port is in use.
+
+On the other nodes, use a printed URL. To run it on a schedule, replace the URL in the examples above.
+
+```sh
+ssh-keyflow fleet sync http://192.0.2.10:7423/
+```
+
+- **Firewall**: on the serving node, allow incoming TCP 7423. On Linux (ufw), run `sudo ufw allow 7423/tcp`; on Windows, run `New-NetFirewallRule -DisplayName 'ssh-keyflow fleet serve' -Direction Inbound -Protocol TCP -LocalPort 7423 -Action Allow -Profile Private` in an administrator PowerShell. On macOS with the application firewall on, the first listen asks whether to allow incoming connections.
+- **What can be read**: this is plain HTTP, so anyone who can reach the port can read the roster's node names, addresses and public keys. The signature still rejects an altered roster, but use it only on a trusted network and do not expose it to the Internet.
+- **Stale versions**: a non-admin node serves the version it has accepted. If the serving node stops or falls behind, the `--max-age` warning shows it.
+- **What stays HTTPS**: the `fleet publish-url set` publish URL is `https://` only. In a fleet with a publish URL, `fleet serve` still works as an extra way to reach nodes.
+
+The app does not install a service. To keep it running, set up one of these:
+
+- Linux (systemd user service): save as `~/.config/systemd/user/ssh-keyflow-serve.service` and start it with `systemctl --user enable --now ssh-keyflow-serve`. To keep it running while you are logged out, run `loginctl enable-linger`.
+
+  ```ini
+  [Unit]
+  Description=SSH KeyFlow fleet serve
+
+  [Service]
+  ExecStart=/usr/local/bin/ssh-keyflow fleet serve
+  Restart=on-failure
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+- macOS (launchd): save as `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` and load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist`.
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-serve</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>serve</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+  </dict>
+  </plist>
+  ```
+
+- Windows (Task Scheduler, PowerShell): start at logon with no run-time limit.
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet serve'
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Action $action -Trigger $trigger -Settings $settings
+  ```
+
 ## 7. Back up and rotate the root key, and remove nodes (v0.13.0 and later)
 
 This step is phase 5, added in v0.13.0, and is not in v0.12.0 or earlier. Run the signing commands below on the admin node; like `fleet sign`, they ask for `yes` and the passphrase. `--dry-run` shows the plan only. Distribute each signed version as before with `fleet export`, and each node accepts it with `fleet accept` or `fleet sync`.

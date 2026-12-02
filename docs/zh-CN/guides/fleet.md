@@ -176,6 +176,71 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 
 名册更新最多延迟这一间隔。获取失败或被拒绝时退出码为 1，不保存任何内容。名册比 `--max-age`（默认 30 天）旧时，由于发布可能已停止，会在 stderr 输出警告。
 
+### 从局域网内的节点获取（v0.17.0 起）
+
+v0.17.0 起，无需准备 HTTPS 位置，已接受名册的节点（不必是管理节点）可以直接向同一网络中的节点提供名册。在提供名册的节点上运行：
+
+```sh
+ssh-keyflow fleet serve
+```
+
+它在所有接口的 TCP 端口 7423 上监听，并为本机的每个地址输出一个用于 `fleet sync` 的 URL。`--listen 192.0.2.10:8080` 可更改监听的地址和端口。它在前台运行直到被中断（Ctrl+C），每个请求在 stderr 记录一行。它只提供已接受版本的 3 个文件，并在每次请求时从状态读取，因此 `fleet sign` 或 `fleet sync` 更改版本后无需重启。没有已接受的名册或端口被占用时，以退出码 1 结束。
+
+在其他节点上使用输出的 URL。要定期运行，只需替换上面示例中的 URL。
+
+```sh
+ssh-keyflow fleet sync http://192.0.2.10:7423/
+```
+
+- **防火墙**：在提供名册的节点上允许入站 TCP 7423。Linux（ufw）运行 `sudo ufw allow 7423/tcp`；Windows 在管理员 PowerShell 中运行 `New-NetFirewallRule -DisplayName 'ssh-keyflow fleet serve' -Direction Inbound -Protocol TCP -LocalPort 7423 -Action Allow -Profile Private`。macOS 启用了应用程序防火墙时，首次监听会询问是否允许传入连接。
+- **可被读取的内容**：这是明文 HTTP，能访问该端口的任何人都能读取名册中的节点名、地址和公钥。签名仍会拒绝被篡改的名册，但请只在可信网络中使用，不要暴露到互联网。
+- **过旧的版本**：非管理节点提供的是它自己已接受的版本。提供名册的节点停止或落后时，`--max-age` 警告会显示出来。
+- **仍为 HTTPS 的部分**：`fleet publish-url set` 的发布 URL 只接受 `https://`。在有发布 URL 的机群中，`fleet serve` 仍可作为把名册送到节点的额外途径使用。
+
+应用不注册服务。要让它持续运行，设置以下之一：
+
+- Linux（systemd 用户服务）：保存为 `~/.config/systemd/user/ssh-keyflow-serve.service`，用 `systemctl --user enable --now ssh-keyflow-serve` 启动。要在未登录时也保持运行，执行 `loginctl enable-linger`。
+
+  ```ini
+  [Unit]
+  Description=SSH KeyFlow fleet serve
+
+  [Service]
+  ExecStart=/usr/local/bin/ssh-keyflow fleet serve
+  Restart=on-failure
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+- macOS（launchd）：保存为 `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist`，用 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` 加载。
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-serve</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>serve</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+  </dict>
+  </plist>
+  ```
+
+- Windows（任务计划程序，PowerShell）：在登录时启动，并取消运行时间上限。
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet serve'
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Action $action -Trigger $trigger -Settings $settings
+  ```
+
 ## 7. 备份和轮换根密钥，移除节点（v0.13.0 起）
 
 此步骤是 v0.13.0 起的第 5 阶段，v0.12.0 及更早版本中没有。以下签名命令在管理节点上运行，与 `fleet sign` 一样要求输入 `yes` 和密码短语。`--dry-run` 只显示计划。签名后的版本照常用 `fleet export` 分发，各节点用 `fleet accept` 或 `fleet sync` 接受。

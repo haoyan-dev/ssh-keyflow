@@ -176,6 +176,71 @@ ssh-keyflow fleet sync https://keys.example.net/fleet/
 
 名簿の更新が届くまでの遅れは、最大でこの間隔です。取得の失敗や拒否は終了コード1になり、何も保存しません。名簿が `--max-age`（既定30日）より古い場合は、配信が止まっている可能性があるため標準エラーに警告します。
 
+### LAN内のノードから取得する（v0.17.0以降）
+
+v0.17.0以降は、HTTPSの配信場所を用意する代わりに、名簿を受け入れたノード（管理ノードでなくてもかまいません）が同じネットワークのノードへ直接配信できます。配信するノードで実行します。
+
+```sh
+ssh-keyflow fleet serve
+```
+
+すべてのインターフェースのTCPポート7423で待ち受け、`fleet sync` に渡すURLをこのマシンのアドレスごとに表示します。`--listen 192.0.2.10:8080` のように待ち受けるアドレスとポートを変えられます。中断する（Ctrl+C）まで前面で動き、要求ごとに1行を標準エラーへ記録します。配信するのは受け入れ済みの版の3ファイルだけで、要求ごとに状態から読むため、`fleet sign` や `fleet sync` で版が変わっても再起動は要りません。名簿を受け入れていない場合や、ポートが使用中の場合は終了コード1で終わります。
+
+ほかのノードでは、表示されたURLを使います。定期的な実行は上の設定例のURLを置き換えるだけです。
+
+```sh
+ssh-keyflow fleet sync http://192.0.2.10:7423/
+```
+
+- **ファイアウォール**：配信するノードで、受信のTCP 7423を許可します。Linux（ufw）は `sudo ufw allow 7423/tcp`、Windowsは管理者のPowerShellで `New-NetFirewallRule -DisplayName 'ssh-keyflow fleet serve' -Direction Inbound -Protocol TCP -LocalPort 7423 -Action Allow -Profile Private` を実行します。macOSでアプリケーションファイアウォールが有効なら、初回の待ち受けで受信を許可するか尋ねられます。
+- **読めるもの**：平文のHTTPのため、ポートに届く相手は誰でも名簿のノード名・アドレス・公開鍵を読めます。署名があるため改ざんされた名簿は拒否されますが、信頼できるネットワークでだけ使い、インターネットへ公開しないでください。
+- **古い版**：管理ノードでないノードが配信する版は、そのノードが受け入れた版です。配信するノードが止まったり遅れたりした場合は、`--max-age` の警告で分かります。
+- **HTTPSのままのもの**：`fleet publish-url set` の公開先URLは `https://` だけです。公開先URLのあるフリートでも、`fleet serve` はノードへ届ける追加の経路として使えます。
+
+アプリはサービスとして登録しません。常に動かすには、次のどれかを設定します。
+
+- Linux（systemdのユーザーサービス）: `~/.config/systemd/user/ssh-keyflow-serve.service` に保存し、`systemctl --user enable --now ssh-keyflow-serve` で起動します。ログインしていない間も動かすには `loginctl enable-linger` を実行します。
+
+  ```ini
+  [Unit]
+  Description=SSH KeyFlow fleet serve
+
+  [Service]
+  ExecStart=/usr/local/bin/ssh-keyflow fleet serve
+  Restart=on-failure
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+- macOS（launchd）: `~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` に保存し、`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.example.ssh-keyflow-serve.plist` で読み込みます。
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0">
+  <dict>
+    <key>Label</key><string>net.example.ssh-keyflow-serve</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/usr/local/bin/ssh-keyflow</string>
+      <string>fleet</string><string>serve</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+  </dict>
+  </plist>
+  ```
+
+- Windows（タスクスケジューラー、PowerShell）: ログオン時に起動し、実行時間の上限をなくします。
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute (Get-Command ssh-keyflow).Source -Argument 'fleet serve'
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero)
+  Register-ScheduledTask -TaskName 'ssh-keyflow fleet serve' -Action $action -Trigger $trigger -Settings $settings
+  ```
+
 ## 7. ルート鍵を予備・更新し、ノードを除く（v0.13.0以降）
 
 この手順はv0.13.0以降のフェーズ5で、v0.12.0以前の版にはありません。以下の署名するコマンドは管理ノードで実行し、手順6の `fleet sync` と同じく `yes` とパスフレーズを求めます。`--dry-run` で計画だけを確認できます。署名した版は、これまでどおり `fleet export` で配り、各ノードが `fleet accept` か `fleet sync` で受け入れます。
