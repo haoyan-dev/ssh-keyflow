@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: none
 
 # 02: fleet join updates the entry of a node pinning the same fleet

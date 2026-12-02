@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: 02
 
 # 03: document fleet join as an update
