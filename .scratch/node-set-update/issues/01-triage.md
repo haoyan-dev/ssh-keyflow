@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: none
 
 # 01: decide how node set updates an existing description

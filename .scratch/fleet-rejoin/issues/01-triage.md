@@ -1,4 +1,4 @@
-Status: done
+Status: ready-for-human
 Blocked by: none
 
 # 01: decide the command shape and trust rules for updating a joined node
