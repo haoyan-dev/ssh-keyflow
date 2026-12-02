@@ -72,7 +72,7 @@ ssh-keyflow node export --out ./desk-node
 ssh-keyflow fleet add ./desk-node
 ```
 
-请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时，会并列显示新旧值，作为替换处理。
+请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时作为替换处理，计划以“旧值 -> 新值”的形式显示变化的字段。
 
 ## 4. 分发并接受名册
 
@@ -380,7 +380,7 @@ ssh-keyflow fleet root use ~/.ssh/ssh-keyflow/fleet/co-admin
 ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
 ```
 
-从该版本起，名册为模式 3 并带有发布 URL；`fleet show` 在 `Publish URL:` 行显示它。此后，每个管理节点都要先用 `fleet export` 把签署的版本放到该位置，再进行下一次签名。各节点的 `fleet sync` 也使用同一个 URL。
+从该版本起，名册为模式 3 并带有发布 URL；`fleet show` 在 Fleet 一节中显示它。此后，每个管理节点都要先用 `fleet export` 把签署的版本放到该位置，再进行下一次签名。各节点的 `fleet sync` 也使用同一个 URL。
 
 ### 通过 Git 发布
 

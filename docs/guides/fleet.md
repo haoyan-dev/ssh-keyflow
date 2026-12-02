@@ -72,7 +72,7 @@ ssh-keyflow node export --out ./desk-node
 ssh-keyflow fleet add ./desk-node
 ```
 
-表示された名前・役割・指紋を、追加する端末の `node show` と照合してから `yes` と入力してください。同じノードを再度追加すると、新旧の値を並べた置換になります。
+表示された名前・役割・指紋を、追加する端末の `node show` と照合してから `yes` と入力してください。同じノードを再度追加すると置換になり、計画は変わる項目を「旧の値 -> 新しい値」の形で示します。
 
 ## 4. 名簿を配って受け入れる
 
@@ -380,7 +380,7 @@ ssh-keyflow fleet root use ~/.ssh/ssh-keyflow/fleet/co-admin
 ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
 ```
 
-この版から名簿はスキーマ3になり、公開先URLを持ちます。`fleet show` は `Publish URL:` の行で表示します。以後、どの管理ノードも、署名した版を `fleet export` でこの場所へ置いてから、次の署名をします。各ノードの `fleet sync` にも同じURLを使います。
+この版から名簿はスキーマ3になり、公開先URLを持ちます。`fleet show` はFleetの節に表示します。以後、どの管理ノードも、署名した版を `fleet export` でこの場所へ置いてから、次の署名をします。各ノードの `fleet sync` にも同じURLを使います。
 
 ### Gitで公開する
 

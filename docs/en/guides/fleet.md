@@ -72,7 +72,7 @@ On the admin node, add it and sign the next version.
 ssh-keyflow fleet add ./desk-node
 ```
 
-Compare the name, roles and fingerprints shown with `node show` on the machine being added, then enter `yes`. Adding the same node again is a replacement that shows the old and new values side by side.
+Compare the name, roles and fingerprints shown with `node show` on the machine being added, then enter `yes`. Adding the same node again is a replacement, and the plan shows each changed field as `old -> new`.
 
 ## 4. Distribute and accept the roster
 
@@ -380,7 +380,7 @@ As in step 6, choose the HTTPS location for the roster and set it on an admin no
 ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
 ```
 
-From this version on the roster is schema 3 and carries the publish URL; `fleet show` prints it on a `Publish URL:` line. From then on, every admin node puts each version it signs at this location with `fleet export` before the next signing. Use the same URL for `fleet sync` on every node.
+From this version on the roster is schema 3 and carries the publish URL; `fleet show` shows it in its Fleet section. From then on, every admin node puts each version it signs at this location with `fleet export` before the next signing. Use the same URL for `fleet sync` on every node.
 
 ### Publish through Git
 

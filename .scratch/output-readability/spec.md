@@ -172,6 +172,29 @@ add output that these tickets convert.
   serve) ship in a separate release first, update the "v0.17.0以降" /
   "v0.17.0 and later" / "v0.17.0 起" markers during release preparation.
 
+## Release-note entry (for the next release preparation)
+
+Copy into the next release's notes under "Breaking changes and migration":
+
+- **Breaking change (text output):** the text output of `fleet show`,
+  `node show`, `keys list`, every plan shown before `yes` or with
+  `--dry-run`, and refusals with next steps has a new layout:
+  - titled sections with aligned `Label  value` lines;
+  - tables with a header row, and `(none)` when empty;
+  - `*` marking this node in `fleet show`, and a new "SSH aliases on this
+    node (after fleet apply)" section;
+  - `old -> new` for each changed field in a plan;
+  - refusals give the reason on the first line, then numbered steps under
+    `Next:`.
+
+  The contract has promised no text output since v0.17.0, so scripts that
+  parse text must use `--json` output and exit codes. JSON output, exit
+  codes, the stdout/stderr split, `--version`, `keys public` and the
+  confirmation word `yes` are unchanged.
+- **`fleet join` refusals from the admin node** now arrive with their
+  `Next:` steps. A joining node on v0.17.0 shows the same text inside its
+  older one-line message.
+
 ## Comments
 
 - 2026-12-02: PR #74 review. `--version` output joins the script-facing
