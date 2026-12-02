@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 func prompt(options Options, label string) (string, error) {
@@ -93,7 +94,12 @@ func importLocked(ctx context.Context, options Options, store *state.LockedStore
 	if err != nil || derivedIdentity != identity {
 		return fmt.Errorf("key pair fingerprint mismatch; no changes made")
 	}
-	if _, err := fmt.Fprintf(options.Output, "Import %q\nPublic: %s\nPrivate: %s\nFingerprint: %s\n", name, publicPath, privatePath, identity); err != nil {
+	plan := planText{summary: fmt.Sprintf("Import %q", name), sections: []textout.Section{{Title: "Key", Lines: textout.Fields(
+		textout.Field{Label: "Fingerprint", Value: identity},
+		textout.Field{Label: "Public", Value: publicPath},
+		textout.Field{Label: "Private", Value: privatePath},
+	)}}}
+	if err := plan.write(options.Output); err != nil {
 		return err
 	}
 	answer, err := prompt(options, "Type yes to import; source files stay in place:")

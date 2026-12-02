@@ -16,6 +16,7 @@ import (
 	"ssh-keyflow/internal/sshd"
 	"ssh-keyflow/internal/sshfiles"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // ApplySystem is what `fleet apply` reads about the platform and account.
@@ -74,28 +75,56 @@ func (plan applyPlan) describe(output io.Writer) error {
 			return err
 		}
 	}
-	var text strings.Builder
+	text := planText{}
 	switch {
 	case plan.remove && plan.settled():
-		text.WriteString("No fleet entries in SSH files; nothing to remove.\n")
+		text.summary = "No fleet entries in SSH files; nothing to remove."
 	case plan.remove:
-		text.WriteString("Remove every fleet entry fleet apply wrote to SSH files\n")
+		text.summary = fmt.Sprintf("Remove every fleet entry fleet apply wrote to SSH files (%d file(s))", len(plan.files))
 	case plan.settled():
-		fmt.Fprintf(&text, "SSH files already match roster version %d of fleet %s; nothing to do.\n", plan.version, plan.fleetID)
+		text.summary = fmt.Sprintf("SSH files already match roster version %d of fleet %s; nothing to do.", plan.version, plan.fleetID)
 	default:
-		fmt.Fprintf(&text, "Apply roster version %d of fleet %s to this node (roles %s)\n", plan.version, plan.fleetID, strings.Join(plan.roles, ","))
+		text.summary = fmt.Sprintf("Apply roster version %d of fleet %s to this node (roles %s, %d file(s))", plan.version, plan.fleetID, strings.Join(plan.roles, ","), len(plan.files))
 	}
-	for _, note := range plan.notes {
-		text.WriteString("Note: " + note + "\n")
+	if len(plan.notes) > 0 {
+		text.sections = append(text.sections, textout.Section{Title: "Notes", Lines: plan.notes})
+	}
+	if len(plan.files) > 0 {
+		rows := make([][]string, 0, len(plan.files))
+		for _, change := range plan.files {
+			rows = append(rows, []string{fileAction(change), change.Before.Path})
+		}
+		text.sections = append(text.sections, textout.Section{Title: "Files", Lines: textout.Table([]string{"Action", "File"}, rows...)})
 	}
 	for _, change := range plan.files {
-		text.WriteString(sshfiles.Diff(change))
+		text.sections = append(text.sections, textout.Section{Title: fileAction(change) + " " + change.Before.Path, Lines: diffLines(change)})
 	}
 	if !plan.settled() {
-		text.WriteString("Each replaced file's previous content is kept beside it in <file>" + sshfiles.BackupSuffix + ".\n")
+		text.closing = append(text.closing, "Each replaced file's previous content is kept beside it in <file>"+sshfiles.BackupSuffix+".")
 	}
-	_, err := io.WriteString(output, text.String())
-	return err
+	return text.write(output)
+}
+
+// fileAction names what fleet apply does to a file.
+func fileAction(change sshfiles.Change) string {
+	switch {
+	case change.Delete():
+		return "Delete"
+	case !change.Before.Exists:
+		return "Create"
+	}
+	return "Update"
+}
+
+// diffLines are the lines of a file's diff without its ---/+++ header, which
+// the section title replaces; the content, its line markers and the
+// no-line-ending indication are kept.
+func diffLines(change sshfiles.Change) []string {
+	lines := strings.Split(strings.TrimSuffix(sshfiles.Diff(change), "\n"), "\n")
+	if len(lines) >= 2 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ") {
+		lines = lines[2:]
+	}
+	return lines
 }
 
 func (plan applyPlan) apply(_ context.Context, options FleetOptions, _ *state.LockedStore, _ *state.State) error {

@@ -21,6 +21,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Minimum OpenSSH for fleet signing (roster-format 5).
@@ -557,22 +558,28 @@ func (plan initPlan) apply(ctx context.Context, options FleetOptions, store *sta
 }
 
 func (plan initPlan) describe(output io.Writer) error {
-	var text strings.Builder
+	text := planText{}
+	root := []textout.Field{{Label: "Private key", Value: plan.private + " (+ .pub)"}}
 	if plan.resume {
-		fmt.Fprintf(&text, "Finish fleet init: sign roster version 1 of fleet %s with the existing root key %s\n", plan.version1.FleetID, plan.rootFingerprint)
+		text.summary = fmt.Sprintf("Finish fleet init: sign roster version 1 of fleet %s with the existing root key %s", plan.version1.FleetID, plan.rootFingerprint)
+		root = append([]textout.Field{{Label: "Fingerprint", Value: plan.rootFingerprint}}, root...)
 	} else {
-		fmt.Fprintf(&text, "Create a new fleet: a fleet root key and roster version 1 (new fleet id)\n")
-		fmt.Fprintf(&text, "To join an existing fleet instead, run fleet join with that fleet's admin node.\n")
-		fmt.Fprintf(&text, "Root key: %s (+ .pub); state keeps only its path and fingerprint\n", plan.private)
+		text.summary = "Create a new fleet: a fleet root key and roster version 1 (new fleet id)"
+		root = append(root, textout.Field{Label: "State keeps", Value: "only its path and fingerprint"})
+		text.closing = append(text.closing, "To join an existing fleet instead, run fleet join with that fleet's admin node.",
+			"Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.")
 	}
-	fmt.Fprintf(&text, "ssh-keygen: %s\nCommon login account: %s\nRoster version 1 holds this node:\n", plan.keygen, plan.version1.LoginAccount)
-	describeRosterNode(&text, "  ", plan.version1.Nodes[0])
-	if !plan.resume {
-		text.WriteString("Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.\n")
+	text.sections = []textout.Section{
+		{Title: "Fleet root key", Lines: textout.Fields(root...)},
+		{Title: "Roster version 1", Lines: textout.Fields(
+			textout.Field{Label: "Common login account", Value: plan.version1.LoginAccount},
+			textout.Field{Label: "Nodes", Value: "1 (this node)"},
+			textout.Field{Label: "ssh-keygen", Value: plan.keygen.String()},
+		)},
+		nodeSection("This node", plan.version1.Nodes[0]),
 	}
-	text.WriteString("No SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, "No SSH file is written.")
+	return text.write(output)
 }
 
 // CheckLoginAccount checks `fleet init --login-account`; failure is a usage error.
@@ -744,27 +751,30 @@ func (plan signPlan) subject() string {
 	return "this node"
 }
 
-func (plan signPlan) describe(output io.Writer) error {
-	var text strings.Builder
-	fmt.Fprintf(&text, "Sign roster version %d of fleet %s (%d nodes)\nssh-keygen: %s\n", plan.next.Version, plan.next.FleetID, len(plan.next.Nodes), plan.keygen)
+func (plan signPlan) text() planText {
+	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%d nodes)", plan.next.Version, plan.next.FleetID, len(plan.next.Nodes))}
 	switch {
 	case plan.previous == nil:
-		fmt.Fprintf(&text, "Adds %s:\n", plan.subject())
-		describeRosterNode(&text, "  ", plan.node)
+		text.sections = append(text.sections, nodeSection("Adds "+plan.subject(), plan.node))
 	case reflect.DeepEqual(*plan.previous, plan.node):
-		fmt.Fprintf(&text, "The entry of %s is unchanged; signing refreshes created_at.\n", plan.subject())
+		text.sections = append(text.sections, nodeSection("Entry of "+plan.subject()+" (unchanged)", plan.node))
+		text.closing = append(text.closing, "The entry is unchanged; signing refreshes created_at.")
 	default:
-		fmt.Fprintf(&text, "Replaces the entry of %s:\n", plan.subject())
-		describeRosterNode(&text, "  was: ", *plan.previous)
-		describeRosterNode(&text, "  now: ", plan.node)
+		text.sections = append(text.sections, replacedNodeSection("Replaces the entry of "+plan.subject(), *plan.previous, plan.node))
 	}
+	text.sections = append(text.sections, signingSection(plan.keygen))
 	if plan.added {
-		fmt.Fprintf(&text, "Compare the name, roles and fingerprints with node show on %s before typing yes.\n", plan.node.Name)
+		text.closing = append(text.closing, fmt.Sprintf("Compare the name, roles and fingerprints with node show on %s before typing yes.", plan.node.Name))
 	}
-	text.WriteString(publishNote(plan.next))
-	text.WriteString("No SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, publishNote(plan.next), "No SSH file is written.")
+	return text
+}
+
+func (plan signPlan) describe(output io.Writer) error { return plan.text().write(output) }
+
+// signingSection names the ssh-keygen that signs.
+func signingSection(k keygen) textout.Section {
+	return textout.Section{Title: "Signing", Lines: textout.Fields(textout.Field{Label: "ssh-keygen", Value: k.String()})}
 }
 
 func (plan signPlan) label() string {

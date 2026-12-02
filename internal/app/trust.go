@@ -15,6 +15,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Fleet sync phase 5: the roster carries the fleet roots, pins follow each
@@ -99,18 +100,6 @@ func compareRoots(fleet *state.Fleet, set []string) (rootChange, error) {
 	return change, nil
 }
 
-func describeRootChange(text *strings.Builder, change rootChange) {
-	for _, key := range change.added {
-		fmt.Fprintf(text, "Pins root %s, listed by the roster.\n", key.Fingerprint)
-	}
-	for _, key := range change.removed {
-		fmt.Fprintf(text, "Unpins root %s, no longer listed by the roster.\n", key.Fingerprint)
-	}
-	if change.retiresKey {
-		text.WriteString("This node's signing key is retired: this node stops signing (run fleet root use with a listed root to sign again).\n")
-	}
-}
-
 // followRoots sets the pins of fleet to set, keeping pinned_at of existing
 // pins, and drops the signing key when its root is no longer pinned.
 func followRoots(fleet *state.Fleet, set []string, now string) error {
@@ -138,8 +127,10 @@ func followRoots(fleet *state.Fleet, set []string, now string) error {
 type rosterEdit struct {
 	next   roster.Roster
 	keygen keygen
-	// text describes the change; action completes the prompt.
-	text, action string
+	// sections and notes describe the change; action completes the prompt.
+	sections []textout.Section
+	notes    []string
+	action   string
 }
 
 // editChange plans a roster edit from the admin's current roster and the
@@ -173,13 +164,16 @@ func (options FleetOptions) planEdit(ctx context.Context, document state.State, 
 	return edit, nil
 }
 
-func (edit rosterEdit) describe(output io.Writer) error {
+func (edit rosterEdit) text() planText {
 	// A schema 1 roster has one root: the signing root.
 	roots := max(len(edit.next.Roots), 1)
-	_, err := fmt.Fprintf(output, "Sign roster version %d of fleet %s (%d nodes, %d roots)\nssh-keygen: %s\n%s%sNo SSH file is written.\n",
-		edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots, edit.keygen, edit.text, publishNote(edit.next))
-	return err
+	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%d nodes, %d roots)", edit.next.Version, edit.next.FleetID, len(edit.next.Nodes), roots)}
+	text.sections = append(slices.Clone(edit.sections), signingSection(edit.keygen))
+	text.closing = append(slices.Clone(edit.notes), publishNote(edit.next), "No SSH file is written.")
+	return text
 }
+
+func (edit rosterEdit) describe(output io.Writer) error { return edit.text().write(output) }
 
 func (edit rosterEdit) label() string {
 	return fmt.Sprintf("Type yes to %s and sign roster version %d:", edit.action, edit.next.Version)
@@ -214,11 +208,9 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 		}
 		next := current
 		next.Nodes = slices.Delete(slices.Clone(current.Nodes), index, index+1)
-		var text strings.Builder
-		text.WriteString("Removes node:\n")
-		describeRosterNode(&text, "  ", node)
-		text.WriteString("Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use fleet add.\n")
-		return rosterEdit{next: next, text: text.String(), action: "remove node " + node.Name}, nil
+		return rosterEdit{next: next, sections: []textout.Section{nodeSection("Removes node "+node.Name, node)},
+			notes:  []string{"Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use fleet add."},
+			action: "remove node " + node.Name}, nil
 	})
 }
 
@@ -238,9 +230,14 @@ func AddRoot(ctx context.Context, options FleetOptions) error {
 		case len(set) >= roster.MaxRoots:
 			return rosterEdit{}, fmt.Errorf("fleet %s already has %d roots, the most a roster lists; retire one first", current.FleetID, roster.MaxRoots)
 		}
-		text := fmt.Sprintf("Adds root %s. Every node that accepts this version pins it; this node keeps signing with root %s.\n"+
-			"Compare the fingerprint with ssh-keygen -lf on the machine that holds its private key before typing yes.\n", key.Fingerprint, signing.Fingerprint)
-		return rosterEdit{next: current.WithRoots(append(set, key.Text), signing.PublicKey), text: text, action: "add root " + key.Fingerprint}, nil
+		roots := textout.Section{Title: "Roots", Lines: textout.Fields(
+			textout.Field{Label: "Adds root", Value: key.Fingerprint},
+			textout.Field{Label: "Signing root", Value: signing.Fingerprint + " (unchanged; this node keeps signing with it)"},
+		)}
+		notes := []string{"Every node that accepts this version pins the added root.",
+			"Compare the fingerprint with ssh-keygen -lf on the machine that holds its private key before typing yes."}
+		return rosterEdit{next: current.WithRoots(append(set, key.Text), signing.PublicKey), sections: []textout.Section{roots}, notes: notes,
+			action: "add root " + key.Fingerprint}, nil
 	})
 }
 
@@ -259,8 +256,13 @@ func RetireRoot(ctx context.Context, options FleetOptions) error {
 		case options.Target == signing.Fingerprint:
 			return rosterEdit{}, fmt.Errorf("root %s signs on this node; run fleet root use with another root's private key first", signing.Fingerprint)
 		}
-		text := fmt.Sprintf("Retires root %s. Every node that accepts this version unpins it; a roster it signs is then rejected.\n", options.Target)
-		return rosterEdit{next: current.WithRoots(slices.Delete(set, index, index+1), signing.PublicKey), text: text, action: "retire root " + options.Target}, nil
+		roots := textout.Section{Title: "Roots", Lines: textout.Fields(
+			textout.Field{Label: "Retires root", Value: options.Target},
+			textout.Field{Label: "Signing root", Value: signing.Fingerprint + " (unchanged)"},
+		)}
+		notes := []string{"Every node that accepts this version unpins the retired root; a roster it signs is then rejected."}
+		return rosterEdit{next: current.WithRoots(slices.Delete(set, index, index+1), signing.PublicKey), sections: []textout.Section{roots}, notes: notes,
+			action: "retire root " + options.Target}, nil
 	})
 }
 
@@ -300,14 +302,15 @@ func SetPublishURL(ctx context.Context, options FleetOptions) error {
 		}
 		next := current
 		next.PublishURL = value
-		var text strings.Builder
-		if current.PublishURL == "" {
-			fmt.Fprintf(&text, "Sets the publish URL to %s. The roster becomes schema 3, which older SSH KeyFlow rejects with \"upgrade SSH KeyFlow\": upgrade every node first.\n", value)
-		} else {
-			fmt.Fprintf(&text, "Changes the publish URL from %s to %s.\n", current.PublishURL, value)
+		old := current.PublishURL
+		var notes []string
+		if old == "" {
+			old = textout.None
+			notes = append(notes, "The roster becomes schema 3, which older SSH KeyFlow rejects with \"upgrade SSH KeyFlow\": upgrade every node first.")
 		}
-		text.WriteString("From this version on, every signing command on an admin node first fetches the export published there, and each signed version must be published there with fleet export.\n")
-		return rosterEdit{next: next, text: text.String(), action: "set the publish URL"}, nil
+		notes = append(notes, "From this version on, every signing command on an admin node first fetches the export published there, and each signed version must be published there with fleet export.")
+		section := textout.Section{Title: "Publish URL", Lines: []string{textout.Change(old, value)}}
+		return rosterEdit{next: next, sections: []textout.Section{section}, notes: notes, action: "set the publish URL"}, nil
 	})
 }
 
@@ -403,22 +406,26 @@ func (options FleetOptions) planRootUse(ctx context.Context, document state.Stat
 func (plan rootUsePlan) settled() bool { return plan.same }
 
 func (plan rootUsePlan) describe(output io.Writer) error {
-	var text strings.Builder
 	if plan.same {
-		fmt.Fprintf(&text, "This node already signs fleet %s with root %s at %s; nothing to do.\n", plan.fleetID, plan.key.Fingerprint, plan.key.PrivatePath)
-		_, err := io.WriteString(output, text.String())
-		return err
+		return planText{summary: fmt.Sprintf("This node already signs fleet %s with root %s at %s; nothing to do.", plan.fleetID, plan.key.Fingerprint, plan.key.PrivatePath)}.write(output)
 	}
-	fmt.Fprintf(&text, "Sign fleet %s with root %s on this node\nPrivate key: %s (+ .pub), used in place; state keeps only its path and fingerprint\nssh-keygen: %s\n",
-		plan.fleetID, plan.key.Fingerprint, plan.key.PrivatePath, plan.keygen)
+	text := planText{summary: fmt.Sprintf("Sign fleet %s with root %s on this node", plan.fleetID, plan.key.Fingerprint)}
+	oldRoot, oldPath := textout.None, textout.None
 	if plan.previous != nil {
-		fmt.Fprintf(&text, "Replaces the signing key %s (%s); that root stays pinned until fleet root retire.\n", plan.previous.Fingerprint, plan.previous.PrivatePath)
+		oldRoot, oldPath = plan.previous.Fingerprint, plan.previous.PrivatePath+" (+ .pub)"
+		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until fleet root retire.", plan.previous.Fingerprint))
 	} else {
-		text.WriteString("This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key; fleet sync accepts other admin nodes' newer versions.\n")
+		text.closing = append(text.closing, "This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key; fleet sync accepts other admin nodes' newer versions.")
 	}
-	text.WriteString("Nothing is signed now; the next signing command asks for this key's passphrase. Only state.json changes; no SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.sections = []textout.Section{{Title: "Signing key", Lines: textout.Fields(
+		textout.Field{Label: "Root", Value: textout.Change(oldRoot, plan.key.Fingerprint)},
+		textout.Field{Label: "Private key", Value: textout.Change(oldPath, plan.key.PrivatePath+" (+ .pub)")},
+		textout.Field{Label: "ssh-keygen", Value: plan.keygen.String()},
+	)}}
+	text.closing = append(text.closing, "The key is used in place; state keeps only its path and fingerprint.",
+		"Nothing is signed now; the next signing command asks for this key's passphrase.",
+		"Only state.json changes; no SSH file is written.")
+	return text.write(output)
 }
 
 func (plan rootUsePlan) label() string {
