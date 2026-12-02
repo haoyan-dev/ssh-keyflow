@@ -43,7 +43,7 @@ ssh-keyflow node update --login-account deploy
 ssh-keyflow node update --login-account ""
 ```
 
-指定 `--roles` 或 `--addresses` 时整体替换列表。去掉角色时，该角色的字段也会去掉。`--sshd-config ""` 恢复为默认的 `sshd_config`，`--port 22` 恢复为默认端口。计划以 `旧 -> 新` 显示每个变化的字段；没有任何变化时不询问即结束。名册不会自动更改：在管理节点上运行 `fleet sign`；在其他节点上运行步骤 3 的 `node export`，再在管理节点上运行 `fleet add`。
+指定 `--roles` 或 `--addresses` 时整体替换列表。去掉角色时，该角色的字段也会去掉。`--sshd-config ""` 恢复为默认的 `sshd_config`，`--port 22` 恢复为默认端口。计划以 `旧 -> 新` 显示每个变化的字段；没有任何变化时不询问即结束。名册不会自动更改；保存后，输出会按本节点的类型提示做法。在管理节点上运行 `fleet sign`，分发新版本（步骤 4，或步骤 6 的 `fleet sync`），并在各节点上运行 `fleet apply`。在其他节点上，在管理节点上运行 `fleet approve`，在本节点上运行 `fleet join <管理节点>`（管理节点需为 v0.17.0 或更高版本）；或者按步骤 3 把 `node export` 的目录复制到管理节点，运行 `fleet add` 并分发新版本。其他节点在接受新版本并运行 `fleet apply` 后才会看到变化。不在机群中时不提示。
 
 ## 2. 在管理节点上创建机群
 

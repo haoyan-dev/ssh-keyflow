@@ -43,7 +43,7 @@ ssh-keyflow node update --login-account deploy
 ssh-keyflow node update --login-account ""
 ```
 
-A given `--roles` or `--addresses` replaces the whole list. Dropping a role also drops its fields. `--sshd-config ""` returns to the default `sshd_config`, and `--port 22` to the default port. The plan shows each changed field as `old -> new`; when nothing changes, it ends without asking. The roster does not change by itself: on the admin node run `fleet sign`; on another node run `node export` from step 3, then `fleet add` on the admin node.
+A given `--roles` or `--addresses` replaces the whole list. Dropping a role also drops its fields. `--sshd-config ""` returns to the default `sshd_config`, and `--port 22` to the default port. The plan shows each changed field as `old -> new`; when nothing changes, it ends without asking. The roster does not change by itself; after saving, the output names the path for this node. On the admin node, run `fleet sign`, distribute the new version (step 4, or `fleet sync` in step 6) and run `fleet apply` on the nodes. On another node, run `fleet approve` on the admin node and `fleet join <admin>` here (the admin node needs v0.17.0 or later), or copy the `node export` directory to the admin node as in step 3, run `fleet add` and distribute the new version. Other nodes see the change after accepting it and running `fleet apply`. Outside a fleet there is no reminder.
 
 ## 2. Create the fleet on the admin node
 
