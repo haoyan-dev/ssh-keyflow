@@ -19,3 +19,10 @@ for v0.16.0.
   targeted for v0.16.0 in the `fleet-co-admin` spec. Local Go, script and
   packaging checks passed on a clean worktree of `56faf02`; docs checks
   passed on the preparation tree.
+- 2026-12-02: separate standards and spec reviews of `4bad258`.
+  - Spec: the claims match `56faf02`; no blocking findings.
+  - Standards: two hard findings, both fixed: the refusal is now classified
+    explicitly as a breaking change to the exit code, and the notes say
+    ADR 0010 is Japanese only. Also fixed: member nodes keep the chain
+    record. Details are in the preparation record. Remaining: merge the
+    preparation PR after CI passes.

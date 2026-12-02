@@ -3341,13 +3341,14 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - No command, flag, JSON field, configuration or state schema changed
     (`git diff v0.15.0 56faf02` changes no `go.mod`, `go.sum`,
     `THIRD_PARTY_NOTICES.txt`, script, installer or workflow, and no file
-    under `internal/cli` or `internal/roster`). The one behaviour change is
-    the refusal above, where v0.15.0 continued with a notice or a warning.
+    under `internal/cli` or `internal/roster`). The refusal above is a
+    breaking change to the exit code: signing that v0.15.0 continued with a
+    notice or a warning (exit 0) now exits 1. The notes identify it under
+    "Breaking changes and migration".
   - Migration: none. Downgrading to v0.15.0 needs no restore; checks across
     versions accepted under v0.15.0 fall back to the warning.
 
-  In 0.x development a compatible feature or a behaviour change increments
-  MINOR and resets PATCH. This is not a 1.0.0 readiness decision.
+  In 0.x development a breaking change increments MINOR and resets PATCH. This is not a 1.0.0 readiness decision.
 - Full tested source: `56faf026ec1652c2cb81e6571fbd53c73905f360`, the
   integrated `main` after PR #70.
   - The Go, script and packaging checks ran on a clean detached worktree of
@@ -3402,6 +3403,24 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 - Reviews of the release content: PRs #67 and #69 each had separate
   standards and spec reviews before merging, with their resolved findings
   recorded in tickets 06 and 07 under `.scratch/fleet-co-admin/issues`.
+- Standards and spec reviews of this preparation (on `4bad258`, separate
+  contexts). The spec review confirmed the claims against `56faf02`: the
+  commands that fetch, the refusals and their exit code, the chain record's
+  limits, write order and removal by `fleet leave`, and the unchanged
+  dependencies, scripts, installers, workflows, `internal/cli` and
+  `internal/roster`. Fixed findings:
+  - the notes and this record classify the new refusal explicitly as a
+    breaking change to the exit code (exit 0 in v0.15.0, exit 1 now), with
+    the migration for scripts, instead of calling it only "the fix";
+  - the notes say ADR 0010 was updated in Japanese only, since ADRs are not
+    translated;
+  - the notes say member nodes in a fleet with a publish URL also keep the
+    chain record.
+
+  Not changed: no README line is added, because no command changes; the
+  known-limit wording repeats across the notes, this record and the tracker
+  spec, as in v0.15.0; the downgrade note stays cautious about checks
+  across versions accepted under v0.15.0.
 - Limits:
   - The older-version checks and the chain record ran with two admin nodes
     on temporary homes against a local TLS test server

@@ -19,10 +19,11 @@ Select v0.16.0. Since v0.15.0 an admin node checks an older published
 version against its own chain of versions through the new chain record
 `fleet-chain.json`, and refuses signing (exit 1) when that version is
 another admin node's. Signing that v0.15.0 continued with a notice or a
-warning is refused in that case. No command, flag, JSON field, configuration
+warning (exit 0) is refused in that case: a breaking change to the exit
+code, identified in the notes. No command, flag, JSON field, configuration
 or state schema changes; `state.json` stays v4 and v0.15.0 ignores the new
-file. In 0.x development a compatible feature or a behaviour change
-increments MINOR and resets PATCH. No 1.0.0 graduation is requested. Local
+file. In 0.x development a breaking change increments MINOR and resets
+PATCH. No 1.0.0 graduation is requested. Local
 and remote tags and releases were refreshed on 2026-12-02, and v0.16.0 was
 unused. Recheck immediately before tagging.
 

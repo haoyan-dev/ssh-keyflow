@@ -40,16 +40,20 @@ URL are unchanged.
   no longer link (another fleet's, a superseded fork's) are dropped.
   `fleet leave` removes the file. A missing, invalid or oversized record only
   narrows what can be compared, and it is never used to restore the state.
-- The documentation updates the contract, the fleet guide, the glossary
-  ("Chain record") and ADR 0010 in Japanese, English and Simplified Chinese.
+- The documentation updates the contract, the fleet guide and the glossary
+  ("Chain record") in Japanese, English and Simplified Chinese, and ADR 0010
+  (Japanese only).
 
 ## Breaking changes and migration
 
-- No command, flag, JSON field, configuration or state schema changes.
-  Signing on an admin node that v0.15.0 allowed with a notice or a warning
-  is now refused with exit code 1 when the older published version is
-  another admin node's. This is the fix, and it is why this release is a
-  MINOR bump. Fleets without a publish URL and member nodes are unaffected.
+- **Breaking change (exit code):** signing on an admin node that v0.15.0
+  allowed with a notice or a warning (exit code 0) is now refused with exit
+  code 1 when the older published version is another admin node's. Scripts
+  that sign on admin nodes must publish this node's version and redo the
+  other admin node's changes as the error says. No command, flag, JSON
+  field, configuration or state schema changes. Fleets without a publish URL
+  are unaffected. Member nodes' commands behave as before; in a fleet with a
+  publish URL they also keep the chain record.
 - **Upgrading:** no migration step. The record starts with the first save
   after the upgrade. Until it holds the versions in question, for example
   versions accepted with v0.15.0, an older published version gets the
