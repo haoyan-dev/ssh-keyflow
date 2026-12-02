@@ -83,9 +83,9 @@ func joined(values []string) string {
 	return strings.Join(values, ", ")
 }
 
-// rosterNodeFields are a roster node's fields in plan order. The ports,
+// planNodeFields are a roster node's fields in plan order. The ports,
 // addresses and login account of a node without the remote role are (none).
-func rosterNodeFields(node roster.Node) []planField {
+func planNodeFields(node roster.Node) []planField {
 	remote := slices.Contains(node.Roles, roster.RoleRemote)
 	var account, port []string
 	if remote {
@@ -126,12 +126,12 @@ func keyFingerprints(lines []string, host bool) []string {
 
 // nodeSection shows a roster node under title.
 func nodeSection(title string, node roster.Node) textout.Section {
-	return textout.Section{Title: title, Lines: shownFields(rosterNodeFields(node))}
+	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node))}
 }
 
 // replacedNodeSection shows the replacement of a roster node under title.
 func replacedNodeSection(title string, before, after roster.Node) textout.Section {
-	return textout.Section{Title: title, Lines: changedFields(rosterNodeFields(before), rosterNodeFields(after))}
+	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before), planNodeFields(after))}
 }
 
 // rosterChangeSections lists how the nodes of next differ from previous, one
