@@ -106,7 +106,7 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if file, err := roster.ParseNodeFile(read(t, filepath.Join(nodeDir, "node.json"))); err != nil || file.Node.Name != "desk" {
 		t.Fatal("node.json:", file, err)
 	}
-	if !strings.Contains(exported.String(), "Client key: ssh-ed25519 SHA256:") || !strings.Contains(exported.String(), "fleet add") {
+	if !strings.Contains(exported.String(), "\n  Client keys  ssh-ed25519 SHA256:") || !strings.Contains(exported.String(), "ssh-keyflow fleet add <dir>") {
 		t.Fatal("node export output:", exported.String())
 	}
 
@@ -119,19 +119,16 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	deskID := load(t, member).Node.ID
 	addPlan := planLines(
 		`Adds node desk`,
-		`  Name           desk`,
-		`  ID             `+deskID,
-		`  Roles          client`,
-		`  Addresses      (none)`,
-		`  Port           (none)`,
-		`  Login account  (none)`,
-		`  Client keys    ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
-		`  Host keys      (none)`,
+		`  Name         desk`,
+		`  ID           `+deskID,
+		`  Roles        client`,
+		`  Client keys  ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
+		`  Host keys    (none)`,
 		``,
 		`Signing`,
 		`  ssh-keygen  <ssh-keygen>`,
 		``,
-		`Compare the name, roles and fingerprints with node show on desk before typing yes.`,
+		`Compare the name, roles and fingerprints with ssh-keyflow node show on desk before typing yes.`,
 		`No SSH file is written.`,
 		`Dry run: no changes made.`,
 	)
@@ -394,7 +391,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	member := tempHome(t)
 	options, _, _ = fleetOptions(member, runner, true)
 	options.Dir = nodeDir(t, desk)
-	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. on the admin node: ssh-keyflow fleet init" {
+	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. on the admin node: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal("fleet add without a fleet:", err)
 	}
 }

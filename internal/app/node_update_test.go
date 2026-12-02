@@ -154,7 +154,7 @@ func TestNodeUpdateDroppingARoleDropsItsFields(t *testing.T) {
 	if _, err := setNode(t, home, full, true); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !hasField(out, "Client key", "\"laptop-key\"") {
+	if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil || !hasField(out, "Client keys", "\"laptop-key\"") {
 		t.Fatal(out, err)
 	}
 	if node := load(t, home).Node; node.ClientKeyIDs != nil || node.Port != 2222 || node.LoginAccount != "deploy" || node.HostKeys[0] != hostKeyFixture {
@@ -275,7 +275,7 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	text, err := updateNode(t, admin, app.NodeUpdate{Name: strPtr("laptop2")}, true)
-	if err != nil || !strings.Contains(text, "The roster is not changed.\nNext:\n  1. ssh-keyflow fleet sign\n") || !strings.Contains(text, "fleet apply") ||
+	if err != nil || !strings.Contains(text, "The roster is not changed.\nNext:\n  1. here: ssh-keyflow fleet sign\n") || !strings.Contains(text, "fleet apply") ||
 		strings.Contains(text, "fleet approve") || strings.Contains(text, "node export") {
 		t.Fatal(text, err)
 	}
@@ -288,8 +288,8 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 	text, err = updateNode(t, member, app.NodeUpdate{Name: strPtr("desk2")}, true)
 	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.\nNext:\n"+
 		"  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)\n"+
-		"  3. or, instead of 1 and 2, here: ssh-keyflow node export --out <dir>\n"+
-		"  4. on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>, then distribute the new roster\n") ||
+		"  3. or, without fleet approve, here: ssh-keyflow node export --out <dir>\n"+
+		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n") ||
 		strings.Contains(text, "fleet sign") {
 		t.Fatal(text, err)
 	}

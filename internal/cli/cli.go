@@ -186,8 +186,7 @@ func terminal(input io.Reader) bool {
 
 // errNoConfirmationTerminal refuses a change whose confirmation no terminal can give.
 var errNoConfirmationTerminal = textout.Refuse("this operation requires a real terminal for explicit confirmation",
-	"rerun it in a real terminal",
-	"or rerun it with --dry-run, which needs no terminal")
+	"rerun it in a real terminal (or with --dry-run, which needs no terminal)")
 
 // requireConfirmationTerminal is the RequireTerminal hook of a command that
 // asks for a terminal only once a change needs a prompt.

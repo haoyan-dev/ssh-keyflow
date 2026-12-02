@@ -161,7 +161,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	if out, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = url }), app.SetPublishURL); err != nil ||
-		!strings.Contains(out, "After signing, publish this version at "+url+" with fleet export") {
+		!strings.Contains(out, "After signing, publish this version at "+url+" with ssh-keyflow fleet export") {
 		t.Fatal(err, out)
 	}
 	if requests.Load() != 0 {
@@ -311,7 +311,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		"\nOnly in this node's version 8: node third (added here, or removed by the other admin node)\n",
 		"\nOnly in this node's version 8: node phone (added here, or removed by the other admin node)\n",
 		"\nOnly in version 9: node spare (removed here, or added by the other admin node)\n",
-		"Redo the changes this node made with fleet add or fleet remove after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
+		"Redo the changes this node made with ssh-keyflow fleet add or ssh-keyflow fleet remove after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("A's supersede lacks %q: %v\n%s", want, err, out)
 		}
@@ -492,10 +492,10 @@ func TestCoAdminRefusesAnOlderPublishedForkTwoBehind(t *testing.T) {
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 7",
 		"is not the version 5 that version 7 descends from", "the fleet forked; rejected",
 		"accept this node's version 7 without a fork error", "because it is two or more ahead; nothing was changed\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
-			"  2. redo the other admin node's changes: ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id>\n",
-		"Nodes that differ between this node's version 7 and version 5; after publishing, redo the changes the other admin node made with fleet add or fleet remove:\n",
-		"Only in this node's version (added here, or removed by the other admin node):\n", "\n    spare ", "\n    third ", "\n    fourth ",
-		"Only in version 5 (removed here, or added by the other admin node):\n    phone "} {
+			"  2. then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)\n",
+		"<node-name-or-id>)\n\nOnly in this node's version 7: node spare (added here, or removed by the other admin node)\n  Name         spare\n",
+		"\nOnly in this node's version 7: node third (", "\nOnly in this node's version 7: node fourth (",
+		"\nOnly in version 5: node phone (removed here, or added by the other admin node)\n  Name         phone\n"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}

@@ -87,7 +87,7 @@ func TestFleetJoinAndApproveEndToEnd(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	for _, want := range []string{"One-time code: 4821-9067-3315", "\nAdds node desk\n", "Compare the name, roles and fingerprints with node show on desk",
+	for _, want := range []string{"One-time code: 4821-9067-3315", "\nAdds node desk\n", "Compare the name, roles and fingerprints with ssh-keyflow node show on desk",
 		"Authenticated connection from 127.0.0.1:", "Signed and accepted roster version 2", "The new node accepted roster version 2."} {
 		if !strings.Contains(result.approveOut, want) {
 			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
@@ -341,8 +341,8 @@ func TestFleetJoinUpdateRefusals(t *testing.T) {
 	result = joinSession(t, admin, runner, true, member, joinCode, true)
 	if result.joinErr == nil || !strings.Contains(result.joinErr.Error(), "the admin node signed roster version 4, but fleet join never accepts a version that needs fleet accept --repin") ||
 		!strings.Contains(result.joinErr.Error(), "not a pinned root") || !strings.HasSuffix(result.joinErr.Error(), "; rejected; nothing was changed\nNext:\n  1. get the files, on the admin node: ssh-keyflow fleet export --out <dir>\n"+
-		"  2. if the admin node added this root in a version this node missed, compare the fingerprint there: ssh-keyflow fleet show\n"+
-		"  3. ssh-keyflow fleet accept --repin <dir>") ||
+		"  2. if the admin node added this root in a version this node missed, compare its fingerprint on the admin node: ssh-keyflow fleet show\n"+
+		"  3. then, here: ssh-keyflow fleet accept --repin <dir>") ||
 		!strings.Contains(result.approveOut, "the new node did not accept it") {
 		t.Fatal(result.approveErr, result.joinErr, result.approveOut)
 	}
@@ -386,7 +386,7 @@ func TestFleetJoinUpdateRefusesAFork(t *testing.T) {
 	if result.approveErr != nil || result.joinErr == nil ||
 		!strings.Contains(result.joinErr.Error(), "the admin node signed roster version 4, but fleet join never accepts a version that needs fleet accept --supersede") ||
 		!strings.Contains(result.joinErr.Error(), "the fleet forked") ||
-		!strings.Contains(result.joinErr.Error(), "(or download roster.json, roster.json.sig and fleet-root.pub from "+url+" into <dir> once it is published)\n  2. to replace this node's version with it: ssh-keyflow fleet accept --supersede <dir>") {
+		!strings.Contains(result.joinErr.Error(), "(or download roster.json, roster.json.sig and fleet-root.pub from "+url+" into <dir> once it is published)\n  2. to replace this node's version with it, here: ssh-keyflow fleet accept --supersede <dir>") {
 		t.Fatal(result.approveErr, result.joinErr, result.approveOut)
 	}
 	unchanged(t, member, before, "a join that needs --supersede")

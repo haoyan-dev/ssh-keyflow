@@ -163,15 +163,18 @@ func checkOlderPublished(home string, published roster.Roster, digest string, ac
 	if err != nil {
 		return "", fmt.Errorf("accepted roster: %w; nothing was changed", err)
 	}
-	var text strings.Builder
-	describeLost(&text, mine, published, "after publishing, redo the changes the other admin node made with fleet add or fleet remove")
+	differences := lostSections(mine, published)
+	if mine.LoginAccount != published.LoginAccount {
+		differences = append(differences, textout.Section{Title: "Common login account",
+			Lines: []string{textout.Change(mine.LoginAccount, published.LoginAccount)}})
+	}
 	return "", &textout.Refusal{
 		Reason: fmt.Sprintf("%s Nodes on the published version accept this node's version %d without a fork error, because it is two or more ahead; nothing was changed", fork, accepted.Version),
 		Steps: []string{
 			"publish it there: ssh-keyflow fleet export --out <dir>",
-			"redo the other admin node's changes: ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id>",
+			"then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)",
 		},
-		Detail: strings.TrimSuffix(text.String(), "\n"),
+		Detail: "\n" + strings.TrimSuffix(textout.Sections(differences...), "\n"),
 	}
 }
 
@@ -233,5 +236,5 @@ func publishNote(next roster.Roster) string {
 	if !next.Chained() {
 		return ""
 	}
-	return fmt.Sprintf("After signing, publish this version at %s with fleet export before any admin node signs again.", next.PublishURL)
+	return fmt.Sprintf("After signing, publish this version at %s with ssh-keyflow fleet export before any admin node signs again.", next.PublishURL)
 }

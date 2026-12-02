@@ -83,8 +83,8 @@ func TestNodeShowTextAndJSON(test *testing.T) {
 	}
 	code, output, diagnostics = run(test, home, "node", "show")
 	want := "Node\n  Name        laptop\n  ID          " + id + "\n  Roles       client\n  Admin node  no\n\n" +
-		"Client role\n  Client key  ssh-ed25519 " + document.Keys[0].Fingerprint + "\n\n" +
-		"Remote role\n  Not set: other nodes cannot connect to this node.\n  To accept connections: node update --roles client,remote --addresses <host>\n"
+		"Client role\n  Client keys  ssh-ed25519 " + document.Keys[0].Fingerprint + "\n\n" +
+		"Remote role\n  Not set: other nodes cannot connect to this node.\n  to accept connections: ssh-keyflow node update --roles client,remote --addresses <host>\n"
 	if code != 0 || output != want || diagnostics != "" {
 		test.Fatalf("exit=%d stdout=%s\nwant:\n%s\nstderr=%s", code, output, want, diagnostics)
 	}
@@ -96,7 +96,7 @@ func TestNodeShowTextAndJSON(test *testing.T) {
 func TestNodeShowWithoutDescription(test *testing.T) {
 	home := test.TempDir()
 	code, output, diagnostics := run(test, home, "node", "show")
-	if code != 0 || output != "No node description yet.\nNext:\n  1. node set --name <name> --roles <roles>\n" || diagnostics != "" {
+	if code != 0 || output != "No node description yet.\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>\n" || diagnostics != "" {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)
@@ -114,7 +114,7 @@ func TestNodeSetDryRunNeedsNoTerminalAndWritesNothing(test *testing.T) {
 	}
 	before := tree(test, home)
 	code, output, diagnostics := run(test, home, "node", "set", "--name", "laptop", "--roles", "client", "--key", "known", "--dry-run")
-	if code != 0 || !strings.Contains(output, "Dry run: no changes made.") || !regexp.MustCompile(`(?m)^  Client key +"known" \[key-known\] SHA256:`).MatchString(output) {
+	if code != 0 || !strings.Contains(output, "Dry run: no changes made.") || !regexp.MustCompile(`(?m)^  Client keys +"known" \[key-known\] SHA256:`).MatchString(output) {
 		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
 	if !strings.Contains(diagnostics, "schema v3") || strings.Contains(output, "schema v3") {
@@ -122,5 +122,40 @@ func TestNodeSetDryRunNeedsNoTerminalAndWritesNothing(test *testing.T) {
 	}
 	if !reflect.DeepEqual(before, tree(test, home)) {
 		test.Fatal("dry run changed files")
+	}
+}
+
+// node show --json is exactly the node in roster form and is_admin, byte for
+// byte, also for a remote node in a fleet: the text view's common account
+// never reaches it.
+func TestNodeShowRemoteJSONIsByteForByte(test *testing.T) {
+	home, _ := acceptedFleet(test)
+	path := filepath.Join(state.Directory(home), "state.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var document state.State
+	if err := json.Unmarshal(data, &document); err != nil {
+		test.Fatal(err)
+	}
+	const host = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+	id := "node-" + strings.Repeat("ef", 16)
+	document.Node = &state.Node{ID: id, Name: "vps", Roles: []string{"remote"}, Addresses: []string{"203.0.113.5", "vps.example.com"}, Port: 2222,
+		HostKeys: []string{host}, SSHDConfig: filepath.Join(home, "sshd_config"), UpdatedAt: "2026-12-01T00:00:00Z"}
+	if data, err = json.Marshal(document); err != nil {
+		test.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	code, output, diagnostics := run(test, home, "node", "show", "--json")
+	want := `{"node":{"id":"` + id + `","name":"vps","roles":["remote"],"addresses":["203.0.113.5","vps.example.com"],"port":2222,"host_keys":["` + host + `"]},"is_admin":false}` + "\n"
+	if code != 0 || output != want || diagnostics != "" {
+		test.Fatalf("node show --json changed: exit=%d\n%s\nwant:\n%s\nstderr=%s", code, output, want, diagnostics)
+	}
+	code, output, _ = run(test, home, "node", "show")
+	if code != 0 || !strings.Contains(output, "\n  Addresses      203.0.113.5, vps.example.com\n  Port           2222\n  Login account  admin (the fleet's common account)\n  Host keys      ssh-ed25519 SHA256:") {
+		test.Fatalf("node show: exit=%d\n%s", code, output)
 	}
 }

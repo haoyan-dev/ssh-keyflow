@@ -144,7 +144,7 @@ func TestFleetLeaveOneNodeAdminMovesTheRootKey(t *testing.T) {
 	initOptions, initOut, _ := fleetOptions(home, fakeRunner{t, "OpenSSH_9.6p1"}, false)
 	initOptions.DryRun = true
 	if err := app.InitFleet(context.Background(), initOptions); err != nil || !strings.Contains(initOut.String(), "Create a new fleet") ||
-		!strings.Contains(initOut.String(), "To join an existing fleet instead, run fleet join") {
+		!strings.Contains(initOut.String(), "To join an existing fleet instead, run ssh-keyflow fleet join") {
 		t.Fatal("fleet init after leave:", err, initOut)
 	}
 	join, _, _ := fleetOptions(home, nil, true)
@@ -186,7 +186,7 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	// should drop this node from the roster.
 	home = leaveFixture(t, true, true, true, "")
 	if out, err := leave(t, home, true, false, false); err != nil || strings.Contains(out, "can no longer be signed") ||
-		!strings.Contains(out, "run fleet remove laptop on a node that can still sign the fleet") ||
+		!strings.Contains(out, "run ssh-keyflow fleet remove laptop on a node that can still sign the fleet") ||
 		!strings.Contains(out, "Run fleet remove laptop on a node that can still sign the fleet.") {
 		t.Fatal("admin with a second root:", err, out)
 	}
@@ -241,7 +241,7 @@ func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
 func TestFleetLeaveMemberRemindsTheAdmin(t *testing.T) {
 	home := leaveFixture(t, true, false, false, "")
 	out, err := leave(t, home, true, false, false)
-	if err != nil || !strings.Contains(out, "run fleet remove laptop on the admin node") || strings.Contains(out, "Moves root key") {
+	if err != nil || !strings.Contains(out, "run ssh-keyflow fleet remove laptop on the admin node") || strings.Contains(out, "Moves root key") {
 		t.Fatal(err, out)
 	}
 	if load(t, home).Fleet != nil || fleetEntries(t, home) != nil {
@@ -262,7 +262,7 @@ func TestFleetLeaveRefusesWhileApplyOutputIsPresent(t *testing.T) {
 		files[path] = read(t, path)
 	}
 	for _, dryRun := range []bool{true, false} {
-		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.HasSuffix(err.Error(), "; nothing was saved\nNext:\n  1. ssh-keyflow fleet apply --remove\n  2. ssh-keyflow fleet leave") {
+		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.HasSuffix(err.Error(), "; nothing was saved\nNext:\n  1. ssh-keyflow fleet apply --remove\n  2. then: ssh-keyflow fleet leave") {
 			t.Fatal("leave with applied files:", err, out)
 		}
 		unchanged(t, home, before, "a refused leave")

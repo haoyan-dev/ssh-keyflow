@@ -83,55 +83,41 @@ func joined(values []string) string {
 	return strings.Join(values, ", ")
 }
 
-// planNodeFields are a roster node's fields in plan order. The ports,
-// addresses and login account of a node without the remote role are (none).
-func planNodeFields(node roster.Node) []planField {
-	remote := slices.Contains(node.Roles, roster.RoleRemote)
-	var account, port []string
-	if remote {
-		shown := roster.DefaultPort
-		if node.Port != 0 {
-			shown = node.Port
-		}
-		port = []string{fmt.Sprint(shown)}
-		account = []string{"(the fleet's common account)"}
-	}
-	if node.LoginAccount != "" {
-		account = []string{node.LoginAccount}
-	}
-	return []planField{
+// planNodeFields are a roster node's fields in plan order. The addresses,
+// port and login account are listed only when remote is set: a plan sets it
+// when the node, or the node it replaces, has the remote role. They are
+// (none) for a node without the role.
+func planNodeFields(node roster.Node, remote bool) []planField {
+	fields := []planField{
 		{"Name", []string{node.Name}},
 		{"ID", []string{node.ID}},
 		{"Roles", []string{strings.Join(node.Roles, ",")}},
-		{"Addresses", node.Addresses},
-		{"Port", port},
-		{"Login account", account},
-		{"Client keys", keyFingerprints(node.ClientKeys, false)},
-		{"Host keys", keyFingerprints(node.HostKeys, true)},
 	}
-}
-
-// keyFingerprints shows public key lines as type and full fingerprint.
-func keyFingerprints(lines []string, host bool) []string {
-	var shown []string
-	for _, line := range lines {
-		if key, err := roster.ParsePublicKey(line, host); err == nil {
-			shown = append(shown, key.Type+" "+key.Fingerprint)
-		} else {
-			shown = append(shown, fmt.Sprintf("unreadable (%v); compare with --json", err))
+	if remote {
+		var account, port []string
+		if hasRemote(node.Roles) {
+			port = []string{fmt.Sprint(effectivePort(node.Port))}
+			account = []string{commonAccountNote}
 		}
+		if node.LoginAccount != "" {
+			account = []string{node.LoginAccount}
+		}
+		fields = append(fields, planField{"Addresses", addressValues(node.Addresses)}, planField{"Port", port}, planField{"Login account", account})
 	}
-	return shown
+	return append(fields,
+		planField{"Client keys", keyFingerprints(node.ClientKeys, false)},
+		planField{"Host keys", keyFingerprints(node.HostKeys, true)})
 }
 
 // nodeSection shows a roster node under title.
 func nodeSection(title string, node roster.Node) textout.Section {
-	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node))}
+	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node, hasRemote(node.Roles)))}
 }
 
 // replacedNodeSection shows the replacement of a roster node under title.
 func replacedNodeSection(title string, before, after roster.Node) textout.Section {
-	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before), planNodeFields(after))}
+	remote := hasRemote(before.Roles) || hasRemote(after.Roles)
+	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before, remote), planNodeFields(after, remote))}
 }
 
 // rosterChangeSections lists how the nodes of next differ from previous, one
@@ -216,4 +202,4 @@ func rootChangeFields(change rootChange, skip string) []textout.Field {
 
 // retiredKeyNote is the closing line when a root set retires this node's
 // signing key.
-const retiredKeyNote = "This node's signing key is retired: this node stops signing (run fleet root use with a listed root to sign again)."
+const retiredKeyNote = "This node's signing key is retired: this node stops signing (run ssh-keyflow fleet root use with a listed root to sign again)."

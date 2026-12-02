@@ -96,9 +96,9 @@ func (plan leavePlan) describe(output io.Writer) error {
 		text.closing = append(text.closing, fmt.Sprintf("--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.", plan.fleetID))
 	}
 	if plan.member != "" {
-		text.closing = append(text.closing, fmt.Sprintf("Leaving does not change the roster: run fleet remove %s on %s so other nodes drop this node.", plan.member, plan.signer))
+		text.closing = append(text.closing, fmt.Sprintf("Leaving does not change the roster: run ssh-keyflow fleet remove %s on %s so other nodes drop this node.", plan.member, plan.signer))
 	}
-	text.closing = append(text.closing, "Afterwards fleet init creates a new fleet and fleet join joins an existing one.",
+	text.closing = append(text.closing, "Afterwards ssh-keyflow fleet init creates a new fleet and ssh-keyflow fleet join joins an existing one.",
 		"No SSH file is written and no other node is contacted.")
 	return text.write(output)
 }
@@ -139,7 +139,7 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		}
 		return leavePlan{}, textout.Refuse(fmt.Sprintf("fleet apply output is still in %s; nothing was saved", strings.Join(paths, ", ")),
 			"ssh-keyflow fleet apply --remove",
-			"ssh-keyflow fleet leave")
+			"then: ssh-keyflow fleet leave")
 	}
 	plan.notes = applied.notes
 
@@ -154,9 +154,9 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		if others && !otherRoot {
 			if !options.AbandonFleet {
 				return leavePlan{}, textout.Refuse(fmt.Sprintf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; nothing was saved", fleet.ID, current.Version),
-					"ssh-keyflow fleet root add <public-key-file>",
+					"here: ssh-keyflow fleet root add <public-key-file>",
 					"on another node: ssh-keyflow fleet root use <private-key-file>",
-					"or rerun with --abandon-fleet")
+					"or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet")
 			}
 			plan.abandoned = true
 		}

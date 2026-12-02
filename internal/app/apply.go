@@ -274,8 +274,8 @@ func identities(document state.State, self roster.Node) ([]string, error) {
 	}
 	if len(paths) == 0 {
 		return nil, textout.Refuse("none of this node's client keys in the roster is a managed key here",
-			"ssh-keyflow node set --key <name>",
-			"ssh-keyflow node export --out <dir>",
+			"here: ssh-keyflow node set --key <name>",
+			"here: ssh-keyflow node export --out <dir>",
 			"on the admin node: ssh-keyflow fleet add <dir>")
 	}
 	return paths, nil
@@ -308,12 +308,11 @@ func (options FleetOptions) ownedChange(path, fleetID string, want []byte) (*ssh
 			return nil, []string{fmt.Sprintf("%s belongs to fleet %s, so it is left alone; fleet apply --remove deletes it", path, owned.FleetID)}, nil
 		}
 		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s belongs to fleet %s", path, owned.FleetID),
-			"ssh-keyflow fleet apply --remove",
-			"or remove it by hand")
+			"ssh-keyflow fleet apply --remove (or remove it by hand)")
 	}
 	if owned.Edited && !options.OverwriteEdited {
 		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s was edited by hand", path),
-			"rerun with --overwrite-edited to replace it")
+			"to replace it: ssh-keyflow fleet apply --overwrite-edited")
 	}
 	if want != nil && bytes.Equal(file.Data, want) {
 		return nil, nil, nil
@@ -360,8 +359,8 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 		fleet := document.Fleet
 		if fleet == nil || fleet.Accepted == nil {
 			return applyPlan{}, textout.Refuse("no accepted roster",
-				"ssh-keyflow fleet accept <dir>",
-				"or, on the admin node: ssh-keyflow fleet init")
+				"here: ssh-keyflow fleet accept <dir>",
+				"or, on the admin node: ssh-keyflow fleet init --login-account <name>")
 		}
 		if document.Node == nil {
 			return applyPlan{}, errNoNode
@@ -448,8 +447,8 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	}
 	if isRemote && keys.Outside == 0 && !options.NoBreakGlass {
 		return applyPlan{}, textout.Refuse(fmt.Sprintf("refused: %s has no key outside the managed block, so a broken block could lock this account out", target.path),
-			"add a break-glass key there first (for example with keys public on another machine)",
-			"or rerun with --no-break-glass")
+			"add a break-glass key there first (for example the output of ssh-keyflow keys public on another machine)",
+			"or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass")
 	}
 	if options.Remove && keys.Outside == 0 && len(keys.Blocks) > 0 {
 		plan.notes = append(plan.notes, fmt.Sprintf("%s keeps no key after removal; this account then accepts no SSH key login", target.path))

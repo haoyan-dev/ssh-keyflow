@@ -209,7 +209,7 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 		next := current
 		next.Nodes = slices.Delete(slices.Clone(current.Nodes), index, index+1)
 		return rosterEdit{next: next, sections: []textout.Section{nodeSection("Removes node "+node.Name, node)},
-			notes:  []string{"Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use fleet add."},
+			notes:  []string{"Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use ssh-keyflow fleet add."},
 			action: "remove node " + node.Name}, nil
 	})
 }
@@ -375,8 +375,7 @@ func (options FleetOptions) planRootUse(ctx context.Context, document state.Stat
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
 		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster",
-			"ssh-keyflow fleet join <host[:port]>",
-			"or: ssh-keyflow fleet accept <dir>")
+			"ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)")
 	}
 	private, err := filepath.Abs(expandPath(options.Home, options.Target))
 	if err != nil {
@@ -418,7 +417,7 @@ func (plan rootUsePlan) describe(output io.Writer) error {
 	oldRoot, oldPath := textout.None, textout.None
 	if plan.previous != nil {
 		oldRoot, oldPath = plan.previous.Fingerprint, plan.previous.PrivatePath+" (+ .pub)"
-		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until fleet root retire.", plan.previous.Fingerprint))
+		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until ssh-keyflow fleet root retire.", plan.previous.Fingerprint))
 	} else {
 		text.closing = append(text.closing, "This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key; fleet sync accepts other admin nodes' newer versions.")
 	}

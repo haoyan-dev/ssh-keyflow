@@ -151,8 +151,7 @@ func (plan syncPlan) apply(ctx context.Context, options FleetOptions, store *sta
 func syncable(document state.State) error {
 	if fleet := document.Fleet; fleet == nil || fleet.Accepted == nil {
 		return textout.Refuse("this node pins no fleet",
-			"once: ssh-keyflow fleet join <host[:port]>",
-			"or once: ssh-keyflow fleet accept <dir>",
+			"once, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)",
 			"then: ssh-keyflow fleet sync <url>")
 	}
 	return nil

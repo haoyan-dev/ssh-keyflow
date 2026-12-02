@@ -271,7 +271,7 @@ func TestFleetShowBeforeAnyRoster(test *testing.T) {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. On the admin node: fleet init --login-account <name>\n") {
+	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. on the admin node: ssh-keyflow fleet init --login-account <name>\n") {
 		test.Fatalf("exit=%d stdout=%s", code, output)
 	}
 	assertEmptyHome(test, home)
@@ -403,7 +403,7 @@ func TestFleetShowJSONAndAgeWarning(test *testing.T) {
 	code, output, diagnostics = run(test, home, "fleet", "show")
 	if code != 0 || !strings.HasPrefix(output, "Fleet\n  ID             fleet-") || !strings.Contains(output, "\n  Version        7\n  Created        2026-01-01T00:00:00Z (") ||
 		!strings.Contains(output, " days old)\n") || !strings.Contains(output, "\n  Admin node     no\n") ||
-		!strings.Contains(output, "\n     laptop  client  -          node-abababababababababababababababab\n") ||
+		!strings.Contains(output, "\n     laptop  client  (none)     node-abababababababababababababababab\n") ||
 		!strings.Contains(output, "SSH aliases on this node (after fleet apply)\n  None: this machine has no node description") {
 		test.Fatalf("text view: exit=%d stdout=%s", code, output)
 	}

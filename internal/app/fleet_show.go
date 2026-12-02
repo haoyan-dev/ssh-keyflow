@@ -14,8 +14,9 @@ import (
 
 // NoRosterText is the text view of `fleet show` before any roster is accepted.
 var NoRosterText = textout.Guidance("No accepted roster yet.",
-	"On the admin node: fleet init --login-account <name>",
-	"On another node: fleet join <host[:port]> (with fleet approve on the admin node)")
+	"on the admin node: ssh-keyflow fleet init --login-account <name>",
+	"or, to join an existing fleet, on its admin node: ssh-keyflow fleet approve",
+	"then, here: ssh-keyflow fleet join <host[:port]>")
 
 // DescribeRoster is the text view of `fleet show`, with the roster's age at
 // now: the fleet, its roots, the nodes with this node marked "*", the SSH
@@ -36,7 +37,7 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 	if parsed.Chained() {
 		fields = append(fields, textout.Field{Label: "Publish URL", Value: parsed.PublishURL})
 	}
-	fields = append(fields, textout.Field{Label: "Admin node", Value: yesNo(record.IsAdmin, "yes (this node holds the fleet root key)", "no")})
+	fields = append(fields, textout.Field{Label: "Admin node", Value: yesNo(record.IsAdmin, adminYes, "no")})
 	roots := []string{}
 	for _, root := range record.Roots {
 		roots = append(roots, root.Fingerprint)
@@ -46,12 +47,8 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 	}
 	rows := []textout.Row{}
 	for _, node := range parsed.Nodes {
-		addresses := "-"
-		if len(node.Addresses) > 0 {
-			addresses = strings.Join(node.Addresses, ",")
-		}
 		rows = append(rows, textout.Row{Marked: record.Self != "" && node.ID == record.Self,
-			Cells: []string{node.Name, strings.Join(node.Roles, ","), addresses, node.ID}})
+			Cells: []string{node.Name, strings.Join(node.Roles, ","), joined(node.Addresses), node.ID}})
 	}
 	sections := []textout.Section{
 		{Title: "Fleet", Lines: textout.Fields(fields...)},
@@ -64,7 +61,7 @@ func DescribeRoster(record FleetRecord, now time.Time) string {
 		if record.Self != "" && node.ID == record.Self {
 			title += " (this node)"
 		}
-		sections = append(sections, textout.Section{Title: title, Lines: textout.Fields(rosterNodeFields(parsed, node)...)})
+		sections = append(sections, textout.Section{Title: title, Lines: shownFields(rosterNodeFields(parsed, node))})
 	}
 	return textout.Sections(sections...)
 }
@@ -96,47 +93,23 @@ func aliasLines(current roster.Roster, self string) []string {
 	return textout.Rows(rows...)
 }
 
-// rosterNodeFields are a roster node's connection details and keys.
-func rosterNodeFields(current roster.Roster, node roster.Node) []textout.Field {
-	var fields []textout.Field
-	if slices.Contains(node.Roles, roster.RoleRemote) {
+// rosterNodeFields are a roster node's connection details and keys, one
+// key per line: the connection details and host keys for the remote role,
+// the client keys for the client role.
+func rosterNodeFields(current roster.Roster, node roster.Node) []planField {
+	var fields []planField
+	remote := hasRemote(node.Roles)
+	if remote {
 		fields = append(fields,
-			textout.Field{Label: "Addresses", Value: strings.Join(node.Addresses, ", ")},
-			textout.Field{Label: "Port", Value: strconv.Itoa(effectivePort(node.Port))},
-			textout.Field{Label: "Login account", Value: loginAccount(current, node)})
+			planField{"Addresses", addressValues(node.Addresses)},
+			planField{"Port", []string{strconv.Itoa(effectivePort(node.Port))}},
+			planField{"Login account", []string{loginAccount(current, node)}})
 	}
-	for _, line := range node.ClientKeys {
-		fields = append(fields, textout.Field{Label: "Client key", Value: describeKey(line, false)})
+	if slices.Contains(node.Roles, roster.RoleClient) || len(node.ClientKeys) > 0 {
+		fields = append(fields, planField{"Client keys", keyFingerprints(node.ClientKeys, false)})
 	}
-	for _, line := range node.HostKeys {
-		fields = append(fields, textout.Field{Label: "Host key", Value: describeKey(line, true)})
-	}
-	if len(fields) == 0 {
-		fields = append(fields, textout.Field{Label: "Keys", Value: ""})
+	if remote || len(node.HostKeys) > 0 {
+		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
 	}
 	return fields
-}
-
-// describeKey is a public key line as "<type> <fingerprint>".
-func describeKey(line string, host bool) string {
-	key, err := roster.ParsePublicKey(line, host)
-	if err != nil {
-		return fmt.Sprintf("unreadable (%v); compare with --json", err)
-	}
-	return key.Type + " " + key.Fingerprint
-}
-
-// effectivePort is port, or the default SSH port when it is zero.
-func effectivePort(port int) int {
-	if port == 0 {
-		return roster.DefaultPort
-	}
-	return port
-}
-
-func yesNo(value bool, yes, no string) string {
-	if value {
-		return yes
-	}
-	return no
 }

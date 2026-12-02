@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -132,11 +131,10 @@ func ExportNode(options ExportOptions) error {
 	if err != nil {
 		return err
 	}
-	var text strings.Builder
-	fmt.Fprintf(&text, "Wrote %s for this node:\n", filepath.Join(directory, nodeFile))
-	describeRosterNode(&text, "  ", node)
-	fmt.Fprintf(&text, "On the admin node, run fleet add <dir> with a copy of this directory and compare these fingerprints.\n")
-	_, err = io.WriteString(options.Output, text.String())
+	text := textout.Plan(fmt.Sprintf("Wrote %s for this node.", filepath.Join(directory, nodeFile)),
+		[]textout.Section{nodeSection("This node", node)},
+		"On the admin node, run ssh-keyflow fleet add <dir> with a copy of this directory and compare these fingerprints.")
+	_, err = io.WriteString(options.Output, text)
 	return err
 }
 
@@ -147,8 +145,8 @@ func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Ro
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
 		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb),
-			"on the admin node: ssh-keyflow fleet init",
-			"or: ssh-keyflow fleet accept <dir>")
+			"on the admin node: ssh-keyflow fleet init --login-account <name>",
+			"or, here: ssh-keyflow fleet accept <dir>")
 	}
 	root, err := acceptedSigner(*fleet)
 	if err != nil {
@@ -428,7 +426,7 @@ func (plan *acceptPlan) checkVersion(fleet *state.Fleet) error {
 		plan.superseding = true
 	case fork != "" && chained:
 		return trustChangeError{flag: "--supersede", err: textout.Refuse(fork+": the fleet forked; rejected",
-			"to replace this node's version with it: ssh-keyflow fleet accept --supersede <dir>")}
+			"to replace this node's version with it, here: ssh-keyflow fleet accept --supersede <dir>")}
 	case fork != "":
 		return fmt.Errorf("%s; rejected", fork)
 	}
@@ -461,8 +459,8 @@ func (options FleetOptions) verifyRoster(ctx context.Context, document state.Sta
 	if fleet != nil && pinIndex(fleet.Roots, root.Text) < 0 {
 		if !options.Repin {
 			return acceptPlan{}, trustChangeError{flag: "--repin", err: textout.Refuse(fmt.Sprintf("the roster is signed for root %s, which is not a pinned root of fleet %s; rejected", root.Fingerprint, fleet.ID),
-				"if the admin node added this root in a version this node missed, compare the fingerprint there: ssh-keyflow fleet show",
-				"ssh-keyflow fleet accept --repin <dir>")}
+				"if the admin node added this root in a version this node missed, compare its fingerprint on the admin node: ssh-keyflow fleet show",
+				"then, here: ssh-keyflow fleet accept --repin <dir>")}
 		}
 		plan.pin = pinRepin
 	}
@@ -553,7 +551,7 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		}
 	case plan.superseding && plan.admin:
 		text.sections = append(text.sections, lostSections(*plan.previous, received)...)
-		text.closing = append(text.closing, "Redo the changes this node made with fleet add or fleet remove after accepting.")
+		text.closing = append(text.closing, "Redo the changes this node made with ssh-keyflow fleet add or ssh-keyflow fleet remove after accepting.")
 	default:
 		text.sections = append(text.sections, rosterChangeSections("", *plan.previous, received)...)
 	}
@@ -561,7 +559,7 @@ func (plan acceptPlan) describe(output io.Writer) error {
 		text.closing = append(text.closing, retiredKeyNote)
 	}
 	if plan.pin != pinKept {
-		text.closing = append(text.closing, "Compare the root fingerprints and fleet id with fleet show on the admin node before typing yes.")
+		text.closing = append(text.closing, "Compare the root fingerprints and fleet id with ssh-keyflow fleet show on the admin node before typing yes.")
 	}
 	text.closing = append(text.closing, "Only state.json changes; no SSH file is written.")
 	return text.write(output)
@@ -581,54 +579,6 @@ func (plan acceptPlan) catchUpSections(publishURL string) []textout.Section {
 	prefix := fmt.Sprintf("Fetched version %d: ", plan.received.Version)
 	return append([]textout.Section{{Title: "Catch up with the published version", Lines: textout.Fields(fields...)}},
 		rosterChangeSections(prefix, *plan.previous, plan.received)...)
-}
-
-// describeLost lists the nodes this node's version mine and another admin
-// node's version published disagree on, under a header ending with
-// instruction (what to redo). Without their common version it cannot tell
-// which admin made each change, so it lists both sides for the user to redo
-// the lost ones.
-func describeLost(text *strings.Builder, mine, published roster.Roster, instruction string) {
-	fmt.Fprintf(text, "Nodes that differ between this node's version %d and version %d; %s:\n", mine.Version, published.Version, instruction)
-	theirs := map[string]roster.Node{}
-	for _, node := range published.Nodes {
-		theirs[node.ID] = node
-	}
-	var onlyMine, onlyTheirs, differs strings.Builder
-	for _, node := range mine.Nodes {
-		other, found := theirs[node.ID]
-		delete(theirs, node.ID)
-		switch {
-		case !found:
-			describeRosterNode(&onlyMine, "    ", node)
-		case !reflect.DeepEqual(other, node):
-			describeRosterNode(&differs, "    this node's version: ", node)
-			describeRosterNode(&differs, "    replaced by: ", other)
-		}
-	}
-	for _, node := range published.Nodes {
-		if _, missing := theirs[node.ID]; missing {
-			describeRosterNode(&onlyTheirs, "    ", node)
-		}
-	}
-	changed := false
-	for _, group := range []struct{ title, body string }{
-		{"Only in this node's version (added here, or removed by the other admin node):", onlyMine.String()},
-		{fmt.Sprintf("Only in version %d (removed here, or added by the other admin node):", published.Version), onlyTheirs.String()},
-		{"Changed:", differs.String()},
-	} {
-		if group.body != "" {
-			fmt.Fprintf(text, "  %s\n%s", group.title, group.body)
-			changed = true
-		}
-	}
-	if previous, next := mine.LoginAccount, published.LoginAccount; previous != next {
-		fmt.Fprintf(text, "  Common login account: %s -> %s\n", previous, next)
-		changed = true
-	}
-	if !changed {
-		text.WriteString("  none; no node change is lost\n")
-	}
 }
 
 func (plan acceptPlan) label() string {

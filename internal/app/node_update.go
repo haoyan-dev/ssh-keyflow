@@ -153,15 +153,18 @@ func sameNode(a, b state.Node) bool {
 func (plan nodePlan) describeUpdate(output io.Writer, document state.State) error {
 	previous := *document.Node
 	text := planText{summary: fmt.Sprintf("Update this machine's node description %s (%q)", previous.ID, previous.Name)}
-	lines := changedFields(nodeFields(document, previous), nodeFields(document, plan.node))
+	remote := hasRemote(previous.Roles) || hasRemote(plan.node.Roles)
+	lines := changedFields(nodeFields(document, previous, remote), nodeFields(document, plan.node, remote))
 	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
 	text.closing = []string{"Only state.json changes; no SSH file is written."}
 	return text.write(output)
 }
 
 // nodeFields lists a node's fields in plan order. Host keys are shown by
-// fingerprint; the fields of the remote role are (none) without it.
-func nodeFields(document state.State, node state.Node) []planField {
+// fingerprint. The fields of the remote role are listed only when remote is
+// set (the old or the new description has the role), and are (none) for a
+// description without the role.
+func nodeFields(document state.State, node state.Node, remote bool) []planField {
 	var keys []string
 	for _, id := range node.ClientKeyIDs {
 		shown := id
@@ -172,16 +175,18 @@ func nodeFields(document state.State, node state.Node) []planField {
 		}
 		keys = append(keys, shown)
 	}
+	fields := []planField{{"Name", []string{node.Name}}, {"Roles", []string{strings.Join(node.Roles, ",")}}, {"Client keys", keys}}
+	if !remote {
+		return fields
+	}
 	var port, account, config []string
-	if slices.Contains(node.Roles, roster.RoleRemote) {
+	if hasRemote(node.Roles) {
 		shownPort, shownAccount := remoteShown(node)
 		port, account, config = []string{shownPort}, []string{shownAccount}, []string{node.SSHDConfig}
 	}
-	return []planField{
-		{"Name", []string{node.Name}}, {"Roles", []string{strings.Join(node.Roles, ",")}}, {"Client key", keys},
-		{"Addresses", node.Addresses}, {"Port", port}, {"Login account", account},
-		{"sshd config", config}, {"Host keys", keyFingerprints(node.HostKeys, true)},
-	}
+	return append(fields,
+		planField{"Addresses", node.Addresses}, planField{"Port", port}, planField{"Login account", account},
+		planField{"sshd config", config}, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
 }
 
 const unchangedNode = "The node description is unchanged; nothing to save.\n"
@@ -194,16 +199,16 @@ func rosterReminder(fleet *state.Fleet) string {
 		return ""
 	case fleet.IsAdmin():
 		return textout.Guidance("The roster is not changed.",
-			"ssh-keyflow fleet sign",
-			"ssh-keyflow fleet export --out <dir>",
+			"here: ssh-keyflow fleet sign",
+			"here: ssh-keyflow fleet export --out <dir>",
 			"on the nodes: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
 			"on the nodes: ssh-keyflow fleet apply")
 	default:
 		return textout.Guidance("The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.",
 			"on the admin node: ssh-keyflow fleet approve",
 			"here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)",
-			"or, instead of 1 and 2, here: ssh-keyflow node export --out <dir>",
-			"on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>, then distribute the new roster")
+			"or, without fleet approve, here: ssh-keyflow node export --out <dir>",
+			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>")
 	}
 }
 

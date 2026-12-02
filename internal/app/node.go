@@ -59,10 +59,7 @@ func samePath(a, b string) bool {
 
 // remoteShown returns a remote node's port and login account as plans show them.
 func remoteShown(node state.Node) (port, account string) {
-	port, account = fmt.Sprint(roster.DefaultPort), "(the fleet's common account)"
-	if node.Port != 0 {
-		port = fmt.Sprint(node.Port)
-	}
+	port, account = fmt.Sprint(effectivePort(node.Port)), commonAccountNote
 	if node.LoginAccount != "" {
 		account = node.LoginAccount
 	}
@@ -190,11 +187,11 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 // replacement of document's description with changed fields as old -> new.
 func (plan nodePlan) describe(output io.Writer, document state.State) error {
 	text := planText{summary: "Set this machine's node description (new node id)"}
-	after := nodeFields(document, plan.node)
-	lines := shownFields(after)
+	lines := shownFields(nodeFields(document, plan.node, hasRemote(plan.node.Roles)))
 	if previous := document.Node; previous != nil {
 		text.summary = fmt.Sprintf("Replace this machine's node description %s (%q)", previous.ID, previous.Name)
-		lines = changedFields(nodeFields(document, *previous), after)
+		remote := hasRemote(previous.Roles) || hasRemote(plan.node.Roles)
+		lines = changedFields(nodeFields(document, *previous, remote), nodeFields(document, plan.node, remote))
 	}
 	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
 	text.closing = []string{"Only state.json changes; no SSH file is written."}
@@ -293,6 +290,9 @@ func SetNode(options NodeOptions) error {
 type NodeView struct {
 	Node    *RosterNode `json:"node"`
 	IsAdmin bool        `json:"is_admin"`
+	// CommonAccount is the accepted roster's common login account, for the
+	// text view only; empty without an accepted roster.
+	CommonAccount string `json:"-"`
 }
 
 // RosterNode is a node in roster form (roster-format.md 1.2): client keys
@@ -323,6 +323,11 @@ func ShowNode(home string) (NodeView, string, error) {
 		review = document.Migration.Notice()
 	}
 	view := NodeView{IsAdmin: document.Fleet != nil && document.Fleet.RootKey != nil}
+	if fleet := document.Fleet; fleet != nil && fleet.Accepted != nil {
+		if accepted, err := roster.Parse([]byte(fleet.Accepted.Roster)); err == nil {
+			view.CommonAccount = accepted.LoginAccount
+		}
+	}
 	if document.Node == nil {
 		return view, review, nil
 	}

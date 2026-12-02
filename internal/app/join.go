@@ -421,15 +421,12 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	if err := sendJSON(channel, joinRequest{Node: base64.StdEncoding.EncodeToString(data), FleetID: pinned}); err != nil {
 		return err
 	}
-	var text strings.Builder
+	sent := "Sent this node's description; the admin node compares it before approving."
 	if pinned != "" {
-		fmt.Fprintf(&text, "Sent this node's description as an update of its entry in fleet %s; the admin node compares it with the entry before approving:\n", pinned)
-	} else {
-		text.WriteString("Sent this node's description; the admin node compares it before approving:\n")
+		sent = fmt.Sprintf("Sent this node's description as an update of its entry in fleet %s; the admin node compares it with the entry before approving.", pinned)
 	}
-	describeRosterNode(&text, "  ", node)
-	text.WriteString("Waiting for the admin node...\n")
-	if _, err := io.WriteString(options.Output, text.String()); err != nil {
+	text := textout.Plan(sent, []textout.Section{nodeSection("This node", node)}, "Waiting for the admin node...")
+	if _, err := io.WriteString(options.Output, text); err != nil {
 		return err
 	}
 	var decision joinDecision

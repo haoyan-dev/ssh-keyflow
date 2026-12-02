@@ -265,33 +265,6 @@ func rosterNode(document state.State, common string) (roster.Node, error) {
 	return entry, nil
 }
 
-func describeRosterNode(text *strings.Builder, prefix string, node roster.Node) {
-	fmt.Fprintf(text, "%s%s %s, roles %s\n", prefix, node.Name, node.ID, strings.Join(node.Roles, ","))
-	if node.LoginAccount != "" {
-		fmt.Fprintf(text, "%s  Login account: %s\n", prefix, node.LoginAccount)
-	}
-	if len(node.Addresses) > 0 {
-		port := node.Port
-		if port == 0 {
-			port = roster.DefaultPort
-		}
-		fmt.Fprintf(text, "%s  Addresses: %s, port %d\n", prefix, strings.Join(node.Addresses, ", "), port)
-	}
-	for _, list := range []struct {
-		label string
-		keys  []string
-		host  bool
-	}{{"Client key", node.ClientKeys, false}, {"Host key", node.HostKeys, true}} {
-		for _, line := range list.keys {
-			if key, err := roster.ParsePublicKey(line, list.host); err == nil {
-				fmt.Fprintf(text, "%s  %s: %s %s\n", prefix, list.label, key.Type, key.Fingerprint)
-			} else {
-				fmt.Fprintf(text, "%s  %s: unreadable (%v); compare with --json\n", prefix, list.label, err)
-			}
-		}
-	}
-}
-
 // ownSigningRoot is the pinned root of this node's signing key (root_key).
 func ownSigningRoot(fleet state.Fleet) (state.Root, error) {
 	for _, root := range fleet.Roots {
@@ -568,7 +541,7 @@ func (plan initPlan) describe(output io.Writer) error {
 	} else {
 		text.summary = "Create a new fleet: a fleet root key and roster version 1 (new fleet id)"
 		root = append(root, textout.Field{Label: "State keeps", Value: "only its path and fingerprint"})
-		text.closing = append(text.closing, "To join an existing fleet instead, run fleet join with that fleet's admin node.",
+		text.closing = append(text.closing, "To join an existing fleet instead, run ssh-keyflow fleet join with that fleet's admin node.",
 			"Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.")
 	}
 	text.sections = []textout.Section{
@@ -676,7 +649,7 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
 	switch {
 	case fleet == nil:
-		return roster.Roster{}, textout.Refuse("no fleet", "on the admin node: ssh-keyflow fleet init")
+		return roster.Roster{}, textout.Refuse("no fleet", "on the admin node: ssh-keyflow fleet init --login-account <name>")
 	case fleet.RootKey == nil:
 		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
 	case fleet.Accepted == nil:
@@ -766,7 +739,7 @@ func (plan signPlan) text() planText {
 	}
 	text.sections = append(text.sections, signingSection(plan.keygen))
 	if plan.added {
-		text.closing = append(text.closing, fmt.Sprintf("Compare the name, roles and fingerprints with node show on %s before typing yes.", plan.node.Name))
+		text.closing = append(text.closing, fmt.Sprintf("Compare the name, roles and fingerprints with ssh-keyflow node show on %s before typing yes.", plan.node.Name))
 	}
 	text.closing = append(text.closing, publishNote(plan.next), "No SSH file is written.")
 	return text

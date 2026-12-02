@@ -11,13 +11,13 @@ import (
 )
 
 // fingerprints replaces {FP<seed>} in want with the fingerprint of edKey(seed).
-func fingerprints(test *testing.T, want string, seeds ...byte) string {
-	test.Helper()
+func fingerprints(t *testing.T, want string, seeds ...byte) string {
+	t.Helper()
 	var pairs []string
 	for _, seed := range seeds {
 		key, err := roster.ParsePublicKey(edKey(seed), false)
 		if err != nil {
-			test.Fatal(err)
+			t.Fatal(err)
 		}
 		pairs = append(pairs, "{FP"+string('0'+seed)+"}", key.Fingerprint)
 	}
@@ -53,26 +53,26 @@ Node laptop{LAPTOP}
   Addresses      laptop.lan
   Port           22
   Login account  admin
-  Client key     ssh-ed25519 {FP1}
-  Host key       ssh-ed25519 {FP2}
+  Client keys    ssh-ed25519 {FP1}
+  Host keys      ssh-ed25519 {FP2}
 
 Node vps
   Addresses      203.0.113.5, vps.example.com
   Port           2222
   Login account  deploy
-  Host key       ssh-ed25519 {FP3}
+  Host keys      ssh-ed25519 {FP3}
 
 Node phone{PHONE}
-  Client key  ssh-ed25519 {FP4}
+  Client keys  ssh-ed25519 {FP4}
 
 Node v6
   Addresses      2001:db8::1
   Port           22
   Login account  admin
-  Host key       ssh-ed25519 {FP5}
+  Host keys      ssh-ed25519 {FP5}
 `
 
-func TestDescribeRosterAdminClientRemoteWithPublishURL(test *testing.T) {
+func TestDescribeRosterAdminClientRemoteWithPublishURL(t *testing.T) {
 	got := app.DescribeRoster(showRecord(showRoster("https://keys.example/fleet/"), laptopID, true), showNow)
 	want := `Fleet
   ID             fleet-efefefefefefefefefefefefefefefef
@@ -87,22 +87,22 @@ Roots
   SHA256:root
 
 Nodes (4; * this node)
-     NAME    ROLES          ADDRESSES                    ID
-  *  laptop  client,remote  laptop.lan                   node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-     vps     remote         203.0.113.5,vps.example.com  node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-     phone   client         -                            node-cccccccccccccccccccccccccccccccc
-     v6      remote         2001:db8::1                  node-dddddddddddddddddddddddddddddddd
+     NAME    ROLES          ADDRESSES                     ID
+  *  laptop  client,remote  laptop.lan                    node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+     vps     remote         203.0.113.5, vps.example.com  node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+     phone   client         (none)                        node-cccccccccccccccccccccccccccccccc
+     v6      remote         2001:db8::1                   node-dddddddddddddddddddddddddddddddd
 
 SSH aliases on this node (after fleet apply)
   ssh vps  -> deploy@203.0.113.5:2222
   ssh v6   -> admin@[2001:db8::1]:22
 ` + strings.NewReplacer("{LAPTOP}", " (this node)", "{PHONE}", "").Replace(fleetShowNodes)
-	if want = fingerprints(test, want, 1, 2, 3, 4, 5); got != want {
-		test.Fatalf("fleet show:\n%s\nwant:\n%s", got, want)
+	if want = fingerprints(t, want, 1, 2, 3, 4, 5); got != want {
+		t.Fatalf("fleet show:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestDescribeRosterMemberClientOnlyWithoutPublishURL(test *testing.T) {
+func TestDescribeRosterMemberClientOnlyWithoutPublishURL(t *testing.T) {
 	got := app.DescribeRoster(showRecord(showRoster(""), phoneID, false), showNow)
 	want := `Fleet
   ID             fleet-efefefefefefefefefefefefefefefef
@@ -116,25 +116,25 @@ Roots
   SHA256:root
 
 Nodes (4; * this node)
-     NAME    ROLES          ADDRESSES                    ID
-     laptop  client,remote  laptop.lan                   node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-     vps     remote         203.0.113.5,vps.example.com  node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  *  phone   client         -                            node-cccccccccccccccccccccccccccccccc
-     v6      remote         2001:db8::1                  node-dddddddddddddddddddddddddddddddd
+     NAME    ROLES          ADDRESSES                     ID
+     laptop  client,remote  laptop.lan                    node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+     vps     remote         203.0.113.5, vps.example.com  node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  *  phone   client         (none)                        node-cccccccccccccccccccccccccccccccc
+     v6      remote         2001:db8::1                   node-dddddddddddddddddddddddddddddddd
 
 SSH aliases on this node (after fleet apply)
   ssh laptop  -> admin@laptop.lan:22
   ssh vps     -> deploy@203.0.113.5:2222
   ssh v6      -> admin@[2001:db8::1]:22
 ` + strings.NewReplacer("{LAPTOP}", "", "{PHONE}", " (this node)").Replace(fleetShowNodes)
-	if want = fingerprints(test, want, 1, 2, 3, 4, 5); got != want {
-		test.Fatalf("fleet show:\n%s\nwant:\n%s", got, want)
+	if want = fingerprints(t, want, 1, 2, 3, 4, 5); got != want {
+		t.Fatalf("fleet show:\n%s\nwant:\n%s", got, want)
 	}
 }
 
 // Every case without aliases names why, and an unreadable key or a node
 // without keys still prints a line.
-func TestDescribeRosterAliasReasons(test *testing.T) {
+func TestDescribeRosterAliasReasons(t *testing.T) {
 	two := showRoster("")
 	two.Nodes = []roster.Node{two.Nodes[0], two.Nodes[2]}
 	unknownSelf := "node-" + strings.Repeat("99", 16)
@@ -148,29 +148,30 @@ func TestDescribeRosterAliasReasons(test *testing.T) {
 		{"no node description", showRecord(showRoster(""), "", false), "None: this machine has no node description, so fleet apply writes no aliases."},
 		{"not in roster", showRecord(showRoster(""), unknownSelf, false), "None: this node is not in roster version 3, so fleet apply writes no aliases."},
 	} {
-		test.Run(example.name, func(test *testing.T) {
+		t.Run(example.name, func(t *testing.T) {
 			got := app.DescribeRoster(example.record, showNow)
 			if !strings.Contains(got, "SSH aliases on this node (after fleet apply)\n  "+example.want+"\n\n") || strings.Contains(got, "  ssh ") {
-				test.Fatalf("fleet show:\n%s", got)
+				t.Fatalf("fleet show:\n%s", got)
 			}
 			if marked := example.record.Self == vpsID || example.record.Self == laptopID; marked != strings.Contains(got, "\n  *  ") {
-				test.Fatalf("only a listed node is marked:\n%s", got)
+				t.Fatalf("only a listed node is marked:\n%s", got)
 			}
 		})
 	}
 	odd := showRoster("")
 	odd.Nodes = []roster.Node{{ID: phoneID, Name: "phone", Roles: []string{"client"}, ClientKeys: []string{"ssh-ed25519 !!"}}, {ID: vpsID, Name: "bare", Roles: []string{"client"}}}
 	got := app.DescribeRoster(showRecord(odd, "", false), time.Time{})
-	if !strings.Contains(got, "\nNode phone\n  Client key  unreadable (") || !strings.Contains(got, "; compare with --json\n") || !strings.Contains(got, "\nNode bare\n  Keys  (none)\n") {
-		test.Fatalf("fleet show:\n%s", got)
+	if !strings.Contains(got, "\nNode phone\n  Client keys  unreadable (") || !strings.Contains(got, "; compare with --json\n") || !strings.Contains(got, "\nNode bare\n  Client keys  (none)\n") {
+		t.Fatalf("fleet show:\n%s", got)
 	}
 }
 
-func TestDescribeNode(test *testing.T) {
+func TestDescribeNode(t *testing.T) {
 	admin := app.NodeView{IsAdmin: true, Node: &app.RosterNode{ID: laptopID, Name: "laptop", Roles: []string{"client", "remote"}, LoginAccount: "me",
 		Addresses: []string{"10.0.0.2", "laptop.lan"}, Port: 2200, ClientKeys: []string{edKey(1)}, HostKeys: []string{edKey(2), edKey(3)}}}
 	member := app.NodeView{Node: &app.RosterNode{ID: phoneID, Name: "phone", Roles: []string{"client"}, ClientKeys: []string{edKey(4)}}}
 	remote := app.NodeView{Node: &app.RosterNode{ID: vpsID, Name: "vps", Roles: []string{"remote"}, Addresses: []string{"vps.example.com"}, HostKeys: []string{edKey(5)}}}
+	withRoster := app.NodeView{CommonAccount: "admin", Node: &app.RosterNode{ID: vpsID, Name: "vps", Roles: []string{"remote"}, Addresses: []string{"vps.example.com"}}}
 	for _, example := range []struct {
 		name string
 		view app.NodeView
@@ -183,14 +184,14 @@ func TestDescribeNode(test *testing.T) {
   Admin node  yes (this node holds the fleet root key)
 
 Client role
-  Client key  ssh-ed25519 {FP1}
+  Client keys  ssh-ed25519 {FP1}
 
 Remote role
   Addresses      10.0.0.2, laptop.lan
   Port           2200
   Login account  me
-  Host key       ssh-ed25519 {FP2}
-  Host key       ssh-ed25519 {FP3}
+  Host keys      ssh-ed25519 {FP2}
+                 ssh-ed25519 {FP3}
 `},
 		{"member client only", member, `Node
   Name        phone
@@ -199,11 +200,11 @@ Remote role
   Admin node  no
 
 Client role
-  Client key  ssh-ed25519 {FP4}
+  Client keys  ssh-ed25519 {FP4}
 
 Remote role
   Not set: other nodes cannot connect to this node.
-  To accept connections: node update --roles client,remote --addresses <host>
+  to accept connections: ssh-keyflow node update --roles client,remote --addresses <host>
 `},
 		{"remote only", remote, `Node
   Name        vps
@@ -218,21 +219,36 @@ Remote role
   Addresses      vps.example.com
   Port           22
   Login account  (the fleet's common account)
-  Host key       ssh-ed25519 {FP5}
+  Host keys      ssh-ed25519 {FP5}
 `},
-		{"no description", app.NodeView{IsAdmin: true}, "No node description yet.\nNext:\n  1. node set --name <name> --roles <roles>\n"},
+		{"remote only with a roster", withRoster, `Node
+  Name        vps
+  ID          node-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  Roles       remote
+  Admin node  no
+
+Client role
+  Not set: this node does not connect to other nodes; fleet apply writes no SSH aliases here.
+
+Remote role
+  Addresses      vps.example.com
+  Port           22
+  Login account  admin (the fleet's common account)
+  Host keys      (none)
+`},
+		{"no description", app.NodeView{IsAdmin: true}, "No node description yet.\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>\n"},
 	} {
-		test.Run(example.name, func(test *testing.T) {
-			if got, want := app.DescribeNode(example.view), fingerprints(test, example.want, 1, 2, 3, 4, 5); got != want {
-				test.Fatalf("node show:\n%s\nwant:\n%s", got, want)
+		t.Run(example.name, func(t *testing.T) {
+			if got, want := app.DescribeNode(example.view), fingerprints(t, example.want, 1, 2, 3, 4, 5); got != want {
+				t.Fatalf("node show:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
 }
 
-func TestDescribeKeys(test *testing.T) {
+func TestDescribeKeys(t *testing.T) {
 	if got := app.DescribeKeys(state.State{}); got != "Key pairs\n  (none)\n" {
-		test.Fatalf("empty keys list: %q", got)
+		t.Fatalf("empty keys list: %q", got)
 	}
 	document := state.State{
 		Keys: []state.Key{
@@ -251,16 +267,16 @@ Unfinished creations (finish one with resume --id <id>)
   creation-3  new   pending  2026-12-01T00:00:00Z
 `
 	if got := app.DescribeKeys(document); got != want {
-		test.Fatalf("keys list:\n%s\nwant:\n%s", got, want)
+		t.Fatalf("keys list:\n%s\nwant:\n%s", got, want)
 	}
 	document.Keys = nil
 	if got := app.DescribeKeys(document); !strings.HasPrefix(got, "Key pairs\n  (none)\n\nUnfinished creations") {
-		test.Fatalf("keys list with only creations:\n%s", got)
+		t.Fatalf("keys list with only creations:\n%s", got)
 	}
 }
 
-func TestShowEmptyTexts(test *testing.T) {
-	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. On the admin node: fleet init --login-account <name>\n  2. On another node: fleet join <host[:port]> (with fleet approve on the admin node)\n" {
-		test.Fatalf("no roster: %q", app.NoRosterText)
+func TestShowEmptyTexts(t *testing.T) {
+	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. on the admin node: ssh-keyflow fleet init --login-account <name>\n  2. or, to join an existing fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n" {
+		t.Fatalf("no roster: %q", app.NoRosterText)
 	}
 }
