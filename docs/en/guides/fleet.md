@@ -184,7 +184,7 @@ In v0.17.0 and later, instead of setting up an HTTPS location, a node that has a
 ssh-keyflow fleet serve
 ```
 
-It listens on TCP port 7423 on every interface and prints a URL for `fleet sync` for each address of this machine. `--listen 192.0.2.10:8080` changes the address and port. It runs in the foreground until interrupted (Ctrl+C) and logs one line per request to stderr. It serves only the three files of the accepted version and reads them from the state on each request, so no restart is needed when `fleet sign` or `fleet sync` changes the version. It exits 1 when no roster is accepted or the port is in use.
+It listens on TCP port 7423 on every interface and prints a URL for `fleet sync` for each address of this machine. `--listen 192.0.2.10:8080` changes the address and port. It runs in the foreground until interrupted (Ctrl+C) and logs one line per request to stderr. It serves only the three files of the accepted version and reads them from the state on each request, so no restart is needed when `fleet sign` or `fleet sync` changes the version. It exits 1 when no roster is accepted or the port is in use. If you run `fleet leave` on this node while it runs, it notices at the next request (or within about 30 seconds without one), lets running requests finish and exits 1. If you keep it running as below, remove that setup after leaving.
 
 On the other nodes, use a printed URL. To run it on a schedule, replace the URL in the examples above.
 
