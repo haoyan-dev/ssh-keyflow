@@ -1,6 +1,6 @@
 # node update drops client keys after the first
 
-Status: needs-triage
+Status: ready-for-agent
 Base: `main` at `6974bff`. Present since v0.17.0, which added `node update`.
 
 ## Background (2026-12-02)
@@ -47,12 +47,12 @@ saved keys, answered yes and reloaded the state:
 - `--port` with the lowest-ID key's `.pub` missing failed and saved nothing.
   With the other key's `.pub` missing, it succeeded and dropped that key.
 
-## Open questions
+## Decisions from the user (2026-12-02)
 
-1. What should `--key <name>` do when several keys are saved? Suggested:
-   replace the whole list, as today and as `--roles` and `--addresses` do.
-2. What if a saved key that would be kept is unusable? Suggested: check every
-   kept key and fail without saving, as `rosterNode` and `node show` do. An
+1. `--key <name>` replaces the whole list when several keys are saved, as
+   today and as `--roles` and `--addresses` do.
+2. If a saved key that would be kept is unusable, the update fails without
+   saving, as `rosterNode` and `node show` do: every kept key is checked. An
    update that used to succeed by dropping a broken key would then fail;
    `--key <good key>` is the way out.
 
@@ -64,8 +64,11 @@ saved keys, answered yes and reloaded the state:
    change: exit 0 without asking.
 3. Removing `client` still removes all client keys; removing `remote` keeps
    them all.
-4. `--key` follows the answer to question 1, including naming a key that is
-   already saved. Unusable saved keys follow the answer to question 2.
+4. `--key <name>` saves only the named key, including when it is already
+   saved; if it is the only saved key, that is no change. Without `--key`, an
+   unusable saved key that would be kept makes the update fail and save
+   nothing. With `--key <good key>`, unusable keys that are being replaced do
+   not block it.
 5. Tests with two saved keys cover `--port`, no change, removing each role,
    `--key` naming a key that does not have the lowest ID, an unusable first
    and second key (in ID order), and `--dry-run`. They check the saved state
@@ -73,16 +76,16 @@ saved keys, answered yes and reloaded the state:
 6. The contract (Japanese authoritative, then en and zh-CN) and affected
    guides say how `--key` and several saved keys work, and
    `scripts/check_docs.py` passes.
-7. `node set`, JSON output, exit codes other than those question 2 changes,
+7. `node set`, JSON output, exit codes other than those decision 2 changes,
    and the state format do not change. `go vet ./...` and `go test ./...`
    pass.
 
 ## Release
 
-PATCH in 0.x with the suggested answers: a compatible fix. The notes name the
-change in question 2. No release is planned.
+PATCH in 0.x: a compatible fix. The notes name the change in decision 2. No
+release is planned.
 
 ## Dependencies
 
-01 decide → 02 fix. 02 also waits for `implement/output-readability`
+01 decide (done) → 02 fix. 02 also waits for `implement/output-readability`
 (`.scratch/output-readability`) to merge.

@@ -1,5 +1,5 @@
-Status: needs-triage
-Blocked by: 01 (and the merge of `implement/output-readability`)
+Status: ready-for-agent
+Blocked by: 01 (done; also the merge of `implement/output-readability`)
 
 # 02: keep every saved client key in node update
 
