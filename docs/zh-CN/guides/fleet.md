@@ -29,6 +29,22 @@ ssh-keyflow node show
 
 连接目标的主机公钥从 `sshd_config` 的 `HostKey` 行读取（默认在 Unix 上为 `/etc/ssh/sshd_config`，在 Windows 上为 `%ProgramData%\ssh\sshd_config`）。如果文件在其他位置，请指定 `--sshd-config`。端口不是 22 时指定 `--port`，与共同的登录账户不同时指定 `--login-account`。列表值以一个逗号分隔的值指定。
 
+### 更改现有的节点描述（v0.17.0 起）
+
+`node set` 替换整个描述，省略的值会丢失。v0.17.0 起，`node update` 只更改指定的字段，保留名称、密钥等其他字段和节点 ID。
+
+```sh
+# 为仅作连接源的节点添加连接目标角色
+ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run
+ssh-keyflow node update --roles client,remote --addresses laptop.lan
+
+# 设置登录账户，或恢复为共同账户
+ssh-keyflow node update --login-account deploy
+ssh-keyflow node update --login-account ""
+```
+
+指定 `--roles` 或 `--addresses` 时整体替换列表。去掉角色时，该角色的字段也会去掉。`--sshd-config ""` 恢复为默认的 `sshd_config`，`--port 22` 恢复为默认端口。计划以 `旧 -> 新` 显示每个变化的字段；没有任何变化时不询问即结束。名册不会自动更改：在管理节点上运行 `fleet sign`；在其他节点上运行步骤 3 的 `node export`，再在管理节点上运行 `fleet add`。
+
 ## 2. 在管理节点上创建机群
 
 选择一台用来为名册签名的机器。

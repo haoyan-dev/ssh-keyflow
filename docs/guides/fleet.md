@@ -29,6 +29,22 @@ ssh-keyflow node show
 
 接続先のホスト公開鍵は `sshd_config` の `HostKey` 行（既定はUnixで `/etc/ssh/sshd_config`、Windowsで `%ProgramData%\ssh\sshd_config`）から読みます。別の場所なら `--sshd-config` を指定します。ポートが22以外なら `--port`、共通のログインアカウントと違う場合は `--login-account` を指定します。リスト値はカンマ区切りの1つの値で指定します。
 
+### 既存のノード記述を変更する（v0.17.0以降）
+
+`node set` は記述全体を置き換えるため、省略した値は消えます。v0.17.0以降では、`node update` で指定したフィールドだけを変更し、名前・鍵などほかのフィールドとノードIDを保持できます。
+
+```sh
+# 接続元だけのノードに接続先の役割を加える
+ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run
+ssh-keyflow node update --roles client,remote --addresses laptop.lan
+
+# ログインアカウントを設定する／共通のアカウントへ戻す
+ssh-keyflow node update --login-account deploy
+ssh-keyflow node update --login-account ""
+```
+
+`--roles` と `--addresses` は指定すると全体を置き換えます。役割を外すと、その役割のフィールドも外れます。`--sshd-config ""` は既定の `sshd_config` へ、`--port 22` は既定のポートへ戻します。計画は変わるフィールドを `旧 -> 新` で示し、何も変わらなければ確認せずに終わります。名簿は自動では変わりません。管理ノードでは `fleet sign`、ほかのノードでは手順3の `node export` と管理ノードでの `fleet add` で名簿へ反映します。
+
 ## 2. 管理ノードでフリートを作成する
 
 名簿に署名する端末を1台選びます。

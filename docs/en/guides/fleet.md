@@ -29,6 +29,22 @@ ssh-keyflow node show
 
 A remote's host public keys are read from the `HostKey` lines of `sshd_config` (default `/etc/ssh/sshd_config` on Unix, `%ProgramData%\ssh\sshd_config` on Windows). If it is elsewhere, specify `--sshd-config`. Specify `--port` if the port is not 22, and `--login-account` if it differs from the shared login account. Give list values as one comma-separated value.
 
+### Change an existing node description (v0.17.0 and later)
+
+`node set` replaces the whole description, so any value left out is dropped. In v0.17.0 and later, `node update` changes only the given fields and keeps the others, such as the name and key, and the node ID.
+
+```sh
+# Add the remote role to a client-only node
+ssh-keyflow node update --roles client,remote --addresses laptop.lan --dry-run
+ssh-keyflow node update --roles client,remote --addresses laptop.lan
+
+# Set a login account, or return to the common account
+ssh-keyflow node update --login-account deploy
+ssh-keyflow node update --login-account ""
+```
+
+A given `--roles` or `--addresses` replaces the whole list. Dropping a role also drops its fields. `--sshd-config ""` returns to the default `sshd_config`, and `--port 22` to the default port. The plan shows each changed field as `old -> new`; when nothing changes, it ends without asking. The roster does not change by itself: on the admin node run `fleet sign`; on another node run `node export` from step 3, then `fleet add` on the admin node.
+
 ## 2. Create the fleet on the admin node
 
 Choose one machine to sign the roster.
