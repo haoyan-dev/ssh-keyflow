@@ -54,3 +54,32 @@ Not tested: a real terminal confirming "yes" through the CLI (the app
 tests confirm through the `Confirm` callback); Unix runs (Windows only
 here; CI covers other platforms); the platform default `sshd_config` on
 a real machine (tests use a fixture directory via `SSHDir`).
+
+### 2026-12-02: review fixes (commit 2fb6147, branch feat/node-update)
+
+Fixes:
+- Roster reminder by node type: admin (`fleet sign`, distribute,
+  `fleet apply`), fleet member (`fleet approve` + `fleet join <admin>`,
+  or `node export` / `fleet add` / distribute), none outside a fleet.
+  Recorded as a changed decision in the spec.
+- `Terminal bool` / `ErrNoTerminal` replaced by the `RequireTerminal`
+  hook; the CLI shares one `errNoConfirmationTerminal` and
+  `requireConfirmationTerminal` between `node set`, `node update` and
+  the fleet commands.
+- A given `--roles` is normalized with `roster.Roles` first, so
+  `--roles client,Remote --port 2222` reports the role.
+- An unchanged `--dry-run` also prints "Dry run: no changes made."
+- Shared with `node.go`: package-level `invalid`, `defaultSSHDConfig`,
+  `samePath` (case-insensitive on Windows), `remoteShown` (port and
+  account display) and `saveNode`; `errors.New` for fixed messages;
+  "... --login-account or --sshd-config".
+- Tests: state compared in every refusal subtest; host keys re-read with
+  `--name <same>`; `--roles client --addresses x` refused; missing
+  `--key` (app and CLI exit 2); mistyped role; unchanged dry run;
+  admin and member reminders (real `ssh-keygen`, skipped without it);
+  helpers renamed `strPtr` / `listPtr` / `intPtr`.
+
+Verified on efbb6ab (2fb6147 code + efbb6ab docs), clean tree, Windows 11,
+go1.26.2 windows/amd64, Python 3.12.10: `go vet ./...` passed;
+`go test ./... -count=1` all packages ok (the reminder test ran, not
+skipped). Not tested: the same items as above.

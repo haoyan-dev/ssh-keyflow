@@ -34,3 +34,26 @@ translations, 0 stale); `python scripts/test_docs.py` ran 26 tests, OK.
 Not done: `GLOSSARY.md` still defines ノード記述 as saved by `node set`
 (out of this ticket's list); no release notes, since v0.17.0 is not
 being prepared yet.
+
+### 2026-12-02: review fixes (commit efbb6ab, branch feat/node-update)
+
+Fixes:
+- Contract (ja, en, zh-CN) and fleet guides (ja, en, zh-CN): the roster
+  reminder is described by node type (admin, fleet member, none outside
+  a fleet), matching the code.
+- Contract exit-code paragraph (ja, en, zh-CN): a missing or ambiguous
+  `--key` is a usage error for `node update` as well as `node set`.
+- `GLOSSARY.md`, `docs/en/reference/glossary.md`,
+  `docs/zh-CN/reference/glossary.md`: the node description is saved by
+  `node set` or `node update` (this resolves the "Not done" above).
+- zh-CN contract: 共同账户 instead of 公共账户.
+
+Verified on efbb6ab, clean tree, Windows 11, Python 3.12.10:
+`python scripts/check_docs.py` passed (55 pages, 26 complete
+translations, 0 stale, 0 fallbacks); `python scripts/test_docs.py` ran
+26 tests, OK.
+
+Open: the docs name `fleet join <admin>` for a node that already pins a
+fleet (v0.17.0 admin, from `feat/fleet-rejoin`). Until that branch is
+merged, the contract's phase 3 section still says `fleet join` refuses
+such a node.
