@@ -1,5 +1,5 @@
 Status: needs-info
-Blocked by: 06
+Blocked by: none
 
 # 07: Check a published older version against this node's whole chain
 
@@ -19,3 +19,6 @@ Needs a maintainer decision before work starts:
   and downgrade rules under `docs/application-contract.md`.
 
 ## Comments
+
+- 2026-12-02: 06 merged in PR #67, so nothing blocks this. It still waits
+  for the maintainer decision above.

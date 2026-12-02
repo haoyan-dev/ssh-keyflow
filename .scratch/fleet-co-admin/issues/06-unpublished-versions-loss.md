@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 06: Detect lost changes when an admin holds two or more unpublished versions
@@ -78,3 +78,5 @@ and the fleet guide ("署名の前の取得").
     - an `--offline` test;
     - the guide marker's placement.
     No open findings.
+- 2026-12-02: PR #67 merged as `06e5788` after CI run 46777133459 passed on
+  `5b366f4`; the user merged it. Unreleased on `main`. Done.
