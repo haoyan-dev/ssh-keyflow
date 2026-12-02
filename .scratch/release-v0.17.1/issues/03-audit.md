@@ -13,3 +13,5 @@ the maintainer lines and merge the audit PR.
   smoke tests passed. The record was rendered with `record --refresh` and
   completed in `docs/verification.md`, including the PowerShell installer run
   and the crash check on the published Windows binaries.
+- 2026-12-02: separate standards and spec reviews of `eebb333`. No blockers;
+  the record lists the fixes and the nits left. Audit PR pending.
