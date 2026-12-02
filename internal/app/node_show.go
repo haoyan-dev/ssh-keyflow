@@ -9,8 +9,7 @@ import (
 )
 
 // NoNodeText is the text view of `node show` before any node description.
-var NoNodeText = textout.Guidance("No node description yet.",
-	"ssh-keyflow node set --name <name> --roles <roles>")
+var NoNodeText = textout.Guidance("No node description yet.", noNodeStep)
 
 // DescribeNode is the text view of `node show`: the description, then a
 // section per role. Without the remote role it says that other nodes cannot
@@ -40,18 +39,10 @@ func DescribeNode(view NodeView) string {
 
 	remote := textout.Section{Title: "Remote role"}
 	if roles[roster.RoleRemote] {
-		account := node.LoginAccount
-		switch {
-		case account != "":
-		case view.CommonAccount != "":
-			account = view.CommonAccount + " " + commonAccountNote
-		default:
-			account = commonAccountNote
-		}
 		remote.Lines = shownFields([]planField{
 			{"Addresses", addressValues(node.Addresses)},
 			{"Port", []string{strconv.Itoa(effectivePort(node.Port))}},
-			{"Login account", []string{account}},
+			{"Login account", []string{accountValue(node.LoginAccount, view.CommonAccount)}},
 			{"Host keys", keyFingerprints(node.HostKeys, true)},
 		})
 	} else {

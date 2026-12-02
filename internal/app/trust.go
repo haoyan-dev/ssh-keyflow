@@ -200,7 +200,7 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 	return runEdit(ctx, options, func(document state.State, current roster.Roster, _ state.Root) (rosterEdit, error) {
 		index := slices.IndexFunc(current.Nodes, func(node roster.Node) bool { return node.ID == options.Target || node.Name == options.Target })
 		if index < 0 {
-			return rosterEdit{}, textout.Refuse(fmt.Sprintf("roster version %d has no node named or identified %q", current.Version, options.Target), "ssh-keyflow fleet show")
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("roster version %d has no node named or identified %q", current.Version, options.Target), "to list the nodes, here: ssh-keyflow fleet show")
 		}
 		node := current.Nodes[index]
 		if document.Node != nil && node.ID == document.Node.ID {
@@ -208,8 +208,8 @@ func RemoveNode(ctx context.Context, options FleetOptions) error {
 		}
 		next := current
 		next.Nodes = slices.Delete(slices.Clone(current.Nodes), index, index+1)
-		return rosterEdit{next: next, sections: []textout.Section{nodeSection("Removes node "+node.Name, node)},
-			notes:  []string{"Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use ssh-keyflow fleet add."},
+		return rosterEdit{next: next, sections: []textout.Section{nodeSection("Removes node "+node.Name, node, current.LoginAccount)},
+			notes:  []string{"Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use ssh-keyflow fleet add <dir>."},
 			action: "remove node " + node.Name}, nil
 	})
 }
@@ -253,7 +253,7 @@ func RetireRoot(ctx context.Context, options FleetOptions) error {
 		})
 		switch {
 		case index < 0:
-			return rosterEdit{}, textout.Refuse(fmt.Sprintf("root %s is not a root of fleet %s", options.Target, current.FleetID), "ssh-keyflow fleet show")
+			return rosterEdit{}, textout.Refuse(fmt.Sprintf("root %s is not a root of fleet %s", options.Target, current.FleetID), "to list the roots, here: ssh-keyflow fleet show")
 		case options.Target == signing.Fingerprint:
 			return rosterEdit{}, textout.Refuse(fmt.Sprintf("root %s signs on this node", signing.Fingerprint),
 				"first, with another root's private key: ssh-keyflow fleet root use <private-key-file>")
@@ -310,7 +310,7 @@ func SetPublishURL(ctx context.Context, options FleetOptions) error {
 			old = textout.None
 			notes = append(notes, "The roster becomes schema 3, which older SSH KeyFlow rejects with \"upgrade SSH KeyFlow\": upgrade every node first.")
 		}
-		notes = append(notes, "From this version on, every signing command on an admin node first fetches the export published there, and each signed version must be published there with fleet export.")
+		notes = append(notes, "From this version on, every signing command on an admin node first fetches the export published there, and each signed version must be published there with ssh-keyflow fleet export --out <dir>.")
 		section := textout.Section{Title: "Publish URL", Lines: []string{textout.Change(old, value)}}
 		return rosterEdit{next: next, sections: []textout.Section{section}, notes: notes, action: "set the publish URL"}, nil
 	})
@@ -374,8 +374,7 @@ type rootUsePlan struct {
 func (options FleetOptions) planRootUse(ctx context.Context, document state.State) (rootUsePlan, error) {
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
-		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster",
-			"ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)")
+		return rootUsePlan{}, textout.Refuse("this node has accepted no fleet roster", noRosterSteps()...)
 	}
 	private, err := filepath.Abs(expandPath(options.Home, options.Target))
 	if err != nil {
@@ -417,9 +416,9 @@ func (plan rootUsePlan) describe(output io.Writer) error {
 	oldRoot, oldPath := textout.None, textout.None
 	if plan.previous != nil {
 		oldRoot, oldPath = plan.previous.Fingerprint, plan.previous.PrivatePath+" (+ .pub)"
-		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until ssh-keyflow fleet root retire.", plan.previous.Fingerprint))
+		text.closing = append(text.closing, fmt.Sprintf("Root %s stays pinned until ssh-keyflow fleet root retire %s.", plan.previous.Fingerprint, plan.previous.Fingerprint))
 	} else {
-		text.closing = append(text.closing, "This node becomes an admin node: fleet sign, fleet add, fleet remove and fleet root sign with this key; fleet sync accepts other admin nodes' newer versions.")
+		text.closing = append(text.closing, "This node becomes an admin node: ssh-keyflow fleet sign, ssh-keyflow fleet add, ssh-keyflow fleet remove and ssh-keyflow fleet root add or retire sign with this key; ssh-keyflow fleet sync accepts other admin nodes' newer versions.")
 	}
 	text.sections = []textout.Section{{Title: "Signing key", Lines: textout.Fields(
 		textout.Field{Label: "Root", Value: textout.Change(oldRoot, plan.key.Fingerprint)},

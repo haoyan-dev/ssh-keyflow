@@ -226,7 +226,7 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		t.Fatal("root use of an unprotected key:", err, out)
 	}
 	unchanged(t, admin, before, "a refused root use")
-	if out, err := edit(t, app.UseRoot, admin, runner, backup, false, true); err != nil || !hasField(out, "Root", rootA.Fingerprint+" -> "+backupKey.Fingerprint+"\n") || !strings.Contains(out, "Root "+rootA.Fingerprint+" stays pinned until ssh-keyflow fleet root retire.") {
+	if out, err := edit(t, app.UseRoot, admin, runner, backup, false, true); err != nil || !hasField(out, "Root", rootA.Fingerprint+" -> "+backupKey.Fingerprint+"\n") || !strings.Contains(out, "Root "+rootA.Fingerprint+" stays pinned until ssh-keyflow fleet root retire "+rootA.Fingerprint+".") {
 		t.Fatal("root use --dry-run:", err, out)
 	}
 	unchanged(t, admin, before, "root use --dry-run")
@@ -322,12 +322,11 @@ func TestFleetRootsAddUseRetireAndRemove(t *testing.T) {
 		`  ID           `+load(t, member).Node.ID,
 		`  Roles        client`,
 		`  Client keys  ssh-ed25519 `+fingerprintOf(t, entry(t, admin, load(t, member).Node.ID).ClientKeys[0]),
-		`  Host keys    (none)`,
 		``,
 		`Signing`,
 		`  ssh-keygen  <ssh-keygen>`,
 		``,
-		`Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use ssh-keyflow fleet add.`,
+		`Each node that accepts this version and runs fleet apply removes the node's keys and host entries. To add it back, use ssh-keyflow fleet add <dir>.`,
 		`No SSH file is written.`,
 		`Type yes to remove node desk and sign roster version 7:`,
 	)

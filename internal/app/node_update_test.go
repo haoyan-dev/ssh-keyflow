@@ -102,7 +102,7 @@ func TestNodeUpdateKeepsOmittedFieldsAndClearsGivenOnes(t *testing.T) {
 	}
 	out, err := updateNode(t, home, app.NodeUpdate{LoginAccount: strPtr(""), SSHDConfig: strPtr(""), Port: intPtr(22), SSHDir: dir}, true)
 	if err != nil || !hasField(out, "Port", "2222 -> 22\n") || !hasField(out, "Login account", "deploy -> (the fleet's common account)\n") ||
-		!hasField(out, "Addresses", "192.0.2.1\n                 vps.example\n") {
+		!hasField(out, "Addresses", "192.0.2.1, vps.example\n") {
 		t.Fatal(out, err)
 	}
 	node = load(t, home).Node
@@ -287,7 +287,7 @@ func TestNodeUpdateRosterReminderFollowsTheNodeType(t *testing.T) {
 	}
 	text, err = updateNode(t, member, app.NodeUpdate{Name: strPtr("desk2")}, true)
 	if err != nil || !strings.Contains(text, "The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply.\nNext:\n"+
-		"  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)\n"+
+		"  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <host[:port]> (both nodes need v0.17.0 or later)\n"+
 		"  3. or, without fleet approve, here: ssh-keyflow node export --out <dir>\n"+
 		"  4. then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>\n") ||
 		strings.Contains(text, "fleet sign") {

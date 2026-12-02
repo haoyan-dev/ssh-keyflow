@@ -76,48 +76,44 @@ func changedFields(before, after []planField) []string {
 	return textout.Fields(list...)
 }
 
-func joined(values []string) string {
-	if len(values) == 0 {
-		return textout.None
-	}
-	return strings.Join(values, ", ")
-}
-
-// planNodeFields are a roster node's fields in plan order. The addresses,
-// port and login account are listed only when remote is set: a plan sets it
-// when the node, or the node it replaces, has the remote role. They are
-// (none) for a node without the role.
-func planNodeFields(node roster.Node, remote bool) []planField {
+// planNodeFields are a roster node's fields in plan order, the
+// role-specific ones as listed says; common is the roster's common login
+// account ("" when not known).
+func planNodeFields(node roster.Node, listed listedFields, common string) []planField {
 	fields := []planField{
 		{"Name", []string{node.Name}},
 		{"ID", []string{node.ID}},
 		{"Roles", []string{strings.Join(node.Roles, ",")}},
 	}
-	if remote {
+	if listed.remote {
 		var account, port []string
 		if hasRemote(node.Roles) {
 			port = []string{fmt.Sprint(effectivePort(node.Port))}
-			account = []string{commonAccountNote}
-		}
-		if node.LoginAccount != "" {
+			account = []string{accountValue(node.LoginAccount, common)}
+		} else if node.LoginAccount != "" {
 			account = []string{node.LoginAccount}
 		}
 		fields = append(fields, planField{"Addresses", addressValues(node.Addresses)}, planField{"Port", port}, planField{"Login account", account})
 	}
-	return append(fields,
-		planField{"Client keys", keyFingerprints(node.ClientKeys, false)},
-		planField{"Host keys", keyFingerprints(node.HostKeys, true)})
+	fields = append(fields, planField{"Client keys", keyFingerprints(node.ClientKeys, false)})
+	if listed.hostKeys {
+		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
+	}
+	return fields
 }
 
-// nodeSection shows a roster node under title.
-func nodeSection(title string, node roster.Node) textout.Section {
-	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node, hasRemote(node.Roles)))}
+// nodeSection shows a roster node with common login account common under
+// title.
+func nodeSection(title string, node roster.Node, common string) textout.Section {
+	listed := listedFields{}.with(node.Roles, node.HostKeys)
+	return textout.Section{Title: title, Lines: shownFields(planNodeFields(node, listed, common))}
 }
 
-// replacedNodeSection shows the replacement of a roster node under title.
-func replacedNodeSection(title string, before, after roster.Node) textout.Section {
-	remote := hasRemote(before.Roles) || hasRemote(after.Roles)
-	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before, remote), planNodeFields(after, remote))}
+// replacedNodeSection shows the replacement of a roster node under title;
+// each side shows its roster's common login account.
+func replacedNodeSection(title string, before, after roster.Node, commonBefore, commonAfter string) textout.Section {
+	listed := listedFields{}.with(before.Roles, before.HostKeys).with(after.Roles, after.HostKeys)
+	return textout.Section{Title: title, Lines: changedFields(planNodeFields(before, listed, commonBefore), planNodeFields(after, listed, commonAfter))}
 }
 
 // rosterChangeSections lists how the nodes of next differ from previous, one
@@ -134,14 +130,14 @@ func rosterChangeSections(prefix string, previous, next roster.Roster) []textout
 		delete(before, node.ID)
 		switch {
 		case !found:
-			sections = append(sections, nodeSection(prefix+"Adds node "+node.Name, node))
+			sections = append(sections, nodeSection(prefix+"Adds node "+node.Name, node, next.LoginAccount))
 		case !reflect.DeepEqual(old, node):
-			sections = append(sections, replacedNodeSection(prefix+"Replaces node "+node.Name, old, node))
+			sections = append(sections, replacedNodeSection(prefix+"Replaces node "+node.Name, old, node, previous.LoginAccount, next.LoginAccount))
 		}
 	}
 	for _, node := range previous.Nodes {
 		if _, removed := before[node.ID]; removed {
-			sections = append(sections, nodeSection(prefix+"Removes node "+node.Name, node))
+			sections = append(sections, nodeSection(prefix+"Removes node "+node.Name, node, previous.LoginAccount))
 		}
 	}
 	if len(sections) == 0 {
@@ -155,10 +151,22 @@ func rosterChangeSections(prefix string, previous, next roster.Roster) []textout
 }
 
 // lostSections lists the nodes this node's version mine and another admin
-// node's version published disagree on, for a supersede on an admin node.
-// Without their common version it cannot tell which admin made each change,
-// so it lists both sides for the user to redo the lost ones.
+// node's version published disagree on, for a supersede on an admin node,
+// or one section saying there are none.
 func lostSections(mine, published roster.Roster) []textout.Section {
+	sections := nodeDifferences(mine, published)
+	if len(sections) == 0 {
+		sections = append(sections, textout.Section{Title: fmt.Sprintf("Differences between this node's version %d and version %d", mine.Version, published.Version),
+			Lines: []string{"None; no node change is lost."}})
+	}
+	return sections
+}
+
+// nodeDifferences lists the nodes the versions mine and published disagree
+// on, one section each. Without their common version it cannot tell which
+// admin made each change, so it lists both sides for the user to redo the
+// lost ones.
+func nodeDifferences(mine, published roster.Roster) []textout.Section {
 	theirs := map[string]roster.Node{}
 	for _, node := range published.Nodes {
 		theirs[node.ID] = node
@@ -169,19 +177,15 @@ func lostSections(mine, published roster.Roster) []textout.Section {
 		delete(theirs, node.ID)
 		switch {
 		case !found:
-			sections = append(sections, nodeSection(fmt.Sprintf("Only in this node's version %d: node %s (added here, or removed by the other admin node)", mine.Version, node.Name), node))
+			sections = append(sections, nodeSection(fmt.Sprintf("Only in this node's version %d: node %s (added here, or removed by the other admin node)", mine.Version, node.Name), node, mine.LoginAccount))
 		case !reflect.DeepEqual(other, node):
-			sections = append(sections, replacedNodeSection(fmt.Sprintf("Changed: node %s (this node's version %d -> version %d)", node.Name, mine.Version, published.Version), node, other))
+			sections = append(sections, replacedNodeSection(fmt.Sprintf("Changed: node %s (this node's version %d -> version %d)", node.Name, mine.Version, published.Version), node, other, mine.LoginAccount, published.LoginAccount))
 		}
 	}
 	for _, node := range published.Nodes {
 		if _, missing := theirs[node.ID]; missing {
-			sections = append(sections, nodeSection(fmt.Sprintf("Only in version %d: node %s (removed here, or added by the other admin node)", published.Version, node.Name), node))
+			sections = append(sections, nodeSection(fmt.Sprintf("Only in version %d: node %s (removed here, or added by the other admin node)", published.Version, node.Name), node, published.LoginAccount))
 		}
-	}
-	if len(sections) == 0 {
-		sections = append(sections, textout.Section{Title: fmt.Sprintf("Differences between this node's version %d and version %d", mine.Version, published.Version),
-			Lines: []string{"None; no node change is lost."}})
 	}
 	return sections
 }
@@ -202,4 +206,4 @@ func rootChangeFields(change rootChange, skip string) []textout.Field {
 
 // retiredKeyNote is the closing line when a root set retires this node's
 // signing key.
-const retiredKeyNote = "This node's signing key is retired: this node stops signing (run ssh-keyflow fleet root use with a listed root to sign again)."
+const retiredKeyNote = "This node's signing key is retired: this node stops signing (run ssh-keyflow fleet root use <private-key-file> with a listed root to sign again)."

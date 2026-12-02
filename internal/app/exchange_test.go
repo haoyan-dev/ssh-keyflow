@@ -123,7 +123,6 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 		`  ID           `+deskID,
 		`  Roles        client`,
 		`  Client keys  ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
-		`  Host keys    (none)`,
 		``,
 		`Signing`,
 		`  ssh-keygen  <ssh-keygen>`,
@@ -391,7 +390,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	member := tempHome(t)
 	options, _, _ = fleetOptions(member, runner, true)
 	options.Dir = nodeDir(t, desk)
-	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. on the admin node: ssh-keyflow fleet init --login-account <name>" {
+	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)" {
 		t.Fatal("fleet add without a fleet:", err)
 	}
 }
@@ -399,7 +398,7 @@ func TestFleetAddRefusals(t *testing.T) {
 func TestExportsRefuseAndNeverInitializeStorage(t *testing.T) {
 	home := tempHome(t)
 	out := filepath.Join(t.TempDir(), "out")
-	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. ssh-keyflow node set" {
+	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. ssh-keyflow node set --name <name> --roles <roles>" {
 		t.Fatal("node export without a node:", err)
 	}
 	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "no accepted roster") {

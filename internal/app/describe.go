@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"ssh-keyflow/internal/roster"
+	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Helpers shared by the text views (fleet show, node show) and the plans.
@@ -35,14 +37,74 @@ func keyFingerprints(lines []string, host bool) []string {
 	return shown
 }
 
-// addressValues is a node's addresses as one value joined by ", ", or no
+// joined is a list as one value joined by ", ", or (none) when it is empty.
+func joined(values []string) string {
+	if len(values) == 0 {
+		return textout.None
+	}
+	return strings.Join(values, ", ")
+}
+
+// addressValues is a node's addresses as one field value (joined), or no
 // value without addresses.
 func addressValues(addresses []string) []string {
 	if len(addresses) == 0 {
 		return nil
 	}
-	return []string{strings.Join(addresses, ", ")}
+	return []string{joined(addresses)}
 }
+
+// accountValue is a remote node's login account as the views and plans show
+// it: its own account, or the fleet's common account marked as such, or the
+// mark alone when the common account is not known.
+func accountValue(own, common string) string {
+	switch {
+	case own != "":
+		return own
+	case common != "":
+		return common + " " + commonAccountNote
+	default:
+		return commonAccountNote
+	}
+}
+
+// commonAccount is the common login account of the accepted roster, or ""
+// without one.
+func commonAccount(document state.State) string {
+	if fleet := document.Fleet; fleet != nil && fleet.Accepted != nil {
+		if accepted, err := roster.Parse([]byte(fleet.Accepted.Roster)); err == nil {
+			return accepted.LoginAccount
+		}
+	}
+	return ""
+}
+
+// listedFields is which role-specific fields a view or plan lists for a
+// node, by its descriptions (in a plan, the old and the new one): the
+// remote-only fields (addresses, port, login account, sshd config) when one
+// has the remote role, and Host keys then too or when one has host keys.
+// A listed field is (none) for a description without it.
+type listedFields struct{ remote, hostKeys bool }
+
+// with adds a description with roles and host keys.
+func (listed listedFields) with(roles, hostKeys []string) listedFields {
+	listed.remote = listed.remote || hasRemote(roles)
+	listed.hostKeys = listed.hostKeys || listed.remote || len(hostKeys) > 0
+	return listed
+}
+
+// noRosterSteps are the next steps on a node without an accepted roster,
+// the same wherever that state stops a command, followed by more.
+func noRosterSteps(more ...string) []string {
+	return append([]string{
+		"to start a fleet, here: ssh-keyflow fleet init --login-account <name>",
+		"or, to join a fleet, on its admin node: ssh-keyflow fleet approve",
+		"then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)",
+	}, more...)
+}
+
+// noNodeStep is the next step on a machine without a node description.
+const noNodeStep = "ssh-keyflow node set --name <name> --roles <roles>"
 
 // effectivePort is port, or the default SSH port when it is zero.
 func effectivePort(port int) int {

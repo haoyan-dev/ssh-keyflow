@@ -342,7 +342,7 @@ func TestFleetSignNeedsAnAdminFleet(t *testing.T) {
 	home := tempHome(t)
 	adminNode(t, home)
 	options, _, _ := fleetOptions(home, fakeRunner{t: t, version: "OpenSSH_9.5p2"}, true)
-	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "Next:\n  1. on the admin node: ssh-keyflow fleet init") {
+	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "Next:\n  1. to start a fleet, here: ssh-keyflow fleet init") {
 		t.Fatal(err)
 	}
 }

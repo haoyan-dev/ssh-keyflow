@@ -277,7 +277,7 @@ func ApproveJoin(ctx context.Context, options JoinOptions) error {
 		publishURL = next.PublishURL
 	}
 	if publishURL != "" {
-		report += fmt.Sprintf("Publish roster version %d at %s with fleet export before any admin node signs again.\n", fleet.Accepted.Version, publishURL)
+		report += fmt.Sprintf("Publish roster version %d at %s with ssh-keyflow fleet export --out <dir> before any admin node signs again.\n", fleet.Accepted.Version, publishURL)
 	}
 	if _, err := io.WriteString(options.Output, report); err != nil {
 		return err
@@ -323,8 +323,8 @@ func (options JoinOptions) approve(ctx context.Context, fleetID string, request 
 	signed, err := roster.Parse([]byte(document.Fleet.Accepted.Roster))
 	if err != nil || !listsNode(signed.Nodes, file.Node.ID) {
 		return state.State{}, textout.Refuse("the accepted roster changed while signing and does not list the new node",
-			"ssh-keyflow fleet show",
-			"ssh-keyflow fleet approve")
+			"here: ssh-keyflow fleet show",
+			"here: ssh-keyflow fleet approve")
 	}
 	return document, nil
 }
@@ -425,7 +425,7 @@ func JoinFleet(ctx context.Context, options JoinOptions) error {
 	if pinned != "" {
 		sent = fmt.Sprintf("Sent this node's description as an update of its entry in fleet %s; the admin node compares it with the entry before approving.", pinned)
 	}
-	text := textout.Plan(sent, []textout.Section{nodeSection("This node", node)}, "Waiting for the admin node...")
+	text := textout.Plan(sent, []textout.Section{nodeSection("This node", node, commonAccount(document))}, "Waiting for the admin node...")
 	if _, err := io.WriteString(options.Output, text); err != nil {
 		return err
 	}

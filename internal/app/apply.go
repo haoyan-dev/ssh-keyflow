@@ -221,18 +221,14 @@ func remoteBody(current roster.Roster, self string) []string {
 func clientBodies(current roster.Roster, self string, home, knownHosts string, identities []string) (known, config []string) {
 	known, config = []string{}, []string{}
 	for _, node := range current.Nodes {
-		if node.ID == self || !slices.Contains(node.Roles, roster.RoleRemote) {
+		if node.ID == self || !hasRemote(node.Roles) {
 			continue
 		}
 		for _, key := range node.HostKeys {
 			known = append(known, node.ID+" "+key)
 		}
-		port := node.Port
-		if port == 0 {
-			port = roster.DefaultPort
-		}
 		// roster.Parse requires at least one address for the remote role.
-		config = append(config, "Host "+node.Name, "  HostName "+node.Addresses[0], fmt.Sprintf("  Port %d", port), "  User "+loginAccount(current, node),
+		config = append(config, "Host "+node.Name, "  HostName "+node.Addresses[0], fmt.Sprintf("  Port %d", effectivePort(node.Port)), "  User "+loginAccount(current, node),
 			"  HostKeyAlias "+node.ID, "  UserKnownHostsFile "+sshfiles.QuotePath(home, knownHosts), "  StrictHostKeyChecking yes")
 		for _, identity := range identities {
 			config = append(config, "  IdentityFile "+sshfiles.QuotePath(home, identity))
@@ -274,7 +270,7 @@ func identities(document state.State, self roster.Node) ([]string, error) {
 	}
 	if len(paths) == 0 {
 		return nil, textout.Refuse("none of this node's client keys in the roster is a managed key here",
-			"here: ssh-keyflow node set --key <name>",
+			"here: ssh-keyflow node update --key <name>",
 			"here: ssh-keyflow node export --out <dir>",
 			"on the admin node: ssh-keyflow fleet add <dir>")
 	}
@@ -301,7 +297,7 @@ func (options FleetOptions) ownedChange(path, fleetID string, want []byte) (*ssh
 			return nil, []string{fmt.Sprintf("%s has no ssh-keyflow header, so it is not fleet apply's and is left alone", path)}, nil
 		}
 		return nil, nil, textout.Refuse(fmt.Sprintf("requires review: %s exists without an ssh-keyflow header", path),
-			"move it away so fleet apply can own it")
+			"here: move it away so fleet apply can own it")
 	}
 	if !options.Remove && owned.FleetID != fleetID {
 		if want == nil {
@@ -358,9 +354,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	if !options.Remove {
 		fleet := document.Fleet
 		if fleet == nil || fleet.Accepted == nil {
-			return applyPlan{}, textout.Refuse("no accepted roster",
-				"here: ssh-keyflow fleet accept <dir>",
-				"or, on the admin node: ssh-keyflow fleet init --login-account <name>")
+			return applyPlan{}, textout.Refuse("no accepted roster", noRosterSteps("then, here: ssh-keyflow fleet apply")...)
 		}
 		if document.Node == nil {
 			return applyPlan{}, errNoNode
@@ -382,7 +376,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 			plan.warning = roster.AgeWarning(current, options.MaxAge, time.Now())
 		}
 	}
-	isRemote := !options.Remove && slices.Contains(self.Roles, roster.RoleRemote)
+	isRemote := !options.Remove && hasRemote(self.Roles)
 	isClient := !options.Remove && slices.Contains(self.Roles, roster.RoleClient)
 
 	ownDirectory := state.Directory(options.Home)
@@ -447,8 +441,7 @@ func (options FleetOptions) planApply(document state.State) (applyPlan, error) {
 	}
 	if isRemote && keys.Outside == 0 && !options.NoBreakGlass {
 		return applyPlan{}, textout.Refuse(fmt.Sprintf("refused: %s has no key outside the managed block, so a broken block could lock this account out", target.path),
-			"add a break-glass key there first (for example the output of ssh-keyflow keys public on another machine)",
-			"or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass")
+			"add a break-glass key there first, for example the output of ssh-keyflow keys public --key <name> on another machine (or, to write the block anyway: ssh-keyflow fleet apply --no-break-glass)")
 	}
 	if options.Remove && keys.Outside == 0 && len(keys.Blocks) > 0 {
 		plan.notes = append(plan.notes, fmt.Sprintf("%s keeps no key after removal; this account then accepts no SSH key login", target.path))

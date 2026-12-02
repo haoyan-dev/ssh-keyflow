@@ -146,7 +146,7 @@ func (request Request) checkTargets(document state.State) error {
 		}
 		if document.Node != nil && slices.Contains(document.Node.ClientKeyIDs, document.Keys[index].ID) {
 			return textout.Refuse(fmt.Sprintf("managed key %q is this node's client key", document.Keys[index].Name),
-				"change it first: ssh-keyflow node set")
+				"change it first: ssh-keyflow node update --key <name>")
 		}
 		return nil
 	case "resume":

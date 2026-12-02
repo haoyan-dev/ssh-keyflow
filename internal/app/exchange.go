@@ -132,7 +132,7 @@ func ExportNode(options ExportOptions) error {
 		return err
 	}
 	text := textout.Plan(fmt.Sprintf("Wrote %s for this node.", filepath.Join(directory, nodeFile)),
-		[]textout.Section{nodeSection("This node", node)},
+		[]textout.Section{nodeSection("This node", node, commonAccount(document))},
 		"On the admin node, run ssh-keyflow fleet add <dir> with a copy of this directory and compare these fingerprints.")
 	_, err = io.WriteString(options.Output, text)
 	return err
@@ -144,9 +144,7 @@ func ExportNode(options ExportOptions) error {
 func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Root, error) {
 	fleet := document.Fleet
 	if fleet == nil || fleet.Accepted == nil {
-		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb),
-			"on the admin node: ssh-keyflow fleet init --login-account <name>",
-			"or, here: ssh-keyflow fleet accept <dir>")
+		return nil, state.Root{}, textout.Refuse(fmt.Sprintf("no accepted roster to %s", verb), noRosterSteps()...)
 	}
 	root, err := acceptedSigner(*fleet)
 	if err != nil {
@@ -278,7 +276,7 @@ func (options FleetOptions) planAdd(ctx context.Context, document state.State, d
 	}
 	for _, entry := range current.Nodes {
 		if entry.Name == node.Name && entry.ID != node.ID {
-			return signPlan{}, textout.Refuse(fmt.Sprintf("node name %q is already used by %s", node.Name, entry.ID), "rename one node: ssh-keyflow node set")
+			return signPlan{}, textout.Refuse(fmt.Sprintf("node name %q is already used by %s", node.Name, entry.ID), "on one of the two nodes, rename it: ssh-keyflow node update --name <name>")
 		}
 	}
 	return options.planNext(ctx, current, node, true)
@@ -547,11 +545,11 @@ func (plan acceptPlan) describe(output io.Writer) error {
 	switch {
 	case plan.previous == nil:
 		for _, node := range received.Nodes {
-			text.sections = append(text.sections, nodeSection("Node "+node.Name, node))
+			text.sections = append(text.sections, nodeSection("Node "+node.Name, node, received.LoginAccount))
 		}
 	case plan.superseding && plan.admin:
 		text.sections = append(text.sections, lostSections(*plan.previous, received)...)
-		text.closing = append(text.closing, "Redo the changes this node made with ssh-keyflow fleet add or ssh-keyflow fleet remove after accepting.")
+		text.closing = append(text.closing, "Redo the changes this node made with ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id> after accepting.")
 	default:
 		text.sections = append(text.sections, rosterChangeSections("", *plan.previous, received)...)
 	}

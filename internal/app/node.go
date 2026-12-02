@@ -57,15 +57,6 @@ func samePath(a, b string) bool {
 	return a == b
 }
 
-// remoteShown returns a remote node's port and login account as plans show them.
-func remoteShown(node state.Node) (port, account string) {
-	port, account = fmt.Sprint(effectivePort(node.Port)), commonAccountNote
-	if node.LoginAccount != "" {
-		account = node.LoginAccount
-	}
-	return port, account
-}
-
 // saveNode stores node as this machine's description with a new updated_at.
 func saveNode(store *state.LockedStore, document state.State, node state.Node) error {
 	node.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
@@ -155,7 +146,7 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 		plan.key = &key
 		node.ClientKeyIDs = []string{key.ID}
 	}
-	if slices.Contains(request.Roles, roster.RoleRemote) {
+	if hasRemote(request.Roles) {
 		dir, standard := defaultSSHDConfig(request.SSHDir)
 		config, required := request.SSHDConfig, true
 		if config == "" {
@@ -187,11 +178,11 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 // replacement of document's description with changed fields as old -> new.
 func (plan nodePlan) describe(output io.Writer, document state.State) error {
 	text := planText{summary: "Set this machine's node description (new node id)"}
-	lines := shownFields(nodeFields(document, plan.node, hasRemote(plan.node.Roles)))
+	lines := shownFields(nodeFields(document, plan.node, listedFields{}.with(plan.node.Roles, plan.node.HostKeys)))
 	if previous := document.Node; previous != nil {
 		text.summary = fmt.Sprintf("Replace this machine's node description %s (%q)", previous.ID, previous.Name)
-		remote := hasRemote(previous.Roles) || hasRemote(plan.node.Roles)
-		lines = changedFields(nodeFields(document, *previous, remote), nodeFields(document, plan.node, remote))
+		listed := listedFields{}.with(previous.Roles, previous.HostKeys).with(plan.node.Roles, plan.node.HostKeys)
+		lines = changedFields(nodeFields(document, *previous, listed), nodeFields(document, plan.node, listed))
 	}
 	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
 	text.closing = []string{"Only state.json changes; no SSH file is written."}
@@ -201,7 +192,7 @@ func (plan nodePlan) describe(output io.Writer, document state.State) error {
 // hostKeySections lists the host key files read from sshd's configuration
 // for the remote role, and those skipped because they do not exist.
 func (plan nodePlan) hostKeySections() []textout.Section {
-	if !slices.Contains(plan.node.Roles, roster.RoleRemote) {
+	if !hasRemote(plan.node.Roles) {
 		return nil
 	}
 	var rows [][]string
@@ -322,12 +313,7 @@ func ShowNode(home string) (NodeView, string, error) {
 	if document.Migration != nil {
 		review = document.Migration.Notice()
 	}
-	view := NodeView{IsAdmin: document.Fleet != nil && document.Fleet.RootKey != nil}
-	if fleet := document.Fleet; fleet != nil && fleet.Accepted != nil {
-		if accepted, err := roster.Parse([]byte(fleet.Accepted.Roster)); err == nil {
-			view.CommonAccount = accepted.LoginAccount
-		}
-	}
+	view := NodeView{IsAdmin: document.Fleet != nil && document.Fleet.RootKey != nil, CommonAccount: commonAccount(document)}
 	if document.Node == nil {
 		return view, review, nil
 	}

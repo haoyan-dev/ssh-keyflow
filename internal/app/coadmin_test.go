@@ -235,7 +235,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// A failed fetch refuses and changes nothing.
 	before := read(t, statePath(a))
 	if _, _, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Client, options.Target = &http.Client{}, "spare" }, app.RemoveNode); err == nil ||
-		!strings.Contains(err.Error(), "cannot check "+url) || !strings.Contains(err.Error(), "rerun with --offline") || !strings.Contains(err.Error(), "nothing was changed") {
+		!strings.Contains(err.Error(), "cannot check "+url) || !strings.Contains(err.Error(), "rerun the same command with --offline, such as ssh-keyflow fleet sign --offline)") || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatal(err)
 	}
 	unchanged(t, a, before, "a failed fetch")
@@ -311,7 +311,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		"\nOnly in this node's version 8: node third (added here, or removed by the other admin node)\n",
 		"\nOnly in this node's version 8: node phone (added here, or removed by the other admin node)\n",
 		"\nOnly in version 9: node spare (removed here, or added by the other admin node)\n",
-		"Redo the changes this node made with ssh-keyflow fleet add or ssh-keyflow fleet remove after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
+		"Redo the changes this node made with ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id> after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("A's supersede lacks %q: %v\n%s", want, err, out)
 		}
@@ -493,12 +493,24 @@ func TestCoAdminRefusesAnOlderPublishedForkTwoBehind(t *testing.T) {
 		"is not the version 5 that version 7 descends from", "the fleet forked; rejected",
 		"accept this node's version 7 without a fork error", "because it is two or more ahead; nothing was changed\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
 			"  2. then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)\n",
-		"<node-name-or-id>)\n\nOnly in this node's version 7: node spare (added here, or removed by the other admin node)\n  Name         spare\n",
-		"\nOnly in this node's version 7: node third (", "\nOnly in this node's version 7: node fourth (",
-		"\nOnly in version 5: node phone (removed here, or added by the other admin node)\n  Name         phone\n"} {
+		// The steps end and the first node's section starts; the sections
+		// follow roster order, which sorts by random node id.
+		"<node-name-or-id>)\n\nOnly in this node's version 7: node "} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}
+	}
+	for _, want := range []string{
+		"\nOnly in this node's version 7: node spare (added here, or removed by the other admin node)\n  Name         spare\n",
+		"\nOnly in this node's version 7: node third (added here, or removed by the other admin node)\n  Name         third\n",
+		"\nOnly in this node's version 7: node fourth (added here, or removed by the other admin node)\n  Name         fourth\n",
+		"\nOnly in version 5: node phone (removed here, or added by the other admin node)\n  Name         phone\n"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("A's signing lacks the section %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "None; no node change is lost.") || strings.Contains(err.Error(), "common login account") {
+		t.Fatal("only nodes differ:", err)
 	}
 	if strings.Contains(err.Error(), "--supersede") {
 		t.Fatal("two behind, --supersede on the other admin node does not apply:", err)

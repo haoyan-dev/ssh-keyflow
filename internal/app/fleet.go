@@ -541,7 +541,7 @@ func (plan initPlan) describe(output io.Writer) error {
 	} else {
 		text.summary = "Create a new fleet: a fleet root key and roster version 1 (new fleet id)"
 		root = append(root, textout.Field{Label: "State keeps", Value: "only its path and fingerprint"})
-		text.closing = append(text.closing, "To join an existing fleet instead, run ssh-keyflow fleet join with that fleet's admin node.",
+		text.closing = append(text.closing, "To join an existing fleet instead, run ssh-keyflow fleet join <host[:port]> with that fleet's admin node.",
 			"Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.")
 	}
 	text.sections = []textout.Section{
@@ -551,7 +551,7 @@ func (plan initPlan) describe(output io.Writer) error {
 			textout.Field{Label: "Nodes", Value: "1 (this node)"},
 			textout.Field{Label: "ssh-keygen", Value: plan.keygen.String()},
 		)},
-		nodeSection("This node", plan.version1.Nodes[0]),
+		nodeSection("This node", plan.version1.Nodes[0], plan.version1.LoginAccount),
 	}
 	text.closing = append(text.closing, "No SSH file is written.")
 	return text.write(output)
@@ -649,11 +649,11 @@ func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
 	switch {
 	case fleet == nil:
-		return roster.Roster{}, textout.Refuse("no fleet", "on the admin node: ssh-keyflow fleet init --login-account <name>")
+		return roster.Roster{}, textout.Refuse("no fleet", noRosterSteps()...)
 	case fleet.RootKey == nil:
 		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
 	case fleet.Accepted == nil:
-		return roster.Roster{}, textout.Refuse("fleet init is unfinished", "to sign version 1: ssh-keyflow fleet init --login-account <name>")
+		return roster.Roster{}, textout.Refuse("fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
 	}
 	if err := checkRootKey(*fleet); err != nil {
 		return roster.Roster{}, err
@@ -730,12 +730,12 @@ func (plan signPlan) text() planText {
 	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%d nodes)", plan.next.Version, plan.next.FleetID, len(plan.next.Nodes))}
 	switch {
 	case plan.previous == nil:
-		text.sections = append(text.sections, nodeSection("Adds "+plan.subject(), plan.node))
+		text.sections = append(text.sections, nodeSection("Adds "+plan.subject(), plan.node, plan.next.LoginAccount))
 	case reflect.DeepEqual(*plan.previous, plan.node):
-		text.sections = append(text.sections, nodeSection("Entry of "+plan.subject()+" (unchanged)", plan.node))
+		text.sections = append(text.sections, nodeSection("Entry of "+plan.subject()+" (unchanged)", plan.node, plan.next.LoginAccount))
 		text.closing = append(text.closing, "The entry is unchanged; signing refreshes created_at.")
 	default:
-		text.sections = append(text.sections, replacedNodeSection("Replaces the entry of "+plan.subject(), *plan.previous, plan.node))
+		text.sections = append(text.sections, replacedNodeSection("Replaces the entry of "+plan.subject(), *plan.previous, plan.node, plan.next.LoginAccount, plan.next.LoginAccount))
 	}
 	text.sections = append(text.sections, signingSection(plan.keygen))
 	if plan.added {

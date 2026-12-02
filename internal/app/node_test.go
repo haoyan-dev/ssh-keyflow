@@ -112,7 +112,7 @@ func TestRemoveRefusesTheNodeClientKey(t *testing.T) {
 	if _, err := setNode(t, home, app.NodeRequest{Name: "laptop", Roles: []string{"client"}, Key: key.ID}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(t, home, app.Request{Operation: "remove", Key: key.ID}); err == nil || !strings.Contains(err.Error(), "node set") {
+	if _, err := run(t, home, app.Request{Operation: "remove", Key: key.ID}); err == nil || !strings.Contains(err.Error(), "ssh-keyflow node update --key <name>") {
 		t.Fatal("removing the node's client key was allowed", err)
 	}
 	if len(load(t, home).Keys) != 1 {

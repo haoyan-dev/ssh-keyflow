@@ -86,7 +86,7 @@ func Commit(change Change) error {
 		return err
 	}
 	if current.Exists != change.Before.Exists || !bytes.Equal(current.Data, change.Before.Data) {
-		return textout.Refuse(fmt.Sprintf("requires review: %s changed after the plan was shown; nothing more was written", path), "ssh-keyflow fleet apply")
+		return textout.Refuse(fmt.Sprintf("requires review: %s changed after the plan was shown; nothing more was written", path), "to plan again, here: ssh-keyflow fleet apply")
 	}
 	directory := filepath.Dir(path)
 	if change.Delete() && !current.Exists {

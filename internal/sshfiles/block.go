@@ -167,11 +167,11 @@ func EditKeys(keys Keys, edit BlockEdit) ([]byte, error) {
 				continue
 			}
 			return nil, textout.Refuse(fmt.Sprintf("requires review: a managed block of another fleet (%s) is present", block.FleetID),
-				"ssh-keyflow fleet apply --remove (or remove it by hand)")
+				"here: ssh-keyflow fleet apply --remove (or remove it by hand)")
 		}
 		if ours && edit.Body != nil && replaced {
 			return nil, textout.Refuse(fmt.Sprintf("requires review: fleet %s has more than one managed block", block.FleetID),
-				"ssh-keyflow fleet apply --remove (or remove the extra one by hand)")
+				"here: ssh-keyflow fleet apply --remove (or remove the extra one by hand)")
 		}
 		if block.Edited() && !edit.OverwriteEdited {
 			return nil, textout.Refuse(fmt.Sprintf("requires review: the managed block of fleet %s was edited by hand", block.FleetID),

@@ -52,7 +52,7 @@ const fleetShowNodes = `
 Node laptop{LAPTOP}
   Addresses      laptop.lan
   Port           22
-  Login account  admin
+  Login account  admin (the fleet's common account)
   Client keys    ssh-ed25519 {FP1}
   Host keys      ssh-ed25519 {FP2}
 
@@ -68,7 +68,7 @@ Node phone{PHONE}
 Node v6
   Addresses      2001:db8::1
   Port           22
-  Login account  admin
+  Login account  admin (the fleet's common account)
   Host keys      ssh-ed25519 {FP5}
 `
 
@@ -276,7 +276,7 @@ Unfinished creations (finish one with resume --id <id>)
 }
 
 func TestShowEmptyTexts(t *testing.T) {
-	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. on the admin node: ssh-keyflow fleet init --login-account <name>\n  2. or, to join an existing fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n" {
+	if app.NoRosterText != "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]> (or ssh-keyflow fleet accept <dir>)\n" {
 		t.Fatalf("no roster: %q", app.NoRosterText)
 	}
 }

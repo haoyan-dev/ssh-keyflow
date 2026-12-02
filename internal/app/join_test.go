@@ -228,7 +228,7 @@ func TestNodeUpdateThenFleetJoinUpdatesTheAdminRoster(t *testing.T) {
 	write(t, config, "HostKey "+filepath.Join(dir, "ssh_host_ed25519_key")+"\n")
 	out, err := updateNode(t, member, app.NodeUpdate{Roles: listPtr("client", "remote"), Addresses: listPtr("desk.lan", "192.0.2.20"),
 		SSHDConfig: strPtr(config), SSHDir: dir}, true)
-	if err != nil || !strings.Contains(out, "Next:\n  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <admin> (both nodes need v0.17.0 or later)\n") {
+	if err != nil || !strings.Contains(out, "Next:\n  1. on the admin node: ssh-keyflow fleet approve\n  2. here: ssh-keyflow fleet join <host[:port]> (both nodes need v0.17.0 or later)\n") {
 		t.Fatal(out, err)
 	}
 	if node := entry(t, admin, id); len(node.Addresses) != 0 {
@@ -268,7 +268,7 @@ func TestFleetJoinUpdateRemindsToPublish(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	if requests.Load() == 0 || !strings.Contains(result.approveOut, "The new node accepted roster version 4.\nPublish roster version 4 at "+url+" with fleet export") {
+	if requests.Load() == 0 || !strings.Contains(result.approveOut, "The new node accepted roster version 4.\nPublish roster version 4 at "+url+" with ssh-keyflow fleet export --out <dir>") {
 		t.Fatalf("no fetch (%d) or publish reminder:\n%s", requests.Load(), result.approveOut)
 	}
 	if accepted(t, member).Version != 4 {
@@ -284,7 +284,7 @@ func TestFleetJoinUpdateRemindsToPublish(t *testing.T) {
 	}
 	result = joinSession(t, admin, runner, true, newcomer, joinCode, true, func(options *app.FleetOptions) { options.Client = client })
 	if result.approveErr != nil || result.joinErr != nil || !strings.Contains(result.joinOut, "pinned now (first acceptance)") ||
-		!strings.Contains(result.approveOut, "The new node accepted roster version 5.\nPublish roster version 5 at "+url+" with fleet export") {
+		!strings.Contains(result.approveOut, "The new node accepted roster version 5.\nPublish roster version 5 at "+url+" with ssh-keyflow fleet export --out <dir>") {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
 }
@@ -585,7 +585,7 @@ func TestFleetApproveAndJoinPreconditions(t *testing.T) {
 	member := joinMember(t, "desk")
 	approve, _, _ := fleetOptions(member, nil, true)
 	if err := app.ApproveJoin(context.Background(), app.JoinOptions{FleetOptions: approve, Listen: "127.0.0.1:0", Timeout: time.Minute}); err == nil ||
-		!strings.Contains(err.Error(), "Next:\n  1. on the admin node: ssh-keyflow fleet init") {
+		!strings.Contains(err.Error(), "Next:\n  1. to start a fleet, here: ssh-keyflow fleet init") {
 		t.Fatal(err)
 	}
 

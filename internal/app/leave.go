@@ -98,7 +98,7 @@ func (plan leavePlan) describe(output io.Writer) error {
 	if plan.member != "" {
 		text.closing = append(text.closing, fmt.Sprintf("Leaving does not change the roster: run ssh-keyflow fleet remove %s on %s so other nodes drop this node.", plan.member, plan.signer))
 	}
-	text.closing = append(text.closing, "Afterwards ssh-keyflow fleet init creates a new fleet and ssh-keyflow fleet join joins an existing one.",
+	text.closing = append(text.closing, "Afterwards ssh-keyflow fleet init --login-account <name> creates a new fleet and ssh-keyflow fleet join <host[:port]> joins an existing one.",
 		"No SSH file is written and no other node is contacted.")
 	return text.write(output)
 }
@@ -154,9 +154,8 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		if others && !otherRoot {
 			if !options.AbandonFleet {
 				return leavePlan{}, textout.Refuse(fmt.Sprintf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; nothing was saved", fleet.ID, current.Version),
-					"here: ssh-keyflow fleet root add <public-key-file>",
-					"on another node: ssh-keyflow fleet root use <private-key-file>",
-					"or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet")
+					"here: ssh-keyflow fleet root add <public-key-file> (or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet)",
+					"on another node: ssh-keyflow fleet root use <private-key-file>")
 			}
 			plan.abandoned = true
 		}
@@ -253,7 +252,7 @@ func (plan leavePlan) apply(_ context.Context, options FleetOptions, store *stat
 		fmt.Fprintf(&text, "Root key file %s was not moved; secure or delete it yourself.\n", path)
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Run fleet remove %s on %s.\n", plan.member, plan.signer)
+		fmt.Fprintf(&text, "Leaving does not change the roster: run ssh-keyflow fleet remove %s on %s so other nodes drop this node.\n", plan.member, plan.signer)
 	}
 	_, err := io.WriteString(options.Output, text.String())
 	return err

@@ -13,10 +13,7 @@ import (
 )
 
 // NoRosterText is the text view of `fleet show` before any roster is accepted.
-var NoRosterText = textout.Guidance("No accepted roster yet.",
-	"on the admin node: ssh-keyflow fleet init --login-account <name>",
-	"or, to join an existing fleet, on its admin node: ssh-keyflow fleet approve",
-	"then, here: ssh-keyflow fleet join <host[:port]>")
+var NoRosterText = textout.Guidance("No accepted roster yet.", noRosterSteps()...)
 
 // DescribeRoster is the text view of `fleet show`, with the roster's age at
 // now: the fleet, its roots, the nodes with this node marked "*", the SSH
@@ -82,7 +79,7 @@ func aliasLines(current roster.Roster, self string) []string {
 	}
 	var rows [][]string
 	for _, node := range current.Nodes {
-		if node.ID == self || !slices.Contains(node.Roles, roster.RoleRemote) {
+		if node.ID == self || !hasRemote(node.Roles) {
 			continue
 		}
 		rows = append(rows, []string{"ssh " + node.Name, "-> " + loginAccount(current, node) + "@" + net.JoinHostPort(node.Addresses[0], strconv.Itoa(effectivePort(node.Port)))})
@@ -94,21 +91,21 @@ func aliasLines(current roster.Roster, self string) []string {
 }
 
 // rosterNodeFields are a roster node's connection details and keys, one
-// key per line: the connection details and host keys for the remote role,
-// the client keys for the client role.
+// key per line: the role-specific fields as listedFields says, and the
+// client keys for the client role or when the node has some.
 func rosterNodeFields(current roster.Roster, node roster.Node) []planField {
 	var fields []planField
-	remote := hasRemote(node.Roles)
-	if remote {
+	listed := listedFields{}.with(node.Roles, node.HostKeys)
+	if listed.remote {
 		fields = append(fields,
 			planField{"Addresses", addressValues(node.Addresses)},
 			planField{"Port", []string{strconv.Itoa(effectivePort(node.Port))}},
-			planField{"Login account", []string{loginAccount(current, node)}})
+			planField{"Login account", []string{accountValue(node.LoginAccount, current.LoginAccount)}})
 	}
 	if slices.Contains(node.Roles, roster.RoleClient) || len(node.ClientKeys) > 0 {
 		fields = append(fields, planField{"Client keys", keyFingerprints(node.ClientKeys, false)})
 	}
-	if remote || len(node.HostKeys) > 0 {
+	if listed.hostKeys {
 		fields = append(fields, planField{"Host keys", keyFingerprints(node.HostKeys, true)})
 	}
 	return fields

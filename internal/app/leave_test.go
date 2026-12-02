@@ -187,7 +187,7 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	home = leaveFixture(t, true, true, true, "")
 	if out, err := leave(t, home, true, false, false); err != nil || strings.Contains(out, "can no longer be signed") ||
 		!strings.Contains(out, "run ssh-keyflow fleet remove laptop on a node that can still sign the fleet") ||
-		!strings.Contains(out, "Run fleet remove laptop on a node that can still sign the fleet.") {
+		strings.Count(out, "Leaving does not change the roster: run ssh-keyflow fleet remove laptop on a node that can still sign the fleet so other nodes drop this node.\n") != 2 {
 		t.Fatal("admin with a second root:", err, out)
 	}
 	if load(t, home).Fleet != nil {
