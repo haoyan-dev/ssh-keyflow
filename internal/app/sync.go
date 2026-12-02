@@ -25,17 +25,26 @@ var fetchTimeout = 30 * time.Second
 // SyncOptions runs `fleet sync`.
 type SyncOptions struct {
 	FleetOptions
-	// URL is the https:// directory holding the fleet export files.
+	// URL is the https:// or http:// directory holding the fleet export files.
 	URL string
 }
 
-// syncURL checks a `fleet sync` URL and adds the trailing slash.
+// syncURL checks a `fleet sync` URL, https:// or http:// (ADR 0011), and
+// adds the trailing slash.
 func syncURL(raw string) (*url.URL, error) {
+	return exportURL(raw, true)
+}
+
+// exportURL checks an absolute https:// URL (or http:// when allowHTTP) of a
+// directory holding the fleet export files, and adds the trailing slash.
+func exportURL(raw string, allowHTTP bool) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("%w: %q is not a URL: %w", ErrInvalidInput, raw, err)
-	case parsed.Scheme != "https" || parsed.Host == "" || parsed.Opaque != "":
+	case allowHTTP && (parsed.Scheme != "https" && parsed.Scheme != "http" || parsed.Host == "" || parsed.Opaque != ""):
+		return nil, fmt.Errorf("%w: %q is not an absolute https:// or http:// URL", ErrInvalidInput, raw)
+	case !allowHTTP && (parsed.Scheme != "https" || parsed.Host == "" || parsed.Opaque != ""):
 		return nil, fmt.Errorf("%w: %q is not an absolute https:// URL", ErrInvalidInput, raw)
 	case parsed.User != nil:
 		return nil, fmt.Errorf("%w: the sync URL must not hold user info", ErrInvalidInput)
@@ -58,7 +67,8 @@ func CheckSyncURL(raw string) error {
 }
 
 // syncClient copies client (or a default one) with sync's redirect policy:
-// at most maxRedirects, each to https://.
+// at most maxRedirects, each to https:// or http://, and never from https://
+// to http:// (ADR 0011).
 func syncClient(client *http.Client) *http.Client {
 	copied := http.Client{}
 	if client != nil {
@@ -69,8 +79,16 @@ func syncClient(client *http.Client) *http.Client {
 		if len(via) > maxRedirects {
 			return fmt.Errorf("more than %d redirects", maxRedirects)
 		}
-		if request.URL.Scheme != "https" {
-			return fmt.Errorf("redirect to %s is not https://", request.URL.Redacted())
+		switch request.URL.Scheme {
+		case "https":
+		case "http":
+			for _, previous := range via {
+				if previous.URL.Scheme == "https" {
+					return fmt.Errorf("redirect from an https:// URL to %s is refused: it is not https://", request.URL.Redacted())
+				}
+			}
+		default:
+			return fmt.Errorf("redirect to %s is not https:// or http://", request.URL.Redacted())
 		}
 		return nil
 	}
@@ -156,7 +174,7 @@ func fetchExport(ctx context.Context, client *http.Client, base *url.URL) (strin
 }
 
 // SyncFleet is `fleet sync`: it fetches the fleet export files from an
-// https:// URL and runs the `fleet accept` plan on them, saving a newer
+// https:// or http:// URL and runs the `fleet accept` plan on them, saving a newer
 // verified version without a prompt. It never pins a root or writes SSH
 // files; any failure saves nothing.
 func SyncFleet(ctx context.Context, options SyncOptions) error {

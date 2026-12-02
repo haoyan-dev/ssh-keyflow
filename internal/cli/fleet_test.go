@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,7 +39,10 @@ func TestFleetUsageErrorsExitTwoWithoutWriting(test *testing.T) {
 		{"fleet", "join", "a:b:c"},
 		{"fleet", "join", "admin.lan", "extra"},
 		{"fleet", "sync"},
-		{"fleet", "sync", "http://keys.example/fleet/"},
+		{"fleet", "sync", "ftp://keys.example/fleet/"},
+		{"fleet", "serve", "extra"},
+		{"fleet", "serve", "--bogus"},
+		{"fleet", "serve", "--dry-run"},
 		{"fleet", "sync", "keys.example/fleet"},
 		{"fleet", "sync", "https://user:pw@keys.example/fleet/"},
 		{"fleet", "sync", "https://keys.example/fleet/?v=1"},
@@ -100,12 +104,36 @@ func TestFleetChangesNeedATerminal(test *testing.T) {
 // fleet sync needs no terminal: without a pinned fleet it fails on the state,
 // not on the terminal, and makes no request.
 func TestFleetSyncNeedsNoTerminal(test *testing.T) {
+	// http:// is accepted from v0.17.0 (ADR 0011).
+	for _, url := range []string{"https://keys.invalid/fleet/", "http://keys.invalid:7423/"} {
+		home := test.TempDir()
+		code, _, diagnostics := run(test, home, "fleet", "sync", url)
+		if code != 1 || !strings.Contains(diagnostics, "pins no fleet") || strings.Contains(diagnostics, "terminal") {
+			test.Fatalf("%s: exit=%d stderr=%s", url, code, diagnostics)
+		}
+		assertEmptyHome(test, home)
+	}
+}
+
+// fleet serve needs no terminal and exits 1 without a roster or a free port.
+func TestFleetServeFailsWithoutRosterOrPort(test *testing.T) {
 	home := test.TempDir()
-	code, _, diagnostics := run(test, home, "fleet", "sync", "https://keys.invalid/fleet/")
-	if code != 1 || !strings.Contains(diagnostics, "pins no fleet") || strings.Contains(diagnostics, "terminal") {
-		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
+	code, output, diagnostics := run(test, home, "fleet", "serve", "--listen", "127.0.0.1:0")
+	if code != 1 || output != "" || !strings.Contains(diagnostics, "no accepted roster to serve") || strings.Contains(diagnostics, "terminal") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
 	}
 	assertEmptyHome(test, home)
+
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer busy.Close()
+	home, _ = acceptedFleet(test)
+	code, output, diagnostics = run(test, home, "fleet", "serve", "--listen", busy.Addr().String())
+	if code != 1 || output != "" || !strings.Contains(diagnostics, "cannot listen on") {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
 }
 
 func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {

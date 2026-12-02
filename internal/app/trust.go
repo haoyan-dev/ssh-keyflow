@@ -264,10 +264,11 @@ func RetireRoot(ctx context.Context, options FleetOptions) error {
 	})
 }
 
-// publishURL checks a `fleet publish-url set` URL as fleet sync does, adds
-// the trailing slash and requires the canonical publish_url form.
+// publishURL checks a `fleet publish-url set` URL as fleet sync does, but
+// https:// only (ADR 0011), adds the trailing slash and requires the
+// canonical publish_url form.
 func publishURL(raw string) (string, error) {
-	parsed, err := syncURL(raw)
+	parsed, err := exportURL(raw, false)
 	if err != nil {
 		return "", err
 	}

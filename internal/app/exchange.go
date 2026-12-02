@@ -139,6 +139,25 @@ func ExportNode(options ExportOptions) error {
 	return err
 }
 
+// fleetExportFiles are the three files of the accepted roster version, as
+// fleet export writes and fleet serve serves them, and the signing root;
+// verb names the command in the no-roster error.
+func fleetExportFiles(document state.State, verb string) ([]exportFile, state.Root, error) {
+	fleet := document.Fleet
+	if fleet == nil || fleet.Accepted == nil {
+		return nil, state.Root{}, fmt.Errorf("no accepted roster to %s; run fleet init on the admin node or fleet accept", verb)
+	}
+	root, err := acceptedSigner(*fleet)
+	if err != nil {
+		return nil, state.Root{}, err
+	}
+	return []exportFile{
+		{rosterFile, []byte(fleet.Accepted.Roster)},
+		{signatureFile, []byte(fleet.Accepted.Signature)},
+		{rootFile, []byte(root.PublicKey + "\n")},
+	}, root, nil
+}
+
 // ExportFleet writes the accepted roster, its signature and the fleet root
 // public key (roster-format 1.1). It needs no passphrase.
 func ExportFleet(options ExportOptions) error {
@@ -146,19 +165,12 @@ func ExportFleet(options ExportOptions) error {
 	if err != nil {
 		return err
 	}
-	fleet := document.Fleet
-	if fleet == nil || fleet.Accepted == nil {
-		return fmt.Errorf("no accepted roster to export; run fleet init on the admin node or fleet accept")
-	}
-	root, err := acceptedSigner(*fleet)
+	files, root, err := fleetExportFiles(document, "export")
 	if err != nil {
 		return err
 	}
-	directory, err := writeExport(options.Home, options.Out, []exportFile{
-		{rosterFile, []byte(fleet.Accepted.Roster)},
-		{signatureFile, []byte(fleet.Accepted.Signature)},
-		{rootFile, []byte(root.PublicKey + "\n")},
-	})
+	fleet := document.Fleet
+	directory, err := writeExport(options.Home, options.Out, files)
 	if err != nil {
 		return err
 	}

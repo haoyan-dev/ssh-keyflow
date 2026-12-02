@@ -230,12 +230,13 @@ func TestFleetSyncRefusesUnpinnedNodes(t *testing.T) {
 }
 
 func TestCheckSyncURL(t *testing.T) {
-	for _, bad := range []string{"", "http://keys.example/", "keys.example/fleet", "https:///fleet", "https://u@keys.example/", "https://keys.example/?a", "https://keys.example/?", "https://keys.example/#x"} {
+	for _, bad := range []string{"", "ftp://keys.example/", "http:///fleet", "http://u@keys.example/", "keys.example/fleet", "https:///fleet", "https://u@keys.example/", "https://keys.example/?a", "https://keys.example/?", "https://keys.example/#x"} {
 		if err := app.CheckSyncURL(bad); !errors.Is(err, app.ErrInvalidInput) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	for _, good := range []string{"https://keys.example", "https://keys.example/fleet", "https://keys.example:8443/a/b/"} {
+	// http:// is accepted from v0.17.0 (ADR 0011).
+	for _, good := range []string{"https://keys.example", "https://keys.example/fleet", "https://keys.example:8443/a/b/", "http://192.0.2.10:7423/", "http://keys.example"} {
 		if err := app.CheckSyncURL(good); err != nil {
 			t.Errorf("%q: %v", good, err)
 		}
