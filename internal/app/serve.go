@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -66,15 +67,26 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 	if _, err := io.WriteString(options.Output, serveBanner(document, listener.Addr().(*net.TCPAddr))); err != nil {
 		return err
 	}
+	requestLog := &serveLog{writer: options.Error}
 	server := &http.Server{
-		Handler:           rosterHandler(options.Home, options.Error),
+		Handler:           rosterHandler(options.Home, requestLog),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       time.Minute,
 		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          log.New(requestLog, "", 0),
 	}
-	stop := context.AfterFunc(ctx, func() { server.Close() })
+	// On cancellation, let running requests finish (and log) before closing.
+	stopped := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(stopped)
+		shutdown, cancel := context.WithTimeout(context.Background(), serveShutdownTimeout)
+		defer cancel()
+		// A timed-out Shutdown leaves Close to end the remaining requests.
+		_ = server.Shutdown(shutdown)
+		_ = server.Close()
+	})
 	defer stop()
 	if options.Ready != nil {
 		options.Ready(listener.Addr())
@@ -82,7 +94,32 @@ func ServeRoster(ctx context.Context, options ServeOptions) error {
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// Only the cancellation above closes the server.
+	<-stopped
 	return nil
+}
+
+// serveShutdownTimeout bounds how long fleet serve waits for running requests
+// when it stops.
+const serveShutdownTimeout = 5 * time.Second
+
+// serveLog writes one line per request or net/http message to the same
+// writer, each starting with the UTC time.
+type serveLog struct {
+	mutex  sync.Mutex
+	writer io.Writer
+}
+
+func (l *serveLog) line(format string, arguments ...any) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	fmt.Fprintf(l.writer, "%s "+format+"\n", append([]any{time.Now().UTC().Format(time.RFC3339)}, arguments...)...)
+}
+
+// Write takes one log.Logger message from net/http.
+func (l *serveLog) Write(message []byte) (int, error) {
+	l.line("%s", strings.TrimSuffix(string(message), "\n"))
+	return len(message), nil
 }
 
 // serveBanner tells the user the URLs for fleet sync: one per local address
@@ -120,14 +157,11 @@ var serveContentTypes = map[string]string{
 }
 
 // rosterHandler answers GET and HEAD of the three files from the state at
-// home, logging one line per request to log.
-func rosterHandler(home string, log io.Writer) http.Handler {
-	var logMutex sync.Mutex
+// home, logging one line per request.
+func rosterHandler(home string, requestLog *serveLog) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		status := serveFile(home, writer, request)
-		logMutex.Lock()
-		defer logMutex.Unlock()
-		fmt.Fprintf(log, "%s %s %s %q %d\n", time.Now().UTC().Format(time.RFC3339), request.RemoteAddr, request.Method, request.URL.Path, status)
+		requestLog.line("%s %s %q %d", request.RemoteAddr, request.Method, request.URL.Path, status)
 	})
 }
 
@@ -164,7 +198,7 @@ func serveFile(home string, writer http.ResponseWriter, request *http.Request) i
 			header.Set("Content-Length", strconv.Itoa(len(file.data)))
 			writer.WriteHeader(http.StatusOK)
 			if request.Method == http.MethodGet {
-				writer.Write(file.data)
+				_, _ = writer.Write(file.data)
 			}
 			return http.StatusOK
 		}

@@ -169,11 +169,11 @@ func ExportFleet(options ExportOptions) error {
 	if err != nil {
 		return err
 	}
-	fleet := document.Fleet
 	directory, err := writeExport(options.Home, options.Out, files)
 	if err != nil {
 		return err
 	}
+	fleet := document.Fleet
 	_, err = fmt.Fprintf(options.Output, "Wrote roster version %d of fleet %s (SHA-256 %s, root %s) to %s.\nOn another node, run fleet accept <dir> with a copy of this directory.\n",
 		fleet.Accepted.Version, fleet.ID, fleet.Accepted.SHA256, root.Fingerprint, directory)
 	return err

@@ -39,13 +39,16 @@ func syncURL(raw string) (*url.URL, error) {
 // directory holding the fleet export files, and adds the trailing slash.
 func exportURL(raw string, allowHTTP bool) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
-	switch {
-	case err != nil:
+	if err != nil {
 		return nil, fmt.Errorf("%w: %q is not a URL: %w", ErrInvalidInput, raw, err)
-	case allowHTTP && (parsed.Scheme != "https" && parsed.Scheme != "http" || parsed.Host == "" || parsed.Opaque != ""):
-		return nil, fmt.Errorf("%w: %q is not an absolute https:// or http:// URL", ErrInvalidInput, raw)
-	case !allowHTTP && (parsed.Scheme != "https" || parsed.Host == "" || parsed.Opaque != ""):
-		return nil, fmt.Errorf("%w: %q is not an absolute https:// URL", ErrInvalidInput, raw)
+	}
+	schemeOK, schemes := parsed.Scheme == "https", "https://"
+	if allowHTTP {
+		schemeOK, schemes = schemeOK || parsed.Scheme == "http", "https:// or http://"
+	}
+	switch {
+	case !schemeOK || parsed.Host == "" || parsed.Opaque != "":
+		return nil, fmt.Errorf("%w: %q is not an absolute %s URL", ErrInvalidInput, raw, schemes)
 	case parsed.User != nil:
 		return nil, fmt.Errorf("%w: the sync URL must not hold user info", ErrInvalidInput)
 	case parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || strings.Contains(raw, "#"):
@@ -174,9 +177,9 @@ func fetchExport(ctx context.Context, client *http.Client, base *url.URL) (strin
 }
 
 // SyncFleet is `fleet sync`: it fetches the fleet export files from an
-// https:// or http:// URL and runs the `fleet accept` plan on them, saving a newer
-// verified version without a prompt. It never pins a root or writes SSH
-// files; any failure saves nothing.
+// https:// or http:// URL and runs the `fleet accept` plan on them, saving
+// a newer verified version without a prompt. It never pins a root or writes
+// SSH files; any failure saves nothing.
 func SyncFleet(ctx context.Context, options SyncOptions) error {
 	if err := options.defaults(); err != nil {
 		return err

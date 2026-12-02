@@ -681,5 +681,5 @@ func atomicWrite(path string, data []byte) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temporary, path)
+	return replaceFile(temporary, path)
 }

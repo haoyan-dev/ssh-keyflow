@@ -115,6 +115,17 @@ func TestFleetSyncNeedsNoTerminal(test *testing.T) {
 	}
 }
 
+// fleet serve listens on every interface at port 7423 unless --listen says
+// otherwise.
+func TestFleetServeDefaultListenAddress(test *testing.T) {
+	home := test.TempDir()
+	code, output, diagnostics := run(test, home, "fleet", "serve", "--help")
+	if code != 0 || !strings.Contains(output, `TCP address to listen on (default ":7423")`) {
+		test.Fatalf("exit=%d stdout=%s stderr=%s", code, output, diagnostics)
+	}
+	assertEmptyHome(test, home)
+}
+
 // fleet serve needs no terminal and exits 1 without a roster or a free port.
 func TestFleetServeFailsWithoutRosterOrPort(test *testing.T) {
 	home := test.TempDir()

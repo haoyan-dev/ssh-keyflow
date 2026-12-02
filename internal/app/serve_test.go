@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"ssh-keyflow/internal/app"
@@ -106,12 +107,14 @@ func TestFleetServeServesTheAcceptedExport(t *testing.T) {
 		t.Fatal("fleet serve changed state")
 	}
 
-	// A newer accepted version is served without a restart.
-	accept, acceptOut, _ := acceptOptions(t, home, rosterDir(t, signer, testRoster(t, 6, now())), true)
+	// A newer accepted version is served without a restart. Built once:
+	// created_at has whole seconds, so a second call may differ.
+	version6 := testRoster(t, 6, now())
+	accept, acceptOut, _ := acceptOptions(t, home, rosterDir(t, signer, version6), true)
 	if err := app.AcceptFleet(context.Background(), accept); err != nil {
 		t.Fatal(err, acceptOut)
 	}
-	if status, body := request(t, http.MethodGet, url+"roster.json"); status != http.StatusOK || !bytes.Equal(body, testRoster(t, 6, now())) {
+	if status, body := request(t, http.MethodGet, url+"roster.json"); status != http.StatusOK || !bytes.Equal(body, version6) {
 		t.Fatalf("after accepting version 6: %d %s", status, body)
 	}
 
@@ -160,8 +163,9 @@ func TestFleetSyncOverHTTP(t *testing.T) {
 	home := syncedHome(t, signer)
 
 	// A tampered file is rejected as over https://.
-	dir := rosterDir(t, signer, testRoster(t, 6, now()))
-	write(t, filepath.Join(dir, "roster.json"), strings.Replace(string(testRoster(t, 6, now())), "laptop", "laptoq", 1))
+	version6 := testRoster(t, 6, now())
+	dir := rosterDir(t, signer, version6)
+	write(t, filepath.Join(dir, "roster.json"), strings.Replace(string(version6), "laptop", "laptoq", 1))
 	tampered := httptest.NewServer(http.FileServer(http.Dir(dir)))
 	defer tampered.Close()
 	before := read(t, statePath(home))
@@ -178,7 +182,7 @@ func TestFleetSyncOverHTTP(t *testing.T) {
 	plain.HandleFunc("/old/", func(writer http.ResponseWriter, request *http.Request) {
 		http.Redirect(writer, request, strings.Replace(request.URL.Path, "/old/", "/fleet/", 1), http.StatusFound)
 	})
-	plain.Handle("/fleet/", http.StripPrefix("/fleet/", http.FileServer(http.Dir(rosterDir(t, signer, testRoster(t, 6, now()))))))
+	plain.Handle("/fleet/", http.StripPrefix("/fleet/", http.FileServer(http.Dir(rosterDir(t, signer, version6)))))
 	server := httptest.NewServer(plain)
 	defer server.Close()
 	options, out, _ = syncOptions(t, home, server.URL+"/old/", nil)
@@ -186,22 +190,82 @@ func TestFleetSyncOverHTTP(t *testing.T) {
 		t.Fatal(err, out)
 	}
 
-	// An https:// URL never follows a redirect to a reachable http:// server.
-	var reached bool
+	// A reachable http:// server holding version 7, which must never be
+	// reached after an https:// hop.
+	var reached atomic.Bool
+	version7 := rosterDir(t, signer, testRoster(t, 7, now()))
 	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		reached = true
-		http.FileServer(http.Dir(rosterDir(t, signer, testRoster(t, 7, now())))).ServeHTTP(writer, request)
+		reached.Store(true)
+		http.FileServer(http.Dir(version7)).ServeHTTP(writer, request)
 	}))
 	defer target.Close()
-	url, client, _ := serve(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		http.Redirect(writer, request, target.URL+strings.TrimPrefix(request.URL.Path, "/fleet"), http.StatusFound)
-	}))
-	before = read(t, statePath(home))
-	options, out, _ = syncOptions(t, home, url, client)
-	if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "is refused: it is not https://") {
+	// The https:// server redirects /down/ to target and serves version 7
+	// at /fleet/.
+	secureMux := http.NewServeMux()
+	secureMux.HandleFunc("/down/", func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, target.URL+"/"+strings.TrimPrefix(request.URL.Path, "/down/"), http.StatusFound)
+	})
+	secureMux.Handle("/fleet/", http.StripPrefix("/fleet/", http.FileServer(http.Dir(version7))))
+	secure := httptest.NewTLSServer(secureMux)
+	defer secure.Close()
+	client := secure.Client()
+	// The http:// entry redirects /updown/ to https:///down/ and /up/ to
+	// https:///fleet/.
+	entryMux := http.NewServeMux()
+	entryMux.HandleFunc("/updown/", func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, secure.URL+"/down/"+strings.TrimPrefix(request.URL.Path, "/updown/"), http.StatusFound)
+	})
+	entryMux.HandleFunc("/up/", func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, secure.URL+"/fleet/"+strings.TrimPrefix(request.URL.Path, "/up/"), http.StatusFound)
+	})
+	entry := httptest.NewServer(entryMux)
+	defer entry.Close()
+
+	for name, start := range map[string]string{"https -> http": secure.URL + "/down/", "http -> https -> http": entry.URL + "/updown/"} {
+		before = read(t, statePath(home))
+		options, out, _ = syncOptions(t, home, start, client)
+		if err := app.SyncFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "is refused: it is not https://") {
+			t.Fatal(name, err, out)
+		}
+		if reached.Load() || !bytes.Equal(before, read(t, statePath(home))) {
+			t.Fatal(name, "followed a redirect to http:// after https:// or changed state")
+		}
+	}
+
+	// http:// -> https:// is followed.
+	options, out, _ = syncOptions(t, home, entry.URL+"/up/", client)
+	if err := app.SyncFleet(context.Background(), options); err != nil || load(t, home).Fleet.Accepted.Version != 7 || reached.Load() {
 		t.Fatal(err, out)
 	}
-	if reached || !bytes.Equal(before, read(t, statePath(home))) {
-		t.Fatal("an https:// sync followed a redirect to http:// or changed state")
+}
+
+// On an admin node, the version fleet sign makes is served without a restart.
+func TestFleetServeServesWhatTheAdminSigns(t *testing.T) {
+	home := tempHome(t)
+	adminNode(t, home)
+	runner := newKeygenRunner(t, always("fleet-pass-1"))
+	options, out, _ := fleetOptions(home, runner, true)
+	if err := app.InitFleet(context.Background(), options); err != nil {
+		t.Fatal(err, out)
+	}
+	url, banner, _ := serving(t, home)
+	if !strings.Contains(banner, "now version 1") {
+		t.Fatal(banner)
+	}
+	if status, body := request(t, http.MethodGet, url+"roster.json"); status != http.StatusOK || string(body) != load(t, home).Fleet.Accepted.Roster {
+		t.Fatalf("version 1: %d %s", status, body)
+	}
+	options, out, _ = fleetOptions(home, runner, true)
+	if err := app.SignFleet(context.Background(), options); err != nil {
+		t.Fatal(err, out)
+	}
+	signed := load(t, home).Fleet.Accepted
+	if signed.Version != 2 {
+		t.Fatal("fleet sign did not make version 2")
+	}
+	for name, want := range map[string]string{"roster.json": signed.Roster, "roster.json.sig": signed.Signature} {
+		if status, body := request(t, http.MethodGet, url+name); status != http.StatusOK || string(body) != want {
+			t.Fatalf("%s after fleet sign: %d %s", name, status, body)
+		}
 	}
 }
