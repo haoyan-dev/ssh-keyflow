@@ -1,8 +1,8 @@
-# fleet rejoin: update a joined node's entry over the network
+# fleet join as an update: send a joined node's new entry over the network
 
-Status: needs-triage
+Status: ready-for-agent
 Branch: not started
-Target release: undecided (compatible feature in 0.x: MINOR)
+Target release: next MINOR (compatible feature in 0.x)
 
 ## Background (2026-12-02)
 
@@ -15,45 +15,80 @@ into the roster is to copy files by hand: `node export` on the node,
 node.
 
 `fleet join` refuses a node that already pins a fleet
-(`internal/app/join.go:348`). The undocumented workaround is
+(`internal/app/join.go:347`). The undocumented workaround is
 `fleet apply --remove`, `fleet leave`, then `fleet join` again, which
 discards the node's accepted roster and pins only to re-pin them.
 
-The user expected that changing a joined node's description would not
-need copying files between machines.
+Most of the update path exists already: `fleet approve` runs the
+`fleet add` plan on the received description, which treats a known node
+ID as a replacement and shows old and new values side by side
+(`join.go:259`), and `fleet join` runs the `fleet accept` plan on the
+roster it receives (`join.go:404`).
 
-## Goal
+## Decisions from the user (2026-12-02)
 
-A node that already pins a fleet can send its updated node description
-to the admin node over the same join-code connection, and receive the
-newly signed roster back, without leaving the fleet.
+- **`fleet join` updates.** On a node that pins the same fleet as the
+  admin node it connects to, `fleet join <address>` sends its current
+  node description as an update of its entry instead of refusing. No new
+  command.
+- **Authorization.** The one-time code plus the admin's review of the
+  `fleet add` replacement plan (old and new side by side, `yes`,
+  passphrase) is enough. The node does not have to prove it holds a
+  client key already in the roster, so updates that rotate the client
+  key work.
 
-## Open questions
+## Decisions made in this spec (defaults)
 
-- Command shape: let `fleet join` accept a node that pins the same fleet
-  (an update), or add a separate command (for example `fleet rejoin` or
-  `node publish`)?
-- Must the joining node prove it holds the old entry (for example by
-  signing with a client key already in the roster), or is the join code
-  plus the `fleet add` replacement plan on the admin node enough?
-- Should the node check that the roster it receives is signed by its
-  pinned root and is a newer version, as `fleet accept` does, instead of
-  pinning again?
-- How does it interact with a publish URL (schema 3): does the admin node
-  fetch before signing as `fleet approve` does today, and must it remind
-  the user to publish?
-- A node that pins a different fleet: keep the current refusal that
-  points to `fleet leave`?
+- **Request.** The join request gains an optional `fleet_id`, sent only
+  by a node that pins a fleet. `fleet approve` refuses, before showing
+  any plan, a request whose `fleet_id` is not its own fleet ("this node
+  pins another fleet; run fleet leave there first"). A node that pins a
+  different fleet is still refused on its own side when the received
+  roster's fleet ID differs; the refusal names `fleet leave`.
+- **Admin side.** Unchanged from today: the received description goes
+  through the `fleet add` plan, including the fetch before signing in a
+  fleet with a publish URL, and the plan wording says replacement. An
+  unchanged entry is signed as `fleet add` does today (a new version with
+  a refreshed `created_at`), so `fleet join` on an unchanged node also
+  delivers a fresh roster. After signing in a fleet with a publish URL,
+  the output reminds the admin to publish with `fleet export`.
+- **Node side.** The received roster goes through the `fleet accept`
+  checks against the pinned roots: no re-pin, no root confirmation, never
+  `--supersede` or `--repin`. A roster that would need either is refused
+  with the existing guidance. The node must be in the received roster
+  with its own ID. The run ends with "Run fleet apply to write the roster
+  to this node's SSH files."
+- **Nodes that can sign.** A node whose state has `root_key` (an admin
+  or co-admin node) is told to use `fleet sign` for its own entry; it
+  does not join.
+- **Version compatibility.** The join protocol rejects unknown fields,
+  so an update needs the admin node on this release or later; an older
+  admin refuses the request. A first join (no `fleet_id`) still works
+  against older admin nodes. The guides say so.
+- **Out of scope.** Changing which fleet a node pins (still `fleet
+  leave` then `fleet join`), and delivering a roster without signing
+  (see `.scratch/fleet-pull`).
 
-## Acceptance criteria (draft)
+## Acceptance criteria
 
-1. On a node that pins fleet F, after `node set`, one command against an
-   admin node running `fleet approve` updates its entry; the admin node
-   shows the `fleet add` replacement plan (old and new side by side).
-2. The node accepts the signed version under the existing `fleet accept`
-   checks, without re-pinning, and points to `fleet apply`.
-3. No file is copied by hand. A node pinning another fleet is still
-   refused.
-4. The application contract, guides (ja, en, zh-CN) and tests are updated.
+1. On a node that has accepted fleet F, after `node set` or
+   `node update`, `fleet join <admin>` with `fleet approve` running on an
+   admin node of F updates its entry; the admin sees the replacement plan.
+2. The node accepts the new version under the pinned roots without a
+   root prompt and does not change its pins; it points to `fleet apply`.
+3. A node pinning another fleet, or a node with `root_key`, is refused
+   with guidance (`fleet leave` / `fleet sign`) and nothing changes on
+   either side.
+4. A first join behaves exactly as before.
+5. No file is copied by hand.
+6. The application contract (Japanese authoritative, en and zh-CN
+   overviews), fleet guides (ja, en, zh-CN, including the "already pins"
+   bullet in "Instead of 3 and 4") and tests are updated; `go vet ./...`,
+   `go test ./...` and the docs checks pass.
+
+## Related
+
+- `.scratch/node-set-update`: `node update`, which this usually follows.
+- `.scratch/fleet-pull`: getting later versions without the code.
 
 ## Comments
