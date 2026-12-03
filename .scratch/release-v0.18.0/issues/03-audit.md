@@ -19,3 +19,7 @@ Complete spec criteria 5-6.
 - 2026-12-03: final standards and spec checks of `aa164df`. No must-fix or
   should-fix items. One long line was then wrapped and this entry added;
   those edits were not reviewed again.
+- 2026-12-03: PR #88 merged as `6c6b784` after CI run 47049191172 passed on
+  `97bca54`; the user merged it. The local release branches, the worktree and
+  the audit's temporary folders were deleted; the remote branch was deleted
+  on merge. Done.
