@@ -6,47 +6,44 @@ tables, and numbered `Next:` steps when a command is refused. It also fixes
 
 ## Changes since v0.17.1
 
-- **Text output has a new layout.** `fleet show`, `node show`,
-  `keys list`, every plan shown before `yes` or with `--dry-run`
-  (including `fleet apply` and `fleet leave`), and refusals with next
-  steps now use:
-  - titled sections with aligned `Label  value` lines, and full
-    fingerprints and IDs;
-  - tables with a header row, and `(none)` for an empty table or value;
-  - in `fleet show`, `*` marking this node and an "SSH aliases on this
-    node (after fleet apply)" section listing each `ssh <name>` and its
-    target, or why there are none;
-  - in `fleet show` and `node show`, an `Admin node` line
-    (`yes (this node holds the fleet root key)` or `no`); in `node show`,
-    the fleet's common login account by name, and a note when other nodes
-    cannot connect to this node;
-  - `node export` and `fleet join` show the node description in the
-    same sections as the plans, and on a node in a fleet `node update`
-    ends with `Next:` steps for sending a saved change to the roster;
-  - when there is no fleet or no node description, `fleet show` and
-    `node show` say so and name the command to run next;
-  - `old -> new` for each changed field in a plan, except that changed
-    client or host keys are an `old` and a `new` list, one key per line;
-  - for a node without the remote role, plans and the node details in
-    views leave out addresses, port, login account and sshd config, and
-    host keys unless it has some; client keys are left out for a node
-    without the client role unless it has some. A plan that adds or drops
-    a role still lists that role's fields. The Nodes table of `fleet show`
-    keeps its ADDRESSES column, with `(none)` for a client-only node;
-  - in `fleet show`, the fleet's account is labelled
-    `Common login account`; `fleet show` and `node show` show a node's own
-    account as the common one when the two are equal;
-  - `keys list` prints a "Key pairs" table and, only when there are any,
+- **Text output has a new layout.**
+  - All of it: sections have titles and aligned `Label  value` lines. Tables
+    have a header row. An empty table or value shows `(none)`. Fingerprints
+    and IDs are shown in full.
+  - `fleet show`: `*` marks this node. A section called "SSH aliases on this
+    node (after fleet apply)" lists each `ssh <name>` and its target, or says
+    why there are none. The fleet's account is labelled
+    `Common login account`.
+  - `node show`: it shows the fleet's common login account by name, and says
+    when other nodes cannot connect to this node.
+  - Both: an `Admin node` line says `yes (this node holds the fleet root key)`
+    or `no`. A node's own account shows as the common one when the two are
+    equal. With no fleet or no node description, they say so and name the
+    command to run next.
+  - Plans (shown before `yes` or with `--dry-run`, including `fleet apply`
+    and `fleet leave`): each changed field shows as `old -> new`. Changed
+    client or host keys show as an `old` and a `new` list, one key per line.
+    A plan that adds or drops a role lists that role's fields.
+  - Nodes without the remote role: plans and node details leave out
+    addresses, port, login account and sshd config. Host keys are left out
+    unless the node has some. The Nodes table of `fleet show` keeps its
+    ADDRESSES column, with `(none)` for these nodes.
+  - Nodes without the client role: client keys are left out unless the node
+    has some.
+  - `node export` and `fleet join`: the node description uses the same
+    sections as the plans.
+  - `node update`: on a node in a fleet, it ends with `Next:` steps for
+    sending a saved change to the roster.
+  - `keys list`: it prints a "Key pairs" table and, only when there are any,
     an "Unfinished creations" table whose title names
-    `ssh-keyflow resume --id <id>`;
-  - more refusals end with `Next:` steps, such as those for a missing
-    terminal (`fleet join`, `fleet approve`, `resume` and the `keys`
-    commands that change something), no sshd host key found, an ambiguous key
-    name, and a private key given as a public key; steps for a machine
-    without a fleet depend on the command, so a command that cannot start
-    a fleet lists only the steps that fit it;
-  - refusals give the reason on the first line, then numbered steps under
-    `Next:`, one command each.
+    `ssh-keyflow resume --id <id>`.
+  - Refusals: the reason comes first. Next steps follow as numbered lines
+    under `Next:`, one command each; a short alternative may follow in
+    parentheses. More refusals have steps now, such as those for a missing
+    terminal (`fleet join`, `fleet approve`, `resume` and the `keys` commands
+    that change something), no sshd host key found, an ambiguous key name,
+    and a private key given as a public key. On a machine without a fleet,
+    the steps depend on the command.
 
   This is not a breaking change: since v0.17.0 the contract promises only
   `--json` output, exit codes, `--version` output and `keys public` to
@@ -54,8 +51,8 @@ tables, and numbered `Next:` steps when a command is refused. It also fixes
   `yes` are unchanged. Scripts that still parse other text should switch
   to `--json` output and exit codes.
 - **`fleet join` refusals from the admin node** now arrive with their
-  `Next:` steps. A joining node on v0.17.0 or v0.17.1 prints the reason and the
-  `Next:` steps over several lines, with "; nothing was changed" after the
+  `Next:` steps. A joining node on v0.17.1 or earlier prints the reason and
+  the `Next:` steps over several lines, with "; nothing was changed" after the
   last step.
 - **`node update` hints.** On a node that does not sign, they now continue
   through `fleet export`, `fleet accept` (or `fleet sync`) and `fleet apply`.
@@ -66,7 +63,8 @@ tables, and numbered `Next:` steps when a command is refused. It also fixes
   key with the lowest ID. The plan showed the loss, and no key file was
   deleted. The CLI only ever saves one client key, so this needs a state file
   edited by hand or written by another tool. Now:
-  - without `--key`, all saved keys are kept in order;
+  - without `--key`, all saved keys are kept in order. An update that
+    changes nothing else now exits 0 without asking;
   - if a key that would be kept is unusable, the update exits 1 and saves
     nothing. Before, an unusable key other than the lowest-ID one was dropped
     without an error. Restore the key's files, or name another usable managed
@@ -108,7 +106,7 @@ Prepared against `b79b8bc8a0b6993b325d3848bc086c083353285d`. The final
 tagged source and the evidence comparison are added when publishing. Passing
 evidence and execution conditions are in `docs/verification.md`.
 
-Reviewers compared builds of the new output with `main` before it on
+A review compared builds of the new output and of `main` before it on
 temporary homes on Windows amd64. A real terminal, two separate machines, a
 real `fleet sync` download and `fleet apply` writing files through the new
 binary were not part of that. The fix was tested through the app code with

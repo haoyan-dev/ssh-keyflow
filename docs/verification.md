@@ -4103,7 +4103,8 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   PR #86 (`fix/node-update-keep-client-keys`, from `main` at `274cb31`).
   - The checks ran on a clean worktree of that commit (`git status` empty
     before and after). The preparation commits on `docs/release-v0.18.0`
-    change only this record and `.scratch/release-v0.18.0`.
+    change only this record and `.scratch` (the release tracker and notes,
+    and the trackers of the two changes).
   - The notes are tracked in
     [.scratch/release-v0.18.0/release-notes.md](../.scratch/release-v0.18.0/release-notes.md),
     the path the release workflow publishes for a stable tag.
@@ -4127,13 +4128,26 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 
   Scripts that import sibling scripts ran with `python -s -E`, the others
   with `python -I`.
-- Required CI: the `main` push run `47004321870` on `274cb31` passed. PR
-  #86's run `47038350488` on the tested source was still running when this
-  record was written; it must pass before merging, and so must the run on
-  this preparation.
-- Separate standards and spec reviews of PR #85 (`c4326b2`) and PR #86
-  (`b79b8bc`) ended with no open findings except the follow-ups listed in
-  PR #85.
+- Because the preparation changes documentation, `scripts/test_docs.py` and
+  `scripts/check_docs.py` were rerun on the preparation tree and passed, with
+  the same counts.
+- Required CI: the `main` push run `47004321870` on `274cb31` and PR #86's
+  run `47038350488` on the tested source passed (test on ubuntu-latest,
+  windows-latest and macos-latest, crossbuild and docs). The run on the
+  preparation PR must pass before merging.
+- Separate standards and spec reviews of the two changes:
+  - PR #85: the last rechecks, of `c4326b2`, found nothing to fix. The spec
+    recheck compared builds of `c4326b2` and `73cae24` on temporary homes:
+    exit codes matched for 27 command and home pairs, and stdout of `--json`,
+    `--version` and `keys public` was byte-identical. Details and the
+    follow-ups left are in `.scratch/output-readability/spec.md`.
+  - PR #86: the last rechecks, of `b79b8bc`, found nothing to fix. Details
+    are in `.scratch/node-update-key-drop/issues/02-keep-client-keys.md`.
+- Separate standards and spec reviews of this preparation (`17c006c`): no
+  must-fix findings. Fixed: the trackers of both changes, the documentation
+  check results, the review evidence, the layout list in the notes, the
+  versions of joining nodes that print refusals over several lines, the
+  no-change case of `node update`, and the "Blocked by" lines.
 - Limits:
   - No real terminal, two separate machines or real `fleet sync` download.
   - No native local runs on macOS, Linux or arm64. CI runs the tests on

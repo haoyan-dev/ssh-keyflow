@@ -36,3 +36,8 @@ Implement the acceptance criteria in `../spec.md` on a `fix/` branch from
   to restore the key's files. Tested commit
   `bfc11eb5b203e5a6569b93b56041129a2632404a`, same machine, Go version and
   checks: all pass. Not tested: Linux and macOS test runs (left to CI).
+- 2026-12-03: rechecks of `b79b8bc` (`bfc11eb` plus the entry above). The
+  standards recheck found nothing to fix (read only). The spec recheck found
+  nothing to fix; it ran both ways out with a missing `.pub` and a missing
+  private key, one and two saved keys, with and without a spare key, and a
+  saved RSA key. PR #86; CI run 47038350488 passed on `b79b8bc`.
