@@ -30,3 +30,9 @@ Implement the acceptance criteria in `../spec.md` on a `fix/` branch from
   `go test ./... -count=1`, gofmt on the committed files,
   `python -I scripts/check_docs.py` and `python -s -E scripts/test_docs.py`
   pass. Not tested: Linux and macOS test runs (left to CI).
+- 2026-12-03: separate standards and spec reviews of `c963b4c`. No
+  must-fix findings. Fixed in `bfc11eb`: the refusal and the guides named
+  only `--key`, which needs another usable managed key; they now also say
+  to restore the key's files. Tested commit
+  `bfc11eb5b203e5a6569b93b56041129a2632404a`, same machine, Go version and
+  checks: all pass. Not tested: Linux and macOS test runs (left to CI).
