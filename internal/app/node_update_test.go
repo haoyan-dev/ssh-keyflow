@@ -226,7 +226,9 @@ func TestNodeUpdateWithAnUnusableSavedKey(t *testing.T) {
 					if out != "" || !bytes.Equal(before, stateFile(t, home)) {
 						t.Fatal("an unusable kept key did not stop the update:", out)
 					}
-					assertRefusalSteps(t, err, "to replace all saved client keys, here: rerun the same command with --key <key>")
+					assertRefusalSteps(t, err,
+						"to keep the saved client keys, here: restore this key's files, then rerun the same command",
+						"or, to replace all of them with another usable managed key, here: rerun the same command with --key <key>")
 					if !strings.Contains(err.Error(), bad.ID) {
 						t.Fatal("the error does not name the key:", err)
 					}

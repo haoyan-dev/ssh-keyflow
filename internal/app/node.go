@@ -161,7 +161,10 @@ func (request NodeRequest) plan(home string, document state.State) (nodePlan, er
 		id, err := clientKeyID(document, kept)
 		if err != nil {
 			return plan, &textout.Refusal{Reason: err.Error(), Err: err,
-				Steps: []string{"to replace all saved client keys, here: rerun the same command with --key <key>"}}
+				Steps: []string{
+					"to keep the saved client keys, here: restore this key's files, then rerun the same command",
+					"or, to replace all of them with another usable managed key, here: rerun the same command with --key <key>",
+				}}
 		}
 		node.ClientKeyIDs = append(node.ClientKeyIDs, id)
 	}
