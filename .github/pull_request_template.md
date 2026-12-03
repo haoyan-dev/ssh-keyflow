@@ -20,6 +20,7 @@ Tested commit: <!-- full SHA the results below come from -->
 
 - [ ] Standards review (repository conventions and documentation rules)
 - [ ] Spec review (matches the spec and acceptance criteria)
+- [ ] Records only (`.scratch/` and `docs/verification.md`): one review covering both
 
 <!-- Findings and how each was resolved. -->
 

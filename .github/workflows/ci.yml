@@ -30,45 +30,96 @@ jobs:
           python-version: '3.12'
       - run: python scripts/test_docs.py -v
       - run: python scripts/check_docs.py
+  # A PR that changes only records (.scratch/ and docs/verification.md) needs
+  # just the docs job. Pushes, releases and manual runs leave the output empty,
+  # as does a failure here, so they run everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      records_only: ${{ steps.diff.outputs.records_only }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # HEAD is the PR's merge commit; its first parent is the base branch.
+      - id: diff
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
+          cat "$RUNNER_TEMP/files"
+          others=$(grep -cvE '^(\.scratch/|docs/verification\.md$)' "$RUNNER_TEMP/files" || true)
+          if [ -s "$RUNNER_TEMP/files" ] && [ "$others" = 0 ]; then
+            echo records_only=true >> "$GITHUB_OUTPUT"
+          fi
+  # Records-only PRs skip the steps, not the jobs: the required checks must
+  # still report under their own names.
   test:
+    needs: changes
+    # Run even if `changes` failed: a skipped job would count as passing.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.changes.outputs.records_only == 'true' && 'ubuntu-latest' || matrix.os }}
+    env:
+      RECORDS_ONLY: ${{ needs.changes.outputs.records_only }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7.0.0
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-python@v7.1.0
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
-      - run: go vet ./...
-      - run: go test ./...
-      - run: python scripts/test_portable.py -v
-      - run: python scripts/test_release.py -v
-      - run: python scripts/test_audit_release.py -v
-      - run: python scripts/test_installers.py -v
-      - run: python scripts/test_installer_profiles.py -v
+      - if: env.RECORDS_ONLY != 'true'
+        run: go vet ./...
+      - if: env.RECORDS_ONLY != 'true'
+        run: go test ./...
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/test_portable.py -v
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/test_release.py -v
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/test_audit_release.py -v
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/test_installers.py -v
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/test_installer_profiles.py -v
   crossbuild:
+    needs: changes
+    # Run even if `changes` failed: a skipped job would count as passing.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    env:
+      RECORDS_ONLY: ${{ needs.changes.outputs.records_only }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7.0.0
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-python@v7.1.0
+      - if: env.RECORDS_ONLY != 'true'
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
-      - run: python scripts/package_release.py --version v0.0.0-ci
-      - shell: bash
+      - if: env.RECORDS_ONLY != 'true'
+        run: python scripts/package_release.py --version v0.0.0-ci
+      - if: env.RECORDS_ONLY != 'true'
+        shell: bash
         run: |
           mkdir "$RUNNER_TEMP/keyflow-version"
           tar -xzf dist/ssh-keyflow_v0.0.0-ci_linux_amd64.tar.gz -C "$RUNNER_TEMP/keyflow-version"

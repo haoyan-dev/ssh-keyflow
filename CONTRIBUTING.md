@@ -32,7 +32,7 @@ go run ./cmd/ssh-keyflow --help
 1. [AGENTS.md](AGENTS.md)を読み、作業ツリーとブランチを確認します。最新の `origin/main` から `<type>/<short-kebab-case-description>` の作業ブランチを作ります。外部コントリビューターはfork上のブランチからPRを送れます。
 2. 調査し、仕様とチケットを作ります。設計やコード調査の前には[用語集](GLOSSARY.md)と[関連ADR](docs/adr/README.md)を確認します。
 3. 変更を実装し、必要な文書を同じPRで更新します。文書の配置と所有する情報は[文書の保守](docs/maintaining/documentation.md)を参照してください。
-4. 影響するチェックを実行し、規約への適合と仕様への適合を別々にレビューします。指摘の解消を確認します。
+4. 影響するチェックを実行し、規約への適合と仕様への適合を別々にレビューします。指摘の解消を確認します。`.scratch/` と `docs/verification.md` だけを変える記録のみのPRは、1人が両方を1回でレビューします。
 5. PRに課題、変更内容、検証した完全なコミットSHA、実行環境、結果、未検証範囲を記録します。PRテンプレートの項目に沿って書きます。必要なCI・レビューを通してから統合します。
 
 ## 検証
@@ -55,7 +55,7 @@ python scripts/test_installers.py -v
 python scripts/test_installer_profiles.py -v
 ```
 
-文書だけの変更ではリンクチェックと手順・コマンドの確認を行います。README・ガイドなど翻訳対象のページを変更したら、同じPRで[英語版と中国語版](docs/maintaining/documentation.md#言語別の配置)も更新するか、更新待ちとして明示してください。実装・依存・梱包・インストーラーを変更した場合は対応するテストを実行し、梱包入力が変わる場合は[リリースガイド](docs/maintaining/releases.md)の6対象ビルドも適用してください。CIの必須チェックは変更種別にかかわらず通す必要があります。CI（Verify）はPRへのpushごとに1回と `main` へのpushで動き、ジョブ `docs`、`test`（ubuntu・macos・windows）、`crossbuild` を実行します。同じPRへの新しいpushは古い実行を取り消します。
+文書だけの変更ではリンクチェックと手順・コマンドの確認を行います。README・ガイドなど翻訳対象のページを変更したら、同じPRで[英語版と中国語版](docs/maintaining/documentation.md#言語別の配置)も更新するか、更新待ちとして明示してください。実装・依存・梱包・インストーラーを変更した場合は対応するテストを実行し、梱包入力が変わる場合は[リリースガイド](docs/maintaining/releases.md)の6対象ビルドも適用してください。CIの必須チェックは変更種別にかかわらず通す必要があります。CI（Verify）はPRへのpushごとに1回と `main` へのpushで動き、ジョブ `docs`、`test`（ubuntu・macos・windows）、`crossbuild` を実行します。記録のみのPRでは `test` と `crossbuild` は中身を実行せずに成功します。同じPRへの新しいpushは古い実行を取り消します。
 
 継続して参照する検証結果は [docs/verification.md](docs/verification.md)に対象SHA・環境・結果・限界を記録します。クロスビルド、実機実行、実際のSSH接続確認はそれぞれ区別してください。
 
@@ -63,4 +63,4 @@ python scripts/test_installer_profiles.py -v
 
 PRは1つの目的に絞り、利用者に見える変更と互換性・移行への影響を説明してください。文書だけのPRもレビュー後に `main` へ統合します。
 
-アプリの公開は[リリースガイド](docs/maintaining/releases.md)から、準備PR、最終候補の検証、タグと自動公開、配布物監査と記録PRの順で進めます。タグのpushは公開を開始するため、[AGENTS.mdの承認範囲](AGENTS.md#tags-and-releases)を確認してください。
+アプリの公開は[リリースガイド](docs/maintaining/releases.md)から、準備、最終候補の検証、タグと自動公開、配布物監査の順で進めます。監査の記録は次のリリースの準備に含めます。タグのpushは公開を開始するため、[AGENTS.mdの承認範囲](AGENTS.md#tags-and-releases)を確認してください。
