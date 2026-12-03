@@ -66,3 +66,6 @@ automatic audit of every release. This replaces the audit PR gate that
   audit record, conflicting sentences, cancelled runs, the generated TODO
   lines and wording. Left: `docs/maintaining/documentation.md` still describes
   two reviews without the records-only exception; its pages are not records.
+- 2026-12-03: rechecks of `8b89506` found no must-fix or should-fix items. Two
+  wording fixes (AGENTS.md auto-merge rule, Japanese release guide) followed
+  and were not reviewed again.
