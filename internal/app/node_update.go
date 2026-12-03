@@ -14,7 +14,8 @@ import (
 )
 
 // NodeUpdate holds the fields given to `node update`; a nil field was not
-// given and keeps its stored value. A given list replaces the stored one.
+// given and keeps its stored value. A given list replaces the stored one,
+// and a given Key replaces all stored client keys.
 type NodeUpdate struct {
 	Name         *string
 	Roles        *[]string
@@ -58,10 +59,8 @@ func (update NodeUpdate) check() error {
 // default counts as the default, which need not exist.
 func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 	request := NodeRequest{Name: stored.Name, Roles: slices.Clone(stored.Roles), Addresses: slices.Clone(stored.Addresses),
-		Port: stored.Port, LoginAccount: stored.LoginAccount, SSHDConfig: stored.SSHDConfig, DryRun: update.DryRun, SSHDir: update.SSHDir}
-	if len(stored.ClientKeyIDs) > 0 {
-		request.Key = stored.ClientKeyIDs[0]
-	}
+		Port: stored.Port, LoginAccount: stored.LoginAccount, SSHDConfig: stored.SSHDConfig, DryRun: update.DryRun, SSHDir: update.SSHDir,
+		keptKeys: slices.Clone(stored.ClientKeyIDs)}
 	if _, standard := defaultSSHDConfig(update.SSHDir); request.SSHDConfig != "" && samePath(request.SSHDConfig, standard) {
 		request.SSHDConfig = ""
 	}
@@ -73,7 +72,7 @@ func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 		request.Roles = roles
 	}
 	if !slices.Contains(request.Roles, roster.RoleClient) {
-		request.Key = ""
+		request.keptKeys = nil
 	}
 	if !hasRemote(request.Roles) {
 		if update.Addresses != nil || update.Port != nil || update.LoginAccount != nil || update.SSHDConfig != nil {
@@ -86,7 +85,7 @@ func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 		request.Name = *update.Name
 	}
 	if update.Key != nil {
-		request.Key = *update.Key
+		request.Key, request.keptKeys = *update.Key, nil
 	}
 	if update.Addresses != nil {
 		request.Addresses = slices.Clone(*update.Addresses)

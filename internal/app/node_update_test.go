@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,6 +115,138 @@ func TestNodeUpdateKeepsOmittedFieldsAndClearsGivenOnes(t *testing.T) {
 	// nothing else is unchanged, even though the path is now stored.
 	if out, err := updateNode(t, home, app.NodeUpdate{Name: strPtr("vps"), SSHDir: dir}, true); err != nil || out != "The node description is unchanged; nothing to save.\n" {
 		t.Fatal(out, err)
+	}
+}
+
+// twoKeyNode is a client and remote node with two saved client keys, which
+// the CLI never writes. It returns the keys in ID order.
+func twoKeyNode(t *testing.T) (home, dir string, first, second state.Key) {
+	t.Helper()
+	home = tempHome(t)
+	first = imported(t, home, "main", publicKey)
+	second = imported(t, home, "backup", otherPublicKey)
+	if second.ID < first.ID {
+		first, second = second, first
+	}
+	_, dir = sshdFixture(t, home)
+	if out, err := setNode(t, home, app.NodeRequest{Name: "desk", Roles: []string{"client", "remote"}, Key: first.ID,
+		Addresses: []string{"desk.lan"}, SSHDir: dir}, true); err != nil {
+		t.Fatal(out, err)
+	}
+	document := load(t, home)
+	document.Node.ClientKeyIDs = []string{first.ID, second.ID}
+	saveFixture(t, home, document)
+	return home, dir, first, second
+}
+
+func TestNodeUpdateKeepsEverySavedClientKey(t *testing.T) {
+	for name, test := range map[string]struct {
+		update app.NodeUpdate
+		keeps  bool
+	}{
+		"port":            {app.NodeUpdate{Port: intPtr(2200)}, true},
+		"removing remote": {app.NodeUpdate{Roles: listPtr("client")}, true},
+		"removing client": {app.NodeUpdate{Roles: listPtr("remote")}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, dir, first, second := twoKeyNode(t)
+			test.update.SSHDir = dir
+			var want []string
+			if test.keeps {
+				want = []string{first.ID, second.ID}
+			}
+			before := stateFile(t, home)
+			dry := test.update
+			dry.DryRun = true
+			out, err := updateNode(t, home, dry, false)
+			if err != nil || !strings.Contains(out, "Dry run: no changes made.") || !bytes.Equal(before, stateFile(t, home)) {
+				t.Fatal(out, err)
+			}
+			if changed := hasField(out, "Client keys", "old  "); changed == test.keeps {
+				t.Errorf("key change in the plan: %v\n%s", changed, out)
+			}
+			if out, err := updateNode(t, home, test.update, true); err != nil {
+				t.Fatal(out, err)
+			}
+			if got := load(t, home).Node.ClientKeyIDs; !slices.Equal(got, want) {
+				t.Fatalf("saved keys %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestNodeUpdateWithTwoKeysAndNoChange(t *testing.T) {
+	home, dir, _, _ := twoKeyNode(t)
+	before := stateFile(t, home)
+	var out bytes.Buffer
+	err := app.UpdateNode(app.NodeUpdateOptions{Home: home, Output: &out, Update: app.NodeUpdate{Name: strPtr("desk"), SSHDir: dir}, Confirm: noPrompt(t)})
+	if err != nil || out.String() != "The node description is unchanged; nothing to save.\n" || !bytes.Equal(before, stateFile(t, home)) {
+		t.Fatal(out.String(), err)
+	}
+}
+
+// --key replaces the whole list, whichever key it names.
+func TestNodeUpdateKeyReplacesEverySavedKey(t *testing.T) {
+	for _, pick := range []int{0, 1} {
+		home, dir, first, second := twoKeyNode(t)
+		key := []state.Key{first, second}[pick]
+		if out, err := updateNode(t, home, app.NodeUpdate{Key: strPtr(key.Name), SSHDir: dir}, true); err != nil || !hasField(out, "Client keys", "old  ") {
+			t.Fatal(out, err)
+		}
+		if got := load(t, home).Node.ClientKeyIDs; !slices.Equal(got, []string{key.ID}) {
+			t.Fatalf("saved keys %v, want %s", got, key.ID)
+		}
+		// Naming the only saved key changes nothing.
+		if out, err := updateNode(t, home, app.NodeUpdate{Key: strPtr(key.Name), SSHDir: dir}, true); err != nil || out != "The node description is unchanged; nothing to save.\n" {
+			t.Fatal(out, err)
+		}
+	}
+}
+
+// An unusable key blocks an update that would keep it, and no other.
+func TestNodeUpdateWithAnUnusableSavedKey(t *testing.T) {
+	for _, broken := range []int{0, 1} {
+		for _, part := range []string{"public", "private"} {
+			t.Run(fmt.Sprintf("key %d %s", broken+1, part), func(t *testing.T) {
+				home, dir, first, second := twoKeyNode(t)
+				bad, good := first, second
+				if broken == 1 {
+					bad, good = second, first
+				}
+				path := bad.PublicPath
+				if part == "private" {
+					path = bad.PrivatePath
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				before := stateFile(t, home)
+				for _, dryRun := range []bool{true, false} {
+					out, err := updateNode(t, home, app.NodeUpdate{Port: intPtr(2200), DryRun: dryRun, SSHDir: dir}, true)
+					if out != "" || !bytes.Equal(before, stateFile(t, home)) {
+						t.Fatal("an unusable kept key did not stop the update:", out)
+					}
+					assertRefusalSteps(t, err, "to replace all saved client keys, here: rerun the same command with --key <key>")
+					if !strings.Contains(err.Error(), bad.ID) {
+						t.Fatal("the error does not name the key:", err)
+					}
+				}
+				document := load(t, home)
+				if out, err := updateNode(t, home, app.NodeUpdate{Key: strPtr(good.Name), SSHDir: dir}, true); err != nil {
+					t.Fatal(out, err)
+				}
+				if got := load(t, home).Node.ClientKeyIDs; !slices.Equal(got, []string{good.ID}) {
+					t.Fatalf("saved keys %v, want %s", got, good.ID)
+				}
+				saveFixture(t, home, document)
+				if out, err := updateNode(t, home, app.NodeUpdate{Roles: listPtr("remote"), SSHDir: dir}, true); err != nil {
+					t.Fatal(out, err)
+				}
+				if got := load(t, home).Node.ClientKeyIDs; got != nil {
+					t.Fatalf("saved keys %v, want none", got)
+				}
+			})
+		}
 	}
 }
 

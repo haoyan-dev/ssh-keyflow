@@ -29,6 +29,9 @@ type NodeRequest struct {
 	DryRun       bool
 	// SSHDir overrides sshd's directory for Include and default host keys (tests).
 	SSHDir string
+	// keptKeys are the saved client key ids that `node update` without --key
+	// keeps, in place of Key.
+	keptKeys []string
 }
 
 // invalid returns a usage error.
@@ -75,7 +78,7 @@ func (request *NodeRequest) Validate() error {
 	}
 	request.Roles = roles
 	client, remote := slices.Contains(roles, roster.RoleClient), hasRemote(roles)
-	if client != (request.Key != "") {
+	if client != (request.Key != "" || len(request.keptKeys) > 0) {
 		return invalid("--key is required for, and only allowed with, the client role")
 	}
 	if !remote && (len(request.Addresses) > 0 || request.Port != 0 || request.LoginAccount != "" || request.SSHDConfig != "") {
@@ -123,28 +126,44 @@ type NodeOptions struct {
 
 type nodePlan struct {
 	node     state.Node
-	key      *state.Key
 	hostKeys []sshd.HostKey
 	skipped  []string
+}
+
+// clientKeyID is the id of the managed key reference, checked for use as a
+// client key.
+func clientKeyID(document state.State, reference string) (string, error) {
+	key, err := usableKey(document, reference)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(key.PublicPath)
+	if err != nil {
+		return "", err
+	}
+	if _, err := roster.ParsePublicKey(string(data), false); err != nil {
+		return "", fmt.Errorf("managed key %q cannot be a client key: %w", key.Name, err)
+	}
+	return key.ID, nil
 }
 
 func (request NodeRequest) plan(home string, document state.State) (nodePlan, error) {
 	node := state.Node{Name: request.Name, Roles: request.Roles, LoginAccount: request.LoginAccount, Addresses: request.Addresses, Port: request.Port}
 	plan := nodePlan{}
 	if request.Key != "" {
-		key, err := usableKey(document, request.Key)
+		id, err := clientKeyID(document, request.Key)
 		if err != nil {
 			return plan, err
 		}
-		data, err := os.ReadFile(key.PublicPath)
+		node.ClientKeyIDs = []string{id}
+	}
+	for _, kept := range request.keptKeys {
+		id, err := clientKeyID(document, kept)
 		if err != nil {
-			return plan, err
+			return plan, &textout.Refusal{Reason: err.Error(), Err: err,
+				Steps: []string{"to replace all saved client keys, here: rerun the same command with --key <key>"}}
 		}
-		if _, err := roster.ParsePublicKey(string(data), false); err != nil {
-			return plan, fmt.Errorf("managed key %q cannot be a client key: %w", key.Name, err)
-		}
-		plan.key = &key
-		node.ClientKeyIDs = []string{key.ID}
+		node.ClientKeyIDs = append(node.ClientKeyIDs, id)
 	}
 	if hasRemote(request.Roles) {
 		dir, standard := defaultSSHDConfig(request.SSHDir)
