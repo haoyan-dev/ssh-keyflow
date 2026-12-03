@@ -85,8 +85,8 @@ saved keys, answered yes and reloaded the state:
 
 ## Release
 
-PATCH in 0.x: a compatible fix. The notes name the change in decision 2. No
-release is planned.
+PATCH in 0.x: a compatible fix. The notes name the change in decision 2. The
+fix ships in v0.18.0 together with PR #85, which makes that release a MINOR.
 
 ## Dependencies
 

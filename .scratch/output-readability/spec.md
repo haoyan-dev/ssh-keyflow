@@ -3,10 +3,9 @@
 Status: ready-for-human
 Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
 merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
-from `3163d36`, with `main` at `73cae24` merged in, awaiting
-review and merge
+from `3163d36`, merged in PR #85 as `274cb31`
 Target release: ticket 02 (the formatter and the contract statement) is
-released in v0.17.0; 03-07 for the next MINOR. Since v0.17.0 the contract
+released in v0.17.0; 03-07 for v0.18.0. Since v0.17.0 the contract
 promises no text output beyond `--version` and `keys public`, so the new
 layout is a compatible change; the release notes call it out and point
 scripts to `--json` output (see "Release-note entry" below).
@@ -229,7 +228,7 @@ Copy into the next release's notes under "Changes":
   `yes` are unchanged. Scripts that still parse other text should switch
   to `--json` output and exit codes.
 - **`fleet join` refusals from the admin node** now arrive with their
-  `Next:` steps. A joining node on v0.17.0 or v0.17.1 prints the reason and the
+  `Next:` steps. A joining node on v0.17.1 or earlier prints the reason and the
   `Next:` steps over several lines, with "; nothing was changed" after the
   last step.
 
@@ -240,3 +239,14 @@ Copy into the next release's notes under "Changes":
   and CI parse it (decided while implementing ticket 02, PR #75). The
   acceptance criteria lost in the triage edit are restored. Scope of
   `--help`/usage text is decided in tickets 03-05.
+- 2026-12-03: final rechecks of PR #85. The standards recheck of `c4326b2`
+  found nothing to fix. The spec recheck of `c4326b2` found nothing to fix;
+  it ran builds of `c4326b2` and `main` (`73cae24`) on copies of an
+  unfinished-init home and a member home (Windows amd64). Exit codes matched
+  for all 27 command and home pairs; stdout of `--json`, `--version` and
+  `keys public` was byte-identical. An earlier comparison of `09f5de2` with
+  `73cae24` covered 150 command and state pairs on six homes and found no
+  difference in exit codes or in which streams had output. Follow-ups left:
+  uneven `here:` prefixes, `1 days` in `roster.AgeWarning`, `rerun fleet
+  init` without `ssh-keyflow` in `createRoot`, and no exact-text test for
+  the step at `coadmin.go:91`.
