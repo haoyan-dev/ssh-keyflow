@@ -18,12 +18,13 @@ tables, and numbered `Next:` steps when a command is refused. It also fixes
     when other nodes cannot connect to this node.
   - Both: an `Admin node` line says `yes (this node holds the fleet root key)`
     or `no`. A node's own account shows as the common one when the two are
-    equal. With no fleet or no node description, they say so and name the
-    command to run next.
+    equal. `fleet show` without an accepted roster and `node show` without a
+    node description say so and name the command to run next.
   - Plans (shown before `yes` or with `--dry-run`, including `fleet apply`
-    and `fleet leave`): each changed field shows as `old -> new`. Changed
-    client or host keys show as an `old` and a `new` list, one key per line.
-    A plan that adds or drops a role lists that role's fields.
+    and `fleet leave`) use the same sections. When a plan replaces values,
+    each changed field shows as `old -> new`. Changed client or host keys
+    show as an `old` and a `new` list, one key per line. A plan that adds or
+    drops a role lists that role's fields.
   - Nodes without the remote role: plans and node details leave out
     addresses, port, login account and sshd config. Host keys are left out
     unless the node has some. The Nodes table of `fleet show` keeps its

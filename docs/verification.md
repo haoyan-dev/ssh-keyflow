@@ -4147,7 +4147,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   must-fix findings. Fixed: the trackers of both changes, the documentation
   check results, the review evidence, the layout list in the notes, the
   versions of joining nodes that print refusals over several lines, the
-  no-change case of `node update`, and the "Blocked by" lines.
+  no-change case of `node update`, and the "Blocked by" lines. The rechecks
+  of `738e57b` found no must-fix items; two sentences of the rewritten layout
+  list said too much (`old -> new` in every plan, and the empty output of
+  `fleet show` and `node show`) and were corrected.
 - Limits:
   - No real terminal, two separate machines or real `fleet sync` download.
   - No native local runs on macOS, Linux or arm64. CI runs the tests on
