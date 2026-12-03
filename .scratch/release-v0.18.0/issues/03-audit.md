@@ -13,3 +13,6 @@ Complete spec criteria 5-6.
   run.
 - 2026-12-03: separate standards and spec reviews of `f1f5d86`. No must-fix
   findings; `docs/verification.md` lists the fixes. Audit PR pending.
+- 2026-12-03: rechecks of `e41f11d`. Standards: no must-fix or should-fix
+  items. Spec: one must-fix item, a wrong statement of what the spec review
+  had read; corrected in `docs/verification.md`.

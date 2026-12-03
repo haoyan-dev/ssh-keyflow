@@ -4184,8 +4184,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     stable, numerically newer version latest, and `scripts/test_release.py`
     tests this. The tests passed in CI on the candidate, and both files are
     unchanged since v0.17.1. Before tagging, the lines of the script about
-    latest were listed and the workflow was read. The spec review of this
-    audit read the publishing code and its tests after publication.
+    latest were listed and the workflow was read. After publication, the
+    spec review of `f1f5d86` only listed the matching lines and test names;
+    the spec recheck of `e41f11d` read `publish_release.py` in full and lines
+    1-135 of `test_release.py`, and found the safeguard as described.
 - Annotated tag object `1c44faa48b496cea2786ebc73a1d95b51c4309ca` peels to the candidate `a9f91309a726ddf2e9b2a34fc12a28c85699782b`.
 - [Release workflow 47046625703](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/47046625703) built `a9f91309a726ddf2e9b2a34fc12a28c85699782b`, the tagged commit.
 - [v0.18.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.18.0) is published, stable, not a draft; `releases/latest` returns `v0.18.0`.
@@ -4239,12 +4241,16 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     files. The persistent user PATH and the real
     `$PROFILE.CurrentUserAllHosts` were unchanged after the whole run.
 - Standards and spec reviews of this audit (on `f1f5d86`) ran separately.
-  No must-fix findings and no false facts. Fixed: the final reviews of
+  No must-fix findings; the spec review found no false facts. Fixed: the final reviews of
   `c886c45`, the Python version and download conditions, the latest-channel
   safeguard, the profile that was checked, what the installer tests cover,
   the authorization note in the spec, two installer results in the JSON and
   two long lines. The spec review read the installer check script and its
   leftover files but could not verify that run itself.
+  - Rechecks of `e41f11d`: the standards recheck found no must-fix or
+    should-fix items. The spec recheck found one must-fix item: this record
+    said that the spec review had read the publishing code, which it had not.
+    Fixed above, with the credit for "no false facts" and these results.
 - Status: publication complete. Audit integration (criterion 6) is complete
   when the audit PR merges and the task-owned branches and files are cleaned
   up.
