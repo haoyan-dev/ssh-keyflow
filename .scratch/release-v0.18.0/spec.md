@@ -1,6 +1,8 @@
 # Release v0.18.0
 
-Status: ready-for-agent
+Status: ready-for-human
+Published: 2026-12-03T06:08:12Z, release workflow run 47046625703, tag
+`v0.18.0` → `a9f91309a726ddf2e9b2a34fc12a28c85699782b`
 Previous release: v0.17.1 (tag `v0.17.1`,
 `6974bff59bb438751ba6ea53965ad8bd1ff23839`)
 Tested source: `b79b8bc8a0b6993b325d3848bc086c083353285d`
@@ -12,7 +14,8 @@ Publish a MINOR release with the readable text output (PR #85) and the
 verification, publication and audit gates. On 2026-12-03 the user asked to
 "prepare v0.18.0". That covers preparation only: pushing this branch, the
 tag and the release still need the user's authorization, and the user merges
-the PRs. PR #86 must merge before the preparation PR.
+the PRs. PR #86 must merge before the preparation PR. Later that day the
+user authorized the push, the tag and the release (ticket 02).
 
 ## Version
 

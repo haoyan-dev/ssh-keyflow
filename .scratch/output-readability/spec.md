@@ -5,7 +5,7 @@ Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
 merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
 from `3163d36`, merged in PR #85 as `274cb31`
 Target release: ticket 02 (the formatter and the contract statement) is
-released in v0.17.0; 03-07 for v0.18.0. Since v0.17.0 the contract
+released in v0.17.0; 03-07 in v0.18.0 (2026-12-03). Since v0.17.0 the contract
 promises no text output beyond `--version` and `keys public`, so the new
 layout is a compatible change; the release notes call it out and point
 scripts to `--json` output (see "Release-note entry" below).
