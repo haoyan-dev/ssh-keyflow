@@ -14,7 +14,8 @@ Publish a MINOR release with the readable text output (PR #85) and the
 verification, publication and audit gates. On 2026-12-03 the user asked to
 "prepare v0.18.0". That covers preparation only: pushing this branch, the
 tag and the release still need the user's authorization, and the user merges
-the PRs. PR #86 must merge before the preparation PR.
+the PRs. PR #86 must merge before the preparation PR. Later that day the
+user authorized the push, the tag and the release (ticket 02).
 
 ## Version
 

@@ -10,4 +10,6 @@ Complete spec criteria 5-6.
 - 2026-12-03: the workflow's audit (nine checks, no failures) and six native
   smoke tests passed. The record was rendered with `record --refresh` and
   completed in `docs/verification.md`, including the PowerShell installer
-  run. Reviews and the audit PR are pending.
+  run.
+- 2026-12-03: separate standards and spec reviews of `f1f5d86`. No must-fix
+  findings; `docs/verification.md` lists the fixes. Audit PR pending.

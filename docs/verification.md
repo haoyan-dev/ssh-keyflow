@@ -4168,15 +4168,24 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   merged before tagging. Final candidate and tagged source:
   `a9f91309a726ddf2e9b2a34fc12a28c85699782b` (`main` after #87).
   - Its tree (`1f5a573`) equals the tree of the reviewed PR head `c886c45`.
+    The final standards and spec reviews, before tagging, covered `c886c45`
+    and found nothing to fix.
   - Only `docs/verification.md` and `.scratch/` differ from the tested source
     `b79b8bc`, so the Go, script and packaging results were reused.
-    `check_docs` and `test_docs` passed on a clean checkout of the candidate.
+    `check_docs` and `test_docs` passed on a clean checkout of the candidate
+    (Windows amd64, Python 3.12.10).
     PR #87's CI run 47044348282 passed on `c886c45`, and `main` CI run
     47045581688 passed on the candidate.
   - Immediately before tagging, `origin/main` was still the candidate and
     v0.18.0 was unused as a local tag, remote tag and release. Only
     `refs/tags/v0.18.0` was pushed. The tag was created with
     `--cleanup=verbatim` and its object is identical locally and remotely.
+  - Latest-channel safeguard: `scripts/publish_release.py` makes only a
+    stable, numerically newer version latest, and `scripts/test_release.py`
+    tests this. Both passed CI on the candidate and are unchanged since
+    v0.17.1. Before tagging, the lines of the script about latest were
+    listed and the workflow was read; the publishing code and its tests were
+    read again after publication.
 - Annotated tag object `1c44faa48b496cea2786ebc73a1d95b51c4309ca` peels to the candidate `a9f91309a726ddf2e9b2a34fc12a28c85699782b`.
 - [Release workflow 47046625703](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/47046625703) built `a9f91309a726ddf2e9b2a34fc12a28c85699782b`, the tagged commit.
 - [v0.18.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.18.0) is published, stable, not a draft; `releases/latest` returns `v0.18.0`.
@@ -4188,11 +4197,15 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 - All jobs of the workflow succeeded (2026-12-03T05:59:30Z to 06:09:31Z
   UTC): `verify` (test on ubuntu, macos and windows, crossbuild, docs),
   `publish`, `audit`, six `smoke` jobs and `audit-report`.
-- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`, run by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
+- Audit tools: `scripts/audit_release.py` `verify`, `smoke` and `report`,
+  run by the `audit`, `smoke` and `audit-report` jobs of the release workflow.
   The record was rendered locally from the downloaded `audit-v0.18.0.json`
-  with `scripts/audit_release.py record --refresh` (Windows amd64).
-- The automated audit (`scripts/audit_release.py`) downloaded all 7 assets into a new, empty directory. It reported nine checks and no failures.
-  A separate local download also matched `SHA256SUMS`.
+  with `scripts/audit_release.py record --refresh` (Windows amd64, Python
+  3.12.10).
+- The automated audit (`scripts/audit_release.py`) downloaded all 7 assets
+  into a new, empty directory. It reported nine checks and no failures.
+  A separate download on Windows amd64, checked with `sha256sum -c` from Git
+  Bash, also matched `SHA256SUMS`.
   - `SHA256SUMS` has exactly six unique archive entries, in the format SHA256,
     two spaces, file name, LF. Every archive hash matches, and so do all
     7 GitHub asset digests and sizes.
@@ -4223,12 +4236,18 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The installed binary and notice match the released ones each time.
     `-AddToPath` changed the temporary profile and uninstall restored it byte
     for byte; the exact install left it unchanged. Each uninstall left no
-    files. The persistent user PATH and the real PowerShell profile were
-    unchanged after the whole run.
+    files. The persistent user PATH and the real
+    `$PROFILE.CurrentUserAllHosts` were unchanged after the whole run.
+- Standards and spec reviews of this audit (on `f1f5d86`) ran separately.
+  No must-fix findings and no false facts. Fixed: the final reviews of
+  `c886c45`, the Python version and download conditions, the latest-channel
+  safeguard, the profile that was checked, what the installer tests cover,
+  the authorization note in the spec, two installer results in the JSON and
+  two long lines. The spec review read the installer check script and its
+  leftover files but could not verify that run itself.
 - Status: publication complete. Audit integration (criterion 6) is complete
-  when the separate standards and spec reviews of this audit have no open
-  findings, the audit PR merges and the task-owned branches and files are
-  cleaned up.
+  when the audit PR merges and the task-owned branches and files are cleaned
+  up.
 - Limits:
   - The native smoke tests run read-only commands on an empty home. The new
     text layout and the `node update` fix were not run with the published
@@ -4238,7 +4257,8 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - Untested installer targets: the PowerShell installer ran only on Windows
     amd64, so installs on windows_arm64 were not run. The POSIX installer had
     no production run (darwin and linux, amd64 and arm64); it is unchanged
-    since v0.17.0 and covered by `scripts/test_installers.py`.
+    since v0.17.0. `scripts/test_installers.py` tests it with mock releases
+    and simulated OS and CPU values.
   - The binaries carry go1.26.0 build metadata; local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
