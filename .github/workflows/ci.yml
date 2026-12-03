@@ -30,25 +30,28 @@ jobs:
           python-version: '3.12'
       - run: python scripts/test_docs.py -v
       - run: python scripts/check_docs.py
-  # A PR that changes only records (.scratch/ and docs/verification.md) needs
-  # just the docs job. Pushes, releases and manual runs leave the output empty,
-  # as does a failure here, so they run everything.
+  # A PR into main that changes only records (.scratch/ and
+  # docs/verification.md) needs just the docs job. Everything else leaves the
+  # output empty and runs all steps: pushes, releases, manual runs, a failure
+  # here, and PRs into other branches. Those could be records-only against
+  # their base but carry untested code, and changing the base of a PR to main
+  # does not start a new run.
   changes:
     runs-on: ubuntu-latest
     outputs:
       records_only: ${{ steps.diff.outputs.records_only }}
     steps:
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' && github.base_ref == 'main'
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
       # HEAD is the PR's merge commit; its first parent is the base branch.
       - id: diff
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         shell: bash
         run: |
-          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
+          git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
           cat "$RUNNER_TEMP/files"
           others=$(grep -cvE '^(\.scratch/|docs/verification\.md$)' "$RUNNER_TEMP/files" || true)
           if [ -s "$RUNNER_TEMP/files" ] && [ "$others" = 0 ]; then
@@ -58,7 +61,8 @@ jobs:
   # still report under their own names.
   test:
     needs: changes
-    # Run even if `changes` failed: a skipped job would count as passing.
+    # Run even if `changes` failed: a skipped job would count as passing. A
+    # cancelled run can still skip this job; rerun it before merging.
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -97,7 +101,8 @@ jobs:
         run: python scripts/test_installer_profiles.py -v
   crossbuild:
     needs: changes
-    # Run even if `changes` failed: a skipped job would count as passing.
+    # Run even if `changes` failed: a skipped job would count as passing. A
+    # cancelled run can still skip this job; rerun it before merging.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:

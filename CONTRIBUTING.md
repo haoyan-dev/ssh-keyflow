@@ -55,7 +55,7 @@ python scripts/test_installers.py -v
 python scripts/test_installer_profiles.py -v
 ```
 
-文書だけの変更ではリンクチェックと手順・コマンドの確認を行います。README・ガイドなど翻訳対象のページを変更したら、同じPRで[英語版と中国語版](docs/maintaining/documentation.md#言語別の配置)も更新するか、更新待ちとして明示してください。実装・依存・梱包・インストーラーを変更した場合は対応するテストを実行し、梱包入力が変わる場合は[リリースガイド](docs/maintaining/releases.md)の6対象ビルドも適用してください。CIの必須チェックは変更種別にかかわらず通す必要があります。CI（Verify）はPRへのpushごとに1回と `main` へのpushで動き、ジョブ `docs`、`test`（ubuntu・macos・windows）、`crossbuild` を実行します。記録のみのPRでは `test` と `crossbuild` は中身を実行せずに成功します。同じPRへの新しいpushは古い実行を取り消します。
+文書だけの変更ではリンクチェックと手順・コマンドの確認を行います。README・ガイドなど翻訳対象のページを変更したら、同じPRで[英語版と中国語版](docs/maintaining/documentation.md#言語別の配置)も更新するか、更新待ちとして明示してください。実装・依存・梱包・インストーラーを変更した場合は対応するテストを実行し、梱包入力が変わる場合は[リリースガイド](docs/maintaining/releases.md)の6対象ビルドも適用してください。CIの必須チェックは変更種別にかかわらず通す必要があります。CI（Verify）はPRへのpushごとに1回と `main` へのpushで動き、ジョブ `docs`、`test`（ubuntu・macos・windows）、`crossbuild` を実行します。`main` への記録のみのPRでは `test` と `crossbuild` は中身を実行せずに成功します。同じPRへの新しいpushは古い実行を取り消します。
 
 継続して参照する検証結果は [docs/verification.md](docs/verification.md)に対象SHA・環境・結果・限界を記録します。クロスビルド、実機実行、実際のSSH接続確認はそれぞれ区別してください。
 

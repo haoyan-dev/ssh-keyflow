@@ -38,11 +38,13 @@ automatic audit of every release. This replaces the audit PR gate that
 
 ## Defaults chosen here
 
-- Pushes to `main`, tags and manual runs always run everything, so `main`
-  stays a safety net. A failure to detect the change type runs everything.
+- Pushes to `main`, tags, manual runs and PRs into other branches always run
+  everything, so `main` stays a safety net and a stacked PR cannot carry
+  untested code into it. A failure to detect the change type runs everything.
 - The `test` and `crossbuild` jobs always start and skip their steps. A
   skipped matrix job would not report its required names, and a skipped job
-  counts as passing.
+  counts as passing. A cancelled run can still skip them; it must be rerun
+  before merging.
 - A 60-day limit for opening a records PR, well inside the 90 days.
 
 ## Acceptance criteria
@@ -54,3 +56,13 @@ automatic audit of every release. This replaces the audit PR gate that
 3. `scripts/check_docs.py` and `scripts/test_docs.py` pass.
 4. The new CI is seen on GitHub: this PR runs everything. The records-only
    path first runs on GitHub in the next records-only PR; check it there.
+
+## Comments
+
+- 2026-12-03: separate standards and spec reviews of `f99dc08`. One must-fix
+  item (spec): a PR into another branch could skip tests, then be retargeted
+  to `main` with its passing checks. Fixed: the shortcut applies only to PRs
+  into `main`. Also fixed: failed audits, timing and authorization of the
+  audit record, conflicting sentences, cancelled runs, the generated TODO
+  lines and wording. Left: `docs/maintaining/documentation.md` still describes
+  two reviews without the records-only exception; its pages are not records.
