@@ -4243,10 +4243,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
 - Standards and spec reviews of this audit (on `f1f5d86`) ran separately.
   No must-fix findings; the spec review found no false facts. Fixed: the
   final reviews of `c886c45`, the Python version and download conditions, the
-  latest-channel safeguard, the profile that was checked, what the installer tests cover,
-  the authorization note in the spec, two installer results in the JSON and
-  two long lines. The spec review read the installer check script and its
-  leftover files but could not verify that run itself.
+  latest-channel safeguard, the profile that was checked, what the installer
+  tests cover, the authorization note in the spec, two installer results in
+  the JSON and two long lines. The spec review read the installer check script
+  and its leftover files but could not verify that run itself.
   - Rechecks of `e41f11d`: the standards recheck found no must-fix or
     should-fix items. The spec recheck found one must-fix item: this record
     said that the spec review had read the publishing code, which it had not.

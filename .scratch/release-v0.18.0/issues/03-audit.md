@@ -17,5 +17,5 @@ Complete spec criteria 5-6.
   items. Spec: one must-fix item, a wrong statement of what the spec review
   had read; corrected in `docs/verification.md`.
 - 2026-12-03: final standards and spec checks of `aa164df`. No must-fix or
-  should-fix items. One long line was then wrapped and this entry added; that
-  commit was not reviewed again.
+  should-fix items. One long line was then wrapped and this entry added;
+  those edits were not reviewed again.
