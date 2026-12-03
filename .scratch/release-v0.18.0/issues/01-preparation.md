@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: none
 
 # 01: Prepare and integrate v0.18.0
@@ -13,3 +13,7 @@ PR #86 must merge before the preparation PR.
   Local Go, script, docs and packaging checks passed on that commit.
 - 2026-12-03: separate standards and spec reviews of `17c006c`. No must-fix
   findings. The fixes are listed in `docs/verification.md`.
+- 2026-12-03: rechecks of `738e57b` found no must-fix items; `c886c45`
+  corrects two sentences of the notes. Both final reviews were clean.
+- 2026-12-03: PR #87 merged as `a9f9130`, the final candidate, after CI run
+  47044348282 passed on `c886c45`. Done.
