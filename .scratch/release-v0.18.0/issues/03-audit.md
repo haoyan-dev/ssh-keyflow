@@ -21,5 +21,9 @@ Complete spec criteria 5-6.
   those edits were not reviewed again.
 - 2026-12-03: PR #88 merged as `6c6b784` after CI run 47049191172 passed on
   `97bca54`; the user merged it. The local release branches, the worktree and
-  the audit's temporary folders were deleted; the remote branch was deleted
-  on merge. Done.
+  the audit's `audit-v0180` and `audit-v0180-scripts` folders were deleted;
+  the remote branch was deleted on merge. Session scratchpads, including
+  review scratch files, were left in place. Done.
+- 2026-12-03: separate standards and spec reviews of `9c15722`, this closing
+  note. No must-fix findings. Fixed: the cleanup wording, which did not say
+  that session scratchpads remain.
