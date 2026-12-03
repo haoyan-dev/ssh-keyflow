@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 01 (done; also the merge of `implement/output-readability`)
 
 # 02: keep every saved client key in node update
@@ -22,3 +22,11 @@ Implement the acceptance criteria in `../spec.md` on a `fix/` branch from
 - 2026-12-02: rechecks of `a76014b` found no blockers. Fixed: the missing
   tests, the meaning of unusable, the only-saved-key wording and small
   wording.
+- 2026-12-03: implemented on `fix/node-update-keep-client-keys` from
+  `274cb31`. Before the fix, the new tests failed with the saved loss, the
+  needless prompt and the ignored unusable second key. Tested commit
+  `eaad782cbbfd184c5df17fcb897f36dbab66d471` on Windows 11 (amd64), go1.26.2,
+  cgo off: `go vet ./...` (also with GOOS linux and darwin),
+  `go test ./... -count=1`, gofmt on the committed files,
+  `python -I scripts/check_docs.py` and `python -s -E scripts/test_docs.py`
+  pass. Not tested: Linux and macOS test runs (left to CI).

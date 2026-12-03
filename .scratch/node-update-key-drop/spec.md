@@ -1,6 +1,6 @@
 # node update drops client keys after the first
 
-Status: ready-for-agent
+Status: ready-for-human
 Base: `main` at `6974bff`. Present since v0.17.0, which added `node update`.
 
 ## Background (2026-12-02)
