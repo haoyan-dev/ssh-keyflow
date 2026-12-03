@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 func newID(prefix string) (string, error) {
@@ -28,7 +29,8 @@ func newID(prefix string) (string, error) {
 func createKey(ctx context.Context, options Options, store *state.LockedStore, document *state.State, name string) (state.Key, error) {
 	if len(document.Creations) > 0 {
 		creation := document.Creations[0]
-		return state.Key{}, fmt.Errorf("unfinished creation %s at %s; resume this saved operation before allocating another pair", creation.ID, creation.PrivatePath)
+		return state.Key{}, textout.Refuse(fmt.Sprintf("unfinished creation %s at %s", creation.ID, creation.PrivatePath),
+			"resume this saved operation before allocating another pair: ssh-keyflow resume --id "+creation.ID)
 	}
 	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\x00\r\n") {
 		return state.Key{}, fmt.Errorf("invalid management name")
@@ -83,7 +85,11 @@ func createKey(ctx context.Context, options Options, store *state.LockedStore, d
 			break
 		}
 	}
-	if _, err := fmt.Fprintf(options.Output, "Create Ed25519 %q\nPrivate: %s\nPublic: %s.pub\nEnter passphrase in native ssh-keygen; an empty passphrase is allowed.\n", name, privatePath, privatePath); err != nil {
+	plan := planText{summary: fmt.Sprintf("Create Ed25519 %q", name), sections: []textout.Section{{Title: "Key files", Lines: textout.Fields(
+		textout.Field{Label: "Private", Value: privatePath},
+		textout.Field{Label: "Public", Value: privatePath + ".pub"},
+	)}}, closing: []string{"Enter passphrase in native ssh-keygen; an empty passphrase is allowed."}}
+	if err := plan.write(options.Output); err != nil {
 		return state.Key{}, err
 	}
 	answer, err := prompt(options, "Type yes to create:")

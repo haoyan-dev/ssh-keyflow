@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 var ErrCancelled = errors.New("cancelled; no further changes made")
@@ -118,7 +119,12 @@ func execute(ctx context.Context, options Options) error {
 				return fmt.Errorf("%w: unfinished local creation %q not found", ErrInvalidInput, request.Resume)
 			}
 			creation := document.Creations[index]
-			if _, err := fmt.Fprintf(options.Output, "Resume %s %q stage=%s\nPrivate: %s\nPublic: %s\nExisting files are preserved; only this recorded local key creation will run.\n", creation.ID, creation.Name, creation.Stage, creation.PrivatePath, creation.PublicPath); err != nil {
+			plan := planText{summary: fmt.Sprintf("Resume %s %q", creation.ID, creation.Name), sections: []textout.Section{{Title: "Creation", Lines: textout.Fields(
+				textout.Field{Label: "Stage", Value: creation.Stage},
+				textout.Field{Label: "Private", Value: creation.PrivatePath},
+				textout.Field{Label: "Public", Value: creation.PublicPath},
+			)}}, closing: []string{"Existing files are preserved; only this recorded local key creation will run."}}
+			if err := plan.write(options.Output); err != nil {
 				return err
 			}
 			if _, err := prompt(options, "Type yes to resume this creation:"); err != nil {
@@ -139,7 +145,8 @@ func (request Request) checkTargets(document state.State) error {
 			return err
 		}
 		if document.Node != nil && slices.Contains(document.Node.ClientKeyIDs, document.Keys[index].ID) {
-			return fmt.Errorf("managed key %q is this node's client key; change it with node set first", document.Keys[index].Name)
+			return textout.Refuse(fmt.Sprintf("managed key %q is this node's client key", document.Keys[index].Name),
+				"change it first: ssh-keyflow node update --key <key>")
 		}
 		return nil
 	case "resume":
@@ -157,7 +164,12 @@ func removeKey(options Options, store *state.LockedStore, document state.State) 
 		return err
 	}
 	key := document.Keys[index]
-	if _, err := fmt.Fprintf(options.Output, "Remove managed key %q [%s]\nFingerprint: %s\nPublic: %s\nPrivate: %s\nOnly local management metadata changes. Key files and SSH access are preserved.\n", key.Name, key.ID, key.Fingerprint, key.PublicPath, key.PrivatePath); err != nil {
+	plan := planText{summary: fmt.Sprintf("Remove managed key %q [%s]", key.Name, key.ID), sections: []textout.Section{{Title: "Key", Lines: textout.Fields(
+		textout.Field{Label: "Fingerprint", Value: key.Fingerprint},
+		textout.Field{Label: "Public", Value: key.PublicPath},
+		textout.Field{Label: "Private", Value: key.PrivatePath},
+	)}}, closing: []string{"Only local management metadata changes. Key files and SSH access are preserved."}}
+	if err := plan.write(options.Output); err != nil {
 		return err
 	}
 	if _, err := prompt(options, "Type yes to confirm:"); err != nil {
@@ -181,7 +193,14 @@ func keyIndex(document state.State, reference string) (int, error) {
 	for index, key := range document.Keys {
 		if reference != "" && key.Name == reference {
 			if found >= 0 {
-				return 0, fmt.Errorf("%w: ambiguous managed key %q; use its fixed ID", ErrInvalidInput, reference)
+				return 0, &textout.Refusal{
+					Reason: fmt.Sprintf("%v: ambiguous managed key %q", ErrInvalidInput, reference),
+					Steps: []string{
+						"to find its fixed ID, here: ssh-keyflow keys list",
+						"then, here: rerun the same command with the fixed ID",
+					},
+					Err: ErrInvalidInput,
+				}
 			}
 			found = index
 		}

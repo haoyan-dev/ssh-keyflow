@@ -142,6 +142,34 @@ func Change(old, new string) string {
 	return escape(old) + " -> " + escape(new)
 }
 
+// ChangedList is a changed list field with one value per line: the old values
+// marked "old", then the new ones marked "new". Values align on each side, and
+// a side without values is None.
+func ChangedList(label string, old, new []string) []Field {
+	var fields []Field
+	for _, side := range []struct {
+		mark   string
+		values []string
+	}{{"old", old}, {"new", new}} {
+		values := side.values
+		if len(values) == 0 {
+			values = []string{None}
+		}
+		for i, value := range values {
+			mark := side.mark
+			if i > 0 {
+				mark = strings.Repeat(" ", len(mark))
+			}
+			field := Field{Value: mark + gap + value}
+			if len(fields) == 0 {
+				field.Label = label
+			}
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
 // Guidance renders a refusal or notice for printing as is: the reason on the
 // first line, then, when there are steps, "Next:" and one numbered line per
 // step, each step being one command. The result ends with a newline.

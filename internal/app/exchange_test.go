@@ -106,7 +106,7 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if file, err := roster.ParseNodeFile(read(t, filepath.Join(nodeDir, "node.json"))); err != nil || file.Node.Name != "desk" {
 		t.Fatal("node.json:", file, err)
 	}
-	if !strings.Contains(exported.String(), "Client key: ssh-ed25519 SHA256:") || !strings.Contains(exported.String(), "fleet add") {
+	if !strings.Contains(exported.String(), "\n  Client keys  ssh-ed25519 SHA256:") || !strings.Contains(exported.String(), "ssh-keyflow fleet add <dir>") {
 		t.Fatal("node export output:", exported.String())
 	}
 
@@ -118,8 +118,24 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if err := app.AddNode(context.Background(), options); err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "Adds node desk:") || !strings.Contains(out.String(), "Compare the name, roles and fingerprints with node show on desk") || !bytes.Equal(before, read(t, statePath(admin))) {
-		t.Fatal("fleet add --dry-run:", out)
+	deskID := load(t, member).Node.ID
+	addPlan := planLines(
+		`Adds node desk`,
+		`  Name         desk`,
+		`  ID           `+deskID,
+		`  Roles        client`,
+		`  Client keys  ssh-ed25519 `+fingerprintOf(t, otherPublicKey),
+		``,
+		`Signing`,
+		`  ssh-keygen  <ssh-keygen>`,
+		``,
+		`Compare the name, roles and fingerprints with ssh-keyflow node show on desk before typing yes.`,
+		`No SSH file is written.`,
+		`Dry run: no changes made.`,
+	)
+	if got := keygenShown(out.String()); !strings.HasPrefix(got, "Sign roster version 2 of fleet ") || !strings.HasSuffix(got, " (2 nodes)\n\n"+addPlan) ||
+		!bytes.Equal(before, read(t, statePath(admin))) {
+		t.Fatalf("fleet add --dry-run:\n%s\nwant suffix\n%s", got, addPlan)
 	}
 	options, out, _ = fleetOptions(admin, adminRunner, true)
 	options.Dir = nodeDir
@@ -148,7 +164,7 @@ func TestFleetExportAddAndAcceptEndToEnd(t *testing.T) {
 	if err := app.AcceptFleet(context.Background(), accept); err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "First acceptance: this pins fleet root key "+fleet.Roots[0].Fingerprint) || !strings.Contains(out.String(), "Dry run: no changes made.") ||
+	if !hasField(out.String(), "Signing root", fleet.Roots[0].Fingerprint+", pinned now (first acceptance)\n") || !strings.Contains(out.String(), "Dry run: no changes made.") ||
 		!bytes.Equal(before, read(t, statePath(member))) {
 		t.Fatal("fleet accept --dry-run:", out)
 	}
@@ -254,7 +270,7 @@ func TestFleetAcceptRejectsAndChangesNothing(t *testing.T) {
 		t.Fatal("an accept that needs a prompt must require a terminal before describing:", err, out)
 	}
 	options, out, _ = acceptOptions(t, home, rosterDir(t, signer, testRoster(t, 7, now())), false)
-	if err := app.AcceptFleet(context.Background(), options); !errors.Is(err, app.ErrCancelled) || !strings.Contains(out.String(), "Changes since accepted version 5:") {
+	if err := app.AcceptFleet(context.Background(), options); !errors.Is(err, app.ErrCancelled) || !hasField(out.String(), "Version", "5 (accepted) -> 7\n") {
 		t.Fatal("declined accept:", err, out)
 	}
 	if load(t, home).Fleet.Accepted.Version != 5 {
@@ -328,7 +344,7 @@ func TestFleetAddRefusals(t *testing.T) {
 			clash := desk
 			clash.Name = "laptop"
 			return nodeDir(t, clash)
-		}, `node name "laptop" is already used`},
+		}, `node name "laptop" is already used by ` + doc.Node.ID + "\nNext:\n  1. on one of the two nodes, rename it: ssh-keyflow node update --name <name>"},
 		"key in use": {func(t *testing.T) string {
 			clash := desk
 			clash.ClientKeys = []string{strings.TrimSuffix(publicKey, " fixture@example")}
@@ -368,7 +384,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	if err := app.AddNode(context.Background(), options); !errors.Is(err, app.ErrCancelled) {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out.String(), "Replaces the entry of node desk2:") || !strings.Contains(out.String(), "was: desk ") || !strings.Contains(out.String(), "now: desk2 ") ||
+	if !strings.Contains(out.String(), "\nReplaces the entry of node desk2\n") || !hasField(out.String(), "Name", "desk -> desk2\n") ||
 		!strings.Contains(out.String()+label, "replace node desk2") {
 		t.Fatal("replacement plan:", out, label)
 	}
@@ -376,7 +392,7 @@ func TestFleetAddRefusals(t *testing.T) {
 	member := tempHome(t)
 	options, _, _ = fleetOptions(member, runner, true)
 	options.Dir = nodeDir(t, desk)
-	if err := app.AddNode(context.Background(), options); err == nil || !strings.Contains(err.Error(), "run fleet init") {
+	if err := app.AddNode(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. here: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal("fleet add without a fleet:", err)
 	}
 }
@@ -384,10 +400,10 @@ func TestFleetAddRefusals(t *testing.T) {
 func TestExportsRefuseAndNeverInitializeStorage(t *testing.T) {
 	home := tempHome(t)
 	out := filepath.Join(t.TempDir(), "out")
-	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "run node set first") {
+	if err := app.ExportNode(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)" {
 		t.Fatal("node export without a node:", err)
 	}
-	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || !strings.Contains(err.Error(), "no accepted roster") {
+	if err := app.ExportFleet(app.ExportOptions{Home: home, Out: out, Output: &bytes.Buffer{}}); err == nil || err.Error() != "no accepted roster to export\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>" {
 		t.Fatal("fleet export without a roster:", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".ssh")); !os.IsNotExist(err) {

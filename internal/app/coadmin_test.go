@@ -83,7 +83,7 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 
 	before := read(t, statePath(admin))
 	out, err := edit(t, app.SetPublishURL, admin, runner, "https://keys.example/fleet", true, true)
-	if err != nil || !strings.Contains(out, "Sets the publish URL to https://keys.example/fleet/") || !strings.Contains(out, "upgrade every node first") ||
+	if err != nil || !strings.Contains(out, "Publish URL\n  (none) -> https://keys.example/fleet/\n") || !strings.Contains(out, "upgrade every node first") ||
 		!strings.Contains(out, "Dry run: no changes made.") {
 		t.Fatal(err, out)
 	}
@@ -102,7 +102,7 @@ func TestFleetPublishURLSetWritesSchema3(t *testing.T) {
 		t.Fatalf("publish-url set should sign schema 3 chained to version 2: %+v", signed)
 	}
 	view, _, err := app.ShowFleet(admin, 30*24*time.Hour, time.Now())
-	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "Publish URL: https://keys.example/fleet/\n") {
+	if err != nil || !strings.Contains(app.DescribeRoster(*view.Fleet, time.Now()), "\n  Publish URL           https://keys.example/fleet/\n") {
 		t.Fatal("fleet show should name the publish URL:", err)
 	}
 
@@ -161,7 +161,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	if out, _, err := signOn(t, a, runnerA, online(func(options *app.FleetOptions) { options.Target = url }), app.SetPublishURL); err != nil ||
-		!strings.Contains(out, "After signing, publish this version at "+url+" with fleet export") {
+		!strings.Contains(out, "\nAfter signing, publish this version at "+url+" with ssh-keyflow fleet export --out <dir> before any admin node signs again.\nNo SSH file is written.\n") {
 		t.Fatal(err, out)
 	}
 	if requests.Load() != 0 {
@@ -190,7 +190,8 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// B fetches version 5, shows A's change, accepts it and chains version 6.
 	third := memberHome(t, "third", edKey(6)+" third@example")
 	out, _, err = signOn(t, b, runnerB, addNode(nodeExport(t, third)), app.AddNode)
-	for _, want := range []string{"Fetched roster version 5 from " + url + ", signed by root " + rootA, "Changes since accepted version 4:", "added: spare",
+	for _, want := range []string{"Catch up with the published version", url, "roster version 5, signed by root " + rootA, "4 (accepted) -> 5",
+		"Fetched version 5: Adds node spare\n",
 		"Signed and accepted roster version 6"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("B lacks %q: %v\n%s", want, err, out)
@@ -213,7 +214,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	if result.approveErr != nil || result.joinErr != nil {
 		t.Fatalf("approve: %v\n%s\njoin: %v\n%s", result.approveErr, result.approveOut, result.joinErr, result.joinOut)
 	}
-	for _, want := range []string{"Fetched roster version 6 from " + url, "added: third", "The new node accepted roster version 7."} {
+	for _, want := range []string{"Catch up with the published version", "roster version 6, signed by root ", "Fetched version 6: Adds node third\n", "The new node accepted roster version 7."} {
 		if !strings.Contains(result.approveOut, want) {
 			t.Fatalf("approve output lacks %q:\n%s", want, result.approveOut)
 		}
@@ -234,7 +235,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// A failed fetch refuses and changes nothing.
 	before := read(t, statePath(a))
 	if _, _, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Client, options.Target = &http.Client{}, "spare" }, app.RemoveNode); err == nil ||
-		!strings.Contains(err.Error(), "cannot check "+url) || !strings.Contains(err.Error(), "rerun with --offline") || !strings.Contains(err.Error(), "nothing was changed") {
+		!strings.Contains(err.Error(), "cannot check "+url) || !strings.Contains(err.Error(), "rerun the same command with --offline, such as ssh-keyflow fleet sign --offline)") || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatal(err)
 	}
 	unchanged(t, a, before, "a failed fetch")
@@ -242,7 +243,7 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// --offline signs without fetching, with a warning.
 	fetched := requests.Load()
 	out, errs, err := signOn(t, a, runnerA, func(options *app.FleetOptions) { options.Offline, options.Target = true, "spare" }, app.RemoveNode)
-	if err != nil || !strings.Contains(errs, "warning: --offline: the version published at "+url+" is not checked") ||
+	if err != nil || !strings.Contains(errs, "warning: --offline: the version published at "+url+" is not checked; if another admin node signed a newer version there, this version forks the fleet and one of the two must be superseded\n") ||
 		accepted(t, a).Version != 8 || requests.Load() != fetched {
 		t.Fatal(err, out, errs)
 	}
@@ -297,8 +298,8 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 		t.Fatal("a declined supersede succeeded", out)
 	}
 	unchanged(t, phone, before, "a declined supersede")
-	if out, err := supersede(phone, true, false); err != nil || !strings.Contains(out, "Supersede: roster version 9 forks from this node's accepted version 8") ||
-		!strings.Contains(out, "Changes since accepted version 8:") || accepted(t, phone).Version != 9 {
+	if out, err := supersede(phone, true, false); err != nil || !strings.HasPrefix(out, "Supersede: replace this node's accepted roster version 8 with version 9 of fleet ") ||
+		!hasField(out, "Version", "8 (accepted) -> 9\n") || !strings.Contains(out, "\nRemoves node phone\n") || accepted(t, phone).Version != 9 {
 		t.Fatal(err, out)
 	}
 
@@ -306,9 +307,11 @@ func TestCoAdminCatchesUpBeforeSigning(t *testing.T) {
 	// signs on top of version 9 again.
 	before = read(t, statePath(a))
 	out, err = supersede(a, true, true)
-	for _, want := range []string{"Supersede: roster version 9 forks from this node's accepted version 8",
-		"Nodes that differ between this node's version 8 and version 9", "Only in this node's version (added here, or removed by the other admin node):\n", "\n    third ", "\n    phone ",
-		"Only in version 9 (removed here, or added by the other admin node):\n    spare ", "Dry run: no changes made."} {
+	for _, want := range []string{"Supersede: replace this node's accepted roster version 8 with version 9 of fleet ",
+		"\nOnly in this node's version 8: node third (added here, or removed by the other admin node)\n",
+		"\nOnly in this node's version 8: node phone (added here, or removed by the other admin node)\n",
+		"\nOnly in version 9: node spare (removed here, or added by the other admin node)\n",
+		"Redo the changes this node made with ssh-keyflow fleet add <dir> or ssh-keyflow fleet remove <node-name-or-id> after accepting.\nOnly state.json changes; no SSH file is written.\nDry run: no changes made.\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("A's supersede lacks %q: %v\n%s", want, err, out)
 		}
@@ -412,11 +415,14 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 6",
 		"is not the version 5 that version 6 descends from", "the fleet forked; rejected", "would lose its changes",
-		"Publish this node's version 6 there with fleet export first", "nothing was changed"} {
+		"would lose its changes; nothing was changed\nNext:\n  1. publish this node's version 6 there first: ssh-keyflow fleet export --out <dir>\n",
+		"\n  2. on the other admin node (nodes on the published version then reject this node's version as a fork): ssh-keyflow fleet accept --supersede <dir>, which lists the changes to redo"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}
 	}
+	assertRefusalSteps(t, err, "publish this node's version 6 there first: ssh-keyflow fleet export --out <dir>",
+		"on the other admin node (nodes on the published version then reject this node's version as a fork): ssh-keyflow fleet accept --supersede <dir>, which lists the changes to redo")
 	unchanged(t, a, before, "a published fork one behind")
 
 	// --offline still skips the fetch.
@@ -461,7 +467,7 @@ func TestCoAdminRefusesToDropAnOlderPublishedFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err = signOn(t, a, fixture.runnerA, dryRun, app.RemoveNode)
-	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked") ||
+	if err != nil || !strings.Contains(out, "warning: the version published at "+url+" is 6, older than this node's accepted version 8, and cannot be checked against the versions this node recorded. If another admin node published it, signing here loses its changes. Publish this node's version there with ssh-keyflow fleet export --out <dir>.\n") ||
 		!strings.Contains(out, "Sign roster version 9") {
 		t.Fatal(err, out)
 	}
@@ -485,13 +491,26 @@ func TestCoAdminRefusesAnOlderPublishedForkTwoBehind(t *testing.T) {
 	_, _, err := signOn(t, a, fixture.runnerA, fixture.online("spare"), app.RemoveNode)
 	for _, want := range []string{"the version published at " + url + " is 5, older than this node's accepted version 7",
 		"is not the version 5 that version 7 descends from", "the fleet forked; rejected",
-		"accept this node's version 7 without a fork error", "Publish it there with fleet export, then redo the other admin node's changes; nothing was changed\n",
-		"Nodes that differ between this node's version 7 and version 5; after publishing, redo the changes the other admin node made with fleet add or fleet remove:\n",
-		"Only in this node's version (added here, or removed by the other admin node):\n", "\n    spare ", "\n    third ", "\n    fourth ",
-		"Only in version 5 (removed here, or added by the other admin node):\n    phone "} {
+		"accept this node's version 7 without a fork error", "because it is two or more ahead; nothing was changed\nNext:\n  1. publish it there: ssh-keyflow fleet export --out <dir>\n" +
+			"  2. then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)\n",
+		// The steps end and the first node's section starts; the sections
+		// follow roster order, which sorts by random node id.
+		"<node-name-or-id>)\n\nOnly in this node's version 7: node "} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("A's signing lacks %q: %v", want, err)
 		}
+	}
+	for _, want := range []string{
+		"\nOnly in this node's version 7: node spare (added here, or removed by the other admin node)\n  Name         spare\n",
+		"\nOnly in this node's version 7: node third (added here, or removed by the other admin node)\n  Name         third\n",
+		"\nOnly in this node's version 7: node fourth (added here, or removed by the other admin node)\n  Name         fourth\n",
+		"\nOnly in version 5: node phone (removed here, or added by the other admin node)\n  Name         phone\n"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("A's signing lacks the section %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "None; no node change is lost.") || strings.Contains(err.Error(), "common login account") {
+		t.Fatal("only nodes differ:", err)
 	}
 	if strings.Contains(err.Error(), "--supersede") {
 		t.Fatal("two behind, --supersede on the other admin node does not apply:", err)

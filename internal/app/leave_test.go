@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,10 @@ func TestFleetLeaveOneNodeAdminMovesTheRootKey(t *testing.T) {
 	private := before.Fleet.RootKey.PrivatePath
 
 	out, err := leave(t, home, false, true, false)
-	if err != nil || !strings.Contains(out, "Leave fleet "+testFleetID) || !strings.Contains(out, "Moves root key file "+private) ||
-		!strings.Contains(out, "Dry run: no changes made.") || !strings.Contains(out, "fleet join") {
+	if err != nil || !strings.Contains(out, "Leave fleet "+testFleetID) || !regexp.MustCompile(`(?m)^  `+regexp.QuoteMeta(private)+` +moved$`).MatchString(out) ||
+		!strings.Contains(out, "\n  Moved files go to "+filepath.Join(filepath.Dir(private), "left-"+testFleetID+"-")) ||
+		!strings.HasSuffix(out, "\n\nAfterwards ssh-keyflow fleet init --login-account <name> creates a new fleet and ssh-keyflow fleet join <host[:port]> joins an existing one.\n"+
+			"No SSH file is written and no other node is contacted.\nDry run: no changes made.\n") {
 		t.Fatal("dry run:", err, out)
 	}
 	unchanged(t, home, beforeBytes, "fleet leave --dry-run")
@@ -142,7 +145,7 @@ func TestFleetLeaveOneNodeAdminMovesTheRootKey(t *testing.T) {
 	initOptions, initOut, _ := fleetOptions(home, fakeRunner{t, "OpenSSH_9.6p1"}, false)
 	initOptions.DryRun = true
 	if err := app.InitFleet(context.Background(), initOptions); err != nil || !strings.Contains(initOut.String(), "Create a new fleet") ||
-		!strings.Contains(initOut.String(), "To join an existing fleet instead, run fleet join") {
+		!strings.Contains(initOut.String(), "To join an existing fleet instead, run ssh-keyflow fleet join") {
 		t.Fatal("fleet init after leave:", err, initOut)
 	}
 	join, _, _ := fleetOptions(home, nil, true)
@@ -164,9 +167,13 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	home := leaveFixture(t, true, true, false, "")
 	before := read(t, statePath(home))
 	for _, dryRun := range []bool{true, false} {
-		if out, err := leave(t, home, true, dryRun, false); err == nil || !strings.Contains(err.Error(), "--abandon-fleet") || !strings.Contains(err.Error(), "nothing was saved") {
-			t.Fatal("multi-node single-root admin was not refused:", err, out)
-		}
+		_, err := leave(t, home, true, dryRun, false)
+		assertRefusal(t, err, "this node is the only one that can sign fleet "+testFleetID+": roster version 4 lists other nodes and no other root is pinned; nothing was saved",
+			"here: ssh-keyflow fleet root add <public-key-file> (or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet)",
+			"then, here: ssh-keyflow fleet export --out <dir>",
+			"then, on another node, with a copy of the directory: ssh-keyflow fleet accept <dir>",
+			"then, on that node: ssh-keyflow fleet root use <private-key-file>",
+			"then, here: ssh-keyflow fleet leave")
 		unchanged(t, home, before, "a refused leave")
 		if leftDirectories(t, home) != nil {
 			t.Fatal("a refused leave moved the root key")
@@ -184,8 +191,8 @@ func TestFleetLeaveAbandonGuard(t *testing.T) {
 	// should drop this node from the roster.
 	home = leaveFixture(t, true, true, true, "")
 	if out, err := leave(t, home, true, false, false); err != nil || strings.Contains(out, "can no longer be signed") ||
-		!strings.Contains(out, "run fleet remove laptop on a node that can still sign the fleet") ||
-		!strings.Contains(out, "Run fleet remove laptop on a node that can still sign the fleet.") {
+		!strings.Contains(out, "run ssh-keyflow fleet remove laptop on a node that can still sign the fleet") ||
+		strings.Count(out, "Leaving does not change the roster: run ssh-keyflow fleet remove laptop on a node that can still sign the fleet so other nodes drop this node.\n") != 2 {
 		t.Fatal("admin with a second root:", err, out)
 	}
 	if load(t, home).Fleet != nil {
@@ -225,7 +232,7 @@ func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
 		t.Helper()
 		options, _, _ := fleetOptions(home, nil, true)
 		if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), want) ||
-			!strings.Contains(err.Error(), "run fleet leave first") {
+			!strings.Contains(err.Error(), "\nNext:\n  1. to start a new fleet, here: ssh-keyflow fleet leave\n  2. then, here: ssh-keyflow fleet init --login-account <name>") {
 			t.Fatal("fleet init:", err)
 		}
 	}
@@ -239,7 +246,7 @@ func TestFleetInitRefusalsNameFleetLeave(t *testing.T) {
 func TestFleetLeaveMemberRemindsTheAdmin(t *testing.T) {
 	home := leaveFixture(t, true, false, false, "")
 	out, err := leave(t, home, true, false, false)
-	if err != nil || !strings.Contains(out, "run fleet remove laptop on the admin node") || strings.Contains(out, "Moves root key") {
+	if err != nil || !strings.Contains(out, "run ssh-keyflow fleet remove laptop on the admin node") || strings.Contains(out, "Moves root key") {
 		t.Fatal(err, out)
 	}
 	if load(t, home).Fleet != nil || fleetEntries(t, home) != nil {
@@ -260,7 +267,7 @@ func TestFleetLeaveRefusesWhileApplyOutputIsPresent(t *testing.T) {
 		files[path] = read(t, path)
 	}
 	for _, dryRun := range []bool{true, false} {
-		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.Contains(err.Error(), "run fleet apply --remove first") {
+		if out, err := leave(t, home, true, dryRun, true); err == nil || !strings.HasSuffix(err.Error(), "; nothing was saved\nNext:\n  1. here: ssh-keyflow fleet apply --remove\n  2. then, here: ssh-keyflow fleet leave") {
 			t.Fatal("leave with applied files:", err, out)
 		}
 		unchanged(t, home, before, "a refused leave")
@@ -294,7 +301,7 @@ func TestFleetLeaveNotesAnUncheckedAdministratorFile(t *testing.T) {
 	if err := app.LeaveFleet(context.Background(), options); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out.String(), "Note: "+filepath.Join(home, "sshd", "administrators_authorized_keys")+" was not checked") ||
+	if !strings.Contains(out.String(), "Notes\n  "+filepath.Join(home, "sshd", "administrators_authorized_keys")+" was not checked") ||
 		!strings.Contains(out.String(), "Left fleet "+testFleetID) || load(t, home).Fleet != nil {
 		t.Fatalf("output=%s", out)
 	}
@@ -368,8 +375,11 @@ func TestFleetLeaveReportsAMissingKeyOutsideTheFleetDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := leave(t, home, true, false, false)
-	if err != nil || !strings.Contains(out, "Root key file "+outside+" is already missing") || strings.Contains(out, outside+" is outside") ||
-		!strings.Contains(out, outside+".pub is outside") {
+	row := func(path, action string) bool {
+		return regexp.MustCompile(`(?m)^  ` + regexp.QuoteMeta(path) + ` +` + regexp.QuoteMeta(action)).MatchString(out)
+	}
+	if err != nil || !row(outside, "already missing; nothing to move") || row(outside, "outside") ||
+		!row(outside+".pub", "outside the fleet directory; not moved") {
 		t.Fatal(err, out)
 	}
 }

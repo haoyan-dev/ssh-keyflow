@@ -43,7 +43,7 @@ ssh-keyflow node update --login-account deploy
 ssh-keyflow node update --login-account ""
 ```
 
-指定 `--roles` 或 `--addresses` 时整体替换列表。去掉角色时，该角色的字段也会去掉。`--sshd-config ""` 恢复为默认的 `sshd_config`，`--port 22` 恢复为默认端口。计划以 `旧 -> 新` 显示每个变化的字段；没有任何变化时不询问即结束。名册不会自动更改；保存后，输出会按本节点的类型提示做法。在管理节点上运行 `fleet sign`，分发新版本（步骤 4，或步骤 6 的 `fleet sync`），并在各节点上运行 `fleet apply`。在其他节点上，按下文“代替步骤 3 和 4：用口令加入”发送更改：在管理节点上运行 `fleet approve`，在本节点上运行 `fleet join <管理节点>`（两个节点都需为 v0.17.0 或更高版本）。或者按步骤 3 把 `node export` 的目录复制到管理节点，运行 `fleet add` 并分发新版本。其他节点在接受新版本并运行 `fleet apply` 后才会看到变化。不在机群中时不提示。
+指定 `--roles` 或 `--addresses` 时整体替换列表。去掉角色时，该角色的字段也会去掉。`--sshd-config ""` 恢复为默认的 `sshd_config`，`--port 22` 恢复为默认端口。计划以 `旧 -> 新` 显示每个变化的字段（密钥分为 `old` 和 `new` 两组，每行一个）；没有任何变化时不询问即结束。名册不会自动更改；保存后，输出会按本节点的类型提示做法。在管理节点上运行 `fleet sign`，分发新版本（步骤 4，或步骤 6 的 `fleet sync`），并在各节点上运行 `fleet apply`。在其他节点上，按下文“代替步骤 3 和 4：用口令加入”发送更改：在管理节点上运行 `fleet approve`，在本节点上运行 `fleet join <管理节点>`（两个节点都需为 v0.17.0 或更高版本）。或者按步骤 3 把 `node export` 的目录复制到管理节点，运行 `fleet add` 并分发新版本。其他节点在接受新版本并运行 `fleet apply` 后才会看到变化。不在机群中时不提示。
 
 ## 2. 在管理节点上创建机群
 
@@ -72,7 +72,7 @@ ssh-keyflow node export --out ./desk-node
 ssh-keyflow fleet add ./desk-node
 ```
 
-请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时，会并列显示新旧值，作为替换处理。
+请将显示的名称、角色和指纹与要加入的机器上的 `node show` 核对后，再输入 `yes`。再次添加同一节点时作为替换处理，计划以 `旧 -> 新` 的形式显示变化的字段（密钥分为 `old` 和 `new` 两组，每行一个）。
 
 ## 4. 分发并接受名册
 
@@ -91,6 +91,8 @@ ssh-keyflow fleet show
 ```
 
 首次接受时会显示根公钥的指纹和机群 ID。请确认它们与管理节点上 `fleet show` 的显示一致，再输入 `yes`。此操作会固定根公钥，此后只接受由已固定的根签名的名册。
+
+`fleet show` 用 `*` 标出本机，并在“SSH aliases on this node (after fleet apply)”一节中列出运行 `fleet apply`（步骤 5）后本机可用的每个 `ssh <名称>` 及其连接目标。只有具有 remote 角色的节点才是连接目标。列表为空时会说明原因。
 
 `roster.json` 要按签名时的字节原样处理。如果经过 Git 的换行转换或用编辑器修改，会因不是规范形式的名册而被拒绝。
 
@@ -112,7 +114,7 @@ ssh-keyflow fleet join 192.0.2.10
 
 - 一个口令只用于一次连接。输错或超时（默认 10 分钟，`--timeout`）后，请重新运行 `fleet approve` 获取新口令。不知道口令的人连接时，这一次尝试就会结束。
 - 口令在终端中输入，从不作为参数传入，因此不会留在 shell 历史中。
-- 在已固定机群的机器上运行 `fleet join` 会更新名册中它自己的条目（v0.17.0 起；在 v0.16.0 及更早版本中它不能加入，请用步骤 3 和 4 更新）。用步骤 1 的 `node update`（或 `node set`）更改角色、地址、登录账户或密钥后，在管理节点上运行 `fleet approve`，在本机运行 `fleet join <管理节点地址>`。管理节点会并列显示新旧值，核对后输入 `yes` 和密码短语。本机在已固定的根之下接受新版本，不要求确认根。然后运行 `fleet apply`（步骤 5）。
+- 在已固定机群的机器上运行 `fleet join` 会更新名册中它自己的条目（v0.17.0 起；在 v0.16.0 及更早版本中它不能加入，请用步骤 3 和 4 更新）。用步骤 1 的 `node update`（或 `node set`）更改角色、地址、登录账户或密钥后，在管理节点上运行 `fleet approve`，在本机运行 `fleet join <管理节点地址>`。管理节点的计划以 `旧 -> 新` 的形式显示变化的字段（密钥分为 `old` 和 `new` 两组，每行一个），核对后输入 `yes` 和密码短语。本机在已固定的根之下接受新版本，不要求确认根。然后运行 `fleet apply`（步骤 5）。
   - 更新需要本机和管理节点都为 v0.17.0 或更高版本。v0.16.0 及更早版本的管理节点无法读取请求并直接结束，不会更改任何内容。首次加入仍可与 v0.16.0 及更早版本的管理节点配合使用。
   - 固定了其他机群的机器会被管理节点拒绝。要转到该机群，请先运行 `fleet leave`（步骤 8）。
   - 管理节点和共同管理节点用 `fleet sign` 而不是 `fleet join` 更新自己的条目。
@@ -380,7 +382,7 @@ ssh-keyflow fleet root use ~/.ssh/ssh-keyflow/fleet/co-admin
 ssh-keyflow fleet publish-url set https://keys.example.net/fleet/
 ```
 
-从该版本起，名册为模式 3 并带有发布 URL；`fleet show` 在 `Publish URL:` 行显示它。此后，每个管理节点都要先用 `fleet export` 把签署的版本放到该位置，再进行下一次签名。各节点的 `fleet sync` 也使用同一个 URL。
+从该版本起，名册为模式 3 并带有发布 URL；`fleet show` 在 Fleet 一节中显示它。此后，每个管理节点都要先用 `fleet export` 把签署的版本放到该位置，再进行下一次签名。各节点的 `fleet sync` 也使用同一个 URL。
 
 ### 通过 Git 发布
 

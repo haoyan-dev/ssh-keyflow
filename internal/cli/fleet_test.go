@@ -258,7 +258,7 @@ func TestFleetApplyWithoutRosterFailsWithoutWriting(test *testing.T) {
 func TestFleetDryRunWithoutNodeStopsBeforeProbing(test *testing.T) {
 	home := test.TempDir()
 	code, _, diagnostics := run(test, home, "fleet", "init", "--login-account", "admin", "--dry-run")
-	if code != 1 || !strings.Contains(diagnostics, "run node set first") {
+	if code != 1 || diagnostics != "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> (or, to accept connections too: ssh-keyflow node set --name <name> --roles client,remote --key <key> --addresses <host>)\n" {
 		test.Fatalf("exit=%d stderr=%s", code, diagnostics)
 	}
 	assertEmptyHome(test, home)
@@ -271,10 +271,37 @@ func TestFleetShowBeforeAnyRoster(test *testing.T) {
 		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
 	}
 	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.Contains(output, "No accepted roster yet") {
+	if code != 0 || !strings.HasPrefix(output, "No accepted roster yet.\nNext:\n  1. to start a fleet, here: ssh-keyflow fleet init --login-account <name>\n  2. or, to join a fleet, on its admin node: ssh-keyflow fleet approve\n  3. then, here: ssh-keyflow fleet join <host[:port]>\n  4. or, with a copy of the admin node's ssh-keyflow fleet export --out <dir>, here: ssh-keyflow fleet accept <dir>\n") {
 		test.Fatalf("exit=%d stdout=%s", code, output)
 	}
 	assertEmptyHome(test, home)
+}
+
+// After an unfinished fleet init, fleet show names only the step to finish it.
+func TestFleetShowAfterAnUnfinishedInit(test *testing.T) {
+	home, _ := acceptedFleet(test)
+	document, err := state.Load(home)
+	if err != nil {
+		test.Fatal(err)
+	}
+	path := filepath.Join(state.Directory(home), "fleet", "root_ed25519")
+	document.Fleet.Accepted = nil
+	document.Fleet.RootKey = &state.RootKey{Fingerprint: document.Fleet.Roots[0].Fingerprint, PublicPath: path + ".pub", PrivatePath: path}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state.Directory(home), "state.json"), encoded, 0600); err != nil {
+		test.Fatal(err)
+	}
+	code, output, diagnostics := run(test, home, "fleet", "show")
+	if code != 0 || output != "No accepted roster yet.\nNext:\n  1. to sign version 1, here: ssh-keyflow fleet init --login-account <name>\n" || !strings.Contains(diagnostics, "fleet init is unfinished") {
+		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
+	}
+	code, output, _ = run(test, home, "fleet", "show", "--json")
+	if code != 0 || output != "{\"fleet\":null}\n" {
+		test.Fatalf("exit=%d stdout=%q", code, output)
+	}
 }
 
 // acceptedFleet writes a state whose accepted roster was signed long ago.
@@ -396,9 +423,19 @@ func TestFleetShowJSONAndAgeWarning(test *testing.T) {
 		shown.Fleet.SHA256 != hex.EncodeToString(digest[:]) || string(shown.Fleet.Roster) != compact.String() {
 		test.Fatalf("unexpected fleet show --json: %s", output)
 	}
-	code, output, _ = run(test, home, "fleet", "show")
-	if code != 0 || !strings.Contains(output, "Roster version: 7, created 2026-01-01T00:00:00Z (") || !strings.Contains(output, " days old)") || !strings.Contains(output, "Admin node: false") || !strings.Contains(output, "laptop node-") {
+	// The JSON document is exactly the roots, digest and roster, byte for byte.
+	if want := `{"fleet":{"roots":[{"fingerprint":"` + shown.Fleet.Roots[0]["fingerprint"] + `"}],"sha256":"` + shown.Fleet.SHA256 + `","roster":` + compact.String() + "}}\n"; output != want {
+		test.Fatalf("fleet show --json changed:\n%s\nwant:\n%s", output, want)
+	}
+	code, output, diagnostics = run(test, home, "fleet", "show")
+	if code != 0 || !strings.HasPrefix(output, "Fleet\n  ID                    fleet-") || !strings.Contains(output, "\n  Version               7\n  Created               2026-01-01T00:00:00Z (") ||
+		!strings.Contains(output, " days old)\n") || !strings.Contains(output, "\n  Admin node            no\n") ||
+		!strings.Contains(output, "\n     laptop  client  (none)     node-abababababababababababababababab\n") ||
+		!strings.Contains(output, "SSH aliases on this node (after fleet apply)\n  None: this machine has no node description") {
 		test.Fatalf("text view: exit=%d stdout=%s", code, output)
+	}
+	if strings.Contains(output, "was signed") || !strings.Contains(diagnostics, "was signed") {
+		test.Fatalf("age warning must stay on stderr: stdout=%s stderr=%s", output, diagnostics)
 	}
 	if !reflect.DeepEqual(before, tree(test, home)) {
 		test.Fatal("fleet show changed files")

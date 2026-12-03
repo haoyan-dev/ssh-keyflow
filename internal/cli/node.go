@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"ssh-keyflow/internal/app"
-	"ssh-keyflow/internal/roster"
 )
 
 func nodeCommand(options Options) *cobra.Command {
@@ -154,37 +153,7 @@ func nodeShowCommand(options Options) *cobra.Command {
 			if asJSON {
 				return asExecutionError(json.NewEncoder(options.Output).Encode(view))
 			}
-			if view.Node == nil {
-				_, err := fmt.Fprintln(options.Output, "No node description yet; run node set.")
-				return asExecutionError(err)
-			}
-			node := view.Node
-			var text strings.Builder
-			fmt.Fprintf(&text, "ID: %s\nName: %s\nRoles: %s\nAdmin node: %t\n", node.ID, node.Name, strings.Join(node.Roles, ","), view.IsAdmin)
-			describe := func(label, line string, host bool) {
-				if key, err := roster.ParsePublicKey(line, host); err == nil {
-					fmt.Fprintf(&text, "%s: %s %s\n", label, key.Type, key.Fingerprint)
-				} else {
-					fmt.Fprintf(&text, "%s: unreadable (%v); compare with --json\n", label, err)
-				}
-			}
-			for _, key := range node.ClientKeys {
-				describe("Client key", key, false)
-			}
-			if len(node.Addresses) > 0 {
-				port := node.Port
-				if port == 0 {
-					port = roster.DefaultPort
-				}
-				fmt.Fprintf(&text, "Addresses: %s\nPort: %d\n", strings.Join(node.Addresses, ", "), port)
-				if node.LoginAccount != "" {
-					fmt.Fprintf(&text, "Login account: %s\n", node.LoginAccount)
-				}
-			}
-			for _, key := range node.HostKeys {
-				describe("Host key", key, true)
-			}
-			_, err = fmt.Fprint(options.Output, text.String())
+			_, err = fmt.Fprint(options.Output, app.DescribeNode(view))
 			return asExecutionError(err)
 		},
 	}

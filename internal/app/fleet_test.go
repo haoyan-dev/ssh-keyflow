@@ -147,7 +147,7 @@ func TestFleetInitSignAndShow(t *testing.T) {
 	if err := app.InitFleet(context.Background(), options); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Dry run: no changes made.") || !strings.Contains(out.String(), "ssh-keygen: ") || !strings.Contains(out.String(), "OpenSSH") {
+	if !strings.Contains(out.String(), "Dry run: no changes made.") || !hasField(out.String(), "ssh-keygen", "") || !strings.Contains(out.String(), "OpenSSH") {
 		t.Fatal("dry run output:", out)
 	}
 	if !bytes.Equal(read(t, statePath(home)), before) || fleetEntries(t, home) != nil {
@@ -191,7 +191,7 @@ func TestFleetInitSignAndShow(t *testing.T) {
 
 	options, out, _ = fleetOptions(home, runner, true)
 	if err := app.InitFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "already accepted") ||
-		!strings.Contains(err.Error(), "run fleet leave first") {
+		!strings.Contains(err.Error(), "fleet init runs once\nNext:\n  1. to start a new fleet, here: ssh-keyflow fleet leave\n  2. then, here: ssh-keyflow fleet init --login-account <name>") {
 		t.Fatal("second init:", err)
 	}
 
@@ -263,9 +263,10 @@ func TestFleetInitResumesAfterFailedSignature(t *testing.T) {
 	// The admin node finishes init; it never accepts a roster in its place.
 	accept, _, _ := fleetOptions(home, runner, true)
 	accept.Dir, accept.MaxAge, accept.Confirm = rosterDir(t, newSigner(t), testRoster(t, 1, now()), fleet.Roots[0].PublicKey+"\n"), 30*24*time.Hour, noPrompt(t)
-	if err := app.AcceptFleet(context.Background(), accept); err == nil || !strings.Contains(err.Error(), "fleet init is unfinished on this admin node") ||
-		!bytes.Equal(read(t, statePath(home)), before) {
-		t.Fatal("fleet accept before version 1 on the admin node:", err)
+	if err := app.AcceptFleet(context.Background(), accept); !bytes.Equal(read(t, statePath(home)), before) {
+		t.Fatal("fleet accept before version 1 on the admin node changed state:", err)
+	} else {
+		assertRefusal(t, err, "fleet init is unfinished", "to sign version 1, here: ssh-keyflow fleet init --login-account <name>")
 	}
 	options, _, _ = fleetOptions(home, runner, true)
 	if err := app.InitFleet(context.Background(), options); err == nil || !bytes.Equal(read(t, statePath(home)), before) {
@@ -297,7 +298,7 @@ func TestFleetRefusalsChangeNothing(t *testing.T) {
 		account string
 		want    string
 	}{
-		"no node":         {prepare: func(*testing.T, string) {}, want: "run node set first"},
+		"no node":         {prepare: func(*testing.T, string) {}, want: "no node description\nNext:\n  1. here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
 		"invalid account": {account: "a b", want: "--login-account"},
 		"existing root file": {want: "never reused or replaced", prepare: func(t *testing.T, home string) {
 			adminNode(t, home)
@@ -342,7 +343,7 @@ func TestFleetSignNeedsAnAdminFleet(t *testing.T) {
 	home := tempHome(t)
 	adminNode(t, home)
 	options, _, _ := fleetOptions(home, fakeRunner{t: t, version: "OpenSSH_9.5p2"}, true)
-	if err := app.SignFleet(context.Background(), options); err == nil || !strings.Contains(err.Error(), "run fleet init") {
+	if err := app.SignFleet(context.Background(), options); err == nil || err.Error() != "no fleet\nNext:\n  1. here: ssh-keyflow fleet init --login-account <name>" {
 		t.Fatal(err)
 	}
 }

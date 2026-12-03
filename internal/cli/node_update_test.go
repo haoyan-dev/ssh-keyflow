@@ -50,8 +50,8 @@ func TestNodeUpdateUsageErrorsAndMissingDescription(test *testing.T) {
 		{[]string{"node", "update", "--port", "0"}, 2, "--port"},
 		{[]string{"node", "update", "--roles", "client", "--roles", "remote"}, 2, "once"},
 		{[]string{"node", "update", "extra", "--name", "desk"}, 2, "unknown"},
-		{[]string{"node", "update", "--name", "desk"}, 1, "node set"},
-		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 1, "node set"},
+		{[]string{"node", "update", "--name", "desk"}, 1, "here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
+		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 1, "here: ssh-keyflow node set --name <name> --roles client --key <key> ("},
 	}
 	for _, example := range cases {
 		test.Run(strings.Join(example.arguments, " "), func(test *testing.T) {
@@ -81,7 +81,7 @@ func TestNodeUpdateOnAStoredNodeWithoutTerminal(test *testing.T) {
 		{[]string{"node", "update", "--roles", "client", "--addresses", "desk.lan"}, 2, "", "remote role"},
 		{[]string{"node", "update", "--name", "desk", "--dry-run"}, 0, "The node description is unchanged; nothing to save.\nDry run: no changes made.\n", ""},
 		{[]string{"node", "update", "--name", "desk", "--key", "known"}, 0, "The node description is unchanged; nothing to save.\n", ""},
-		{[]string{"node", "update", "--name", "laptop", "--dry-run"}, 0, "Name: desk -> laptop", ""},
+		{[]string{"node", "update", "--name", "laptop", "--dry-run"}, 0, "desk -> laptop\n", ""},
 	}
 	for _, example := range cases {
 		test.Run(strings.Join(example.arguments, " "), func(test *testing.T) {

@@ -21,6 +21,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Minimum OpenSSH for fleet signing (roster-format 5).
@@ -246,7 +247,7 @@ func createFile(path string, data []byte, mode os.FileMode) error {
 func rosterNode(document state.State, common string) (roster.Node, error) {
 	node := document.Node
 	if node == nil {
-		return roster.Node{}, fmt.Errorf("no node description; run node set first")
+		return roster.Node{}, errNoNode
 	}
 	entry := roster.Node{ID: node.ID, Name: node.Name, Roles: node.Roles, LoginAccount: node.LoginAccount,
 		Addresses: node.Addresses, Port: node.Port, HostKeys: node.HostKeys}
@@ -262,33 +263,6 @@ func rosterNode(document state.State, common string) (roster.Node, error) {
 	}
 	slices.Sort(entry.ClientKeys)
 	return entry, nil
-}
-
-func describeRosterNode(text *strings.Builder, prefix string, node roster.Node) {
-	fmt.Fprintf(text, "%s%s %s, roles %s\n", prefix, node.Name, node.ID, strings.Join(node.Roles, ","))
-	if node.LoginAccount != "" {
-		fmt.Fprintf(text, "%s  Login account: %s\n", prefix, node.LoginAccount)
-	}
-	if len(node.Addresses) > 0 {
-		port := node.Port
-		if port == 0 {
-			port = roster.DefaultPort
-		}
-		fmt.Fprintf(text, "%s  Addresses: %s, port %d\n", prefix, strings.Join(node.Addresses, ", "), port)
-	}
-	for _, list := range []struct {
-		label string
-		keys  []string
-		host  bool
-	}{{"Client key", node.ClientKeys, false}, {"Host key", node.HostKeys, true}} {
-		for _, line := range list.keys {
-			if key, err := roster.ParsePublicKey(line, list.host); err == nil {
-				fmt.Fprintf(text, "%s  %s: %s %s\n", prefix, list.label, key.Type, key.Fingerprint)
-			} else {
-				fmt.Fprintf(text, "%s  %s: unreadable (%v); compare with --json\n", prefix, list.label, err)
-			}
-		}
-	}
 }
 
 // ownSigningRoot is the pinned root of this node's signing key (root_key).
@@ -375,7 +349,7 @@ func sign(ctx context.Context, options FleetOptions, k keygen, store *state.Lock
 	if err := store.Save(*document); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(options.Output, "Signed and accepted roster version %d (%d nodes, SHA-256 %s).\n", next.Version, len(next.Nodes), fleet.Accepted.SHA256)
+	_, err = fmt.Fprintf(options.Output, "Signed and accepted roster version %d (%s, SHA-256 %s).\n", next.Version, counted(len(next.Nodes), "node"), fleet.Accepted.SHA256)
 	return err
 }
 
@@ -494,7 +468,7 @@ type initPlan struct {
 
 func (options FleetOptions) planInit(ctx context.Context, document state.State) (initPlan, error) {
 	if document.Node == nil {
-		return initPlan{}, fmt.Errorf("no node description; run node set first")
+		return initPlan{}, errNoNode
 	}
 	plan := initPlan{}
 	switch fleet := document.Fleet; {
@@ -510,9 +484,11 @@ func (options FleetOptions) planInit(ctx context.Context, document state.State) 
 		}
 		plan.private, plan.public = private, public
 	case fleet.Accepted != nil:
-		return initPlan{}, fmt.Errorf("this node already accepted fleet %s; fleet init runs once; to start a new fleet, run fleet leave first", fleet.ID)
+		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already accepted fleet %s; fleet init runs once", fleet.ID),
+			newFleetSteps...)
 	case fleet.RootKey == nil:
-		return initPlan{}, fmt.Errorf("this node already pins fleet %s without its root key; fleet init runs on the admin node only; to start a new fleet, run fleet leave first", fleet.ID)
+		return initPlan{}, textout.Refuse(fmt.Sprintf("this node already pins fleet %s without its root key; fleet init runs on the admin node only", fleet.ID),
+			newFleetSteps...)
 	default:
 		if err := checkRootKey(*fleet); err != nil {
 			return initPlan{}, err
@@ -557,22 +533,28 @@ func (plan initPlan) apply(ctx context.Context, options FleetOptions, store *sta
 }
 
 func (plan initPlan) describe(output io.Writer) error {
-	var text strings.Builder
+	text := planText{}
+	root := []textout.Field{{Label: "Private key", Value: plan.private + " (+ .pub)"}}
 	if plan.resume {
-		fmt.Fprintf(&text, "Finish fleet init: sign roster version 1 of fleet %s with the existing root key %s\n", plan.version1.FleetID, plan.rootFingerprint)
+		text.summary = fmt.Sprintf("Finish fleet init: sign roster version 1 of fleet %s with the existing root key %s", plan.version1.FleetID, plan.rootFingerprint)
+		root = append([]textout.Field{{Label: "Fingerprint", Value: plan.rootFingerprint}}, root...)
 	} else {
-		fmt.Fprintf(&text, "Create a new fleet: a fleet root key and roster version 1 (new fleet id)\n")
-		fmt.Fprintf(&text, "To join an existing fleet instead, run fleet join with that fleet's admin node.\n")
-		fmt.Fprintf(&text, "Root key: %s (+ .pub); state keeps only its path and fingerprint\n", plan.private)
+		text.summary = "Create a new fleet: a fleet root key and roster version 1 (new fleet id)"
+		root = append(root, textout.Field{Label: "State keeps", Value: "only its path and fingerprint"})
+		text.closing = append(text.closing, "To join an existing fleet instead, run ssh-keyflow fleet join <host[:port]> with that fleet's admin node.",
+			"Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.")
 	}
-	fmt.Fprintf(&text, "ssh-keygen: %s\nCommon login account: %s\nRoster version 1 holds this node:\n", plan.keygen, plan.version1.LoginAccount)
-	describeRosterNode(&text, "  ", plan.version1.Nodes[0])
-	if !plan.resume {
-		text.WriteString("Enter a passphrase in native ssh-keygen; an empty passphrase is refused. ssh-keygen then asks for it again to sign.\n")
+	text.sections = []textout.Section{
+		{Title: "Fleet root key", Lines: textout.Fields(root...)},
+		{Title: "Roster version 1", Lines: textout.Fields(
+			textout.Field{Label: "Common login account", Value: plan.version1.LoginAccount},
+			textout.Field{Label: "Nodes", Value: "1 (this node)"},
+			textout.Field{Label: "ssh-keygen", Value: plan.keygen.String()},
+		)},
+		nodeSection("This node", plan.version1.Nodes[0], plan.version1.LoginAccount),
 	}
-	text.WriteString("No SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, "No SSH file is written.")
+	return text.write(output)
 }
 
 // CheckLoginAccount checks `fleet init --login-account`; failure is a usage error.
@@ -662,16 +644,24 @@ type signPlan struct {
 	added bool
 }
 
+const noRootKeyReason = "this node has no fleet root key; only the admin node signs"
+
+// newFleetSteps start a new fleet on a node that is in another one.
+var newFleetSteps = []string{
+	"to start a new fleet, here: ssh-keyflow fleet leave",
+	"then, here: " + fleetInitCommand,
+}
+
 // adminRoster is the accepted roster of an admin node that can sign the next one.
 func adminRoster(document state.State) (roster.Roster, error) {
 	fleet := document.Fleet
 	switch {
 	case fleet == nil:
-		return roster.Roster{}, fmt.Errorf("no fleet; run fleet init on the admin node")
+		return roster.Roster{}, textout.Refuse("no fleet", "here: "+fleetInitCommand)
 	case fleet.RootKey == nil:
-		return roster.Roster{}, fmt.Errorf("this node has no fleet root key; only the admin node signs")
+		return roster.Roster{}, textout.Refuse(noRootKeyReason, "on the admin node: rerun the same command")
 	case fleet.Accepted == nil:
-		return roster.Roster{}, fmt.Errorf("fleet init is unfinished; rerun fleet init --login-account <name> to sign version 1")
+		return roster.Roster{}, errUnfinishedInit
 	}
 	if err := checkRootKey(*fleet); err != nil {
 		return roster.Roster{}, err
@@ -726,6 +716,10 @@ func (options FleetOptions) planNext(ctx context.Context, current roster.Roster,
 }
 
 func (options FleetOptions) planSign(ctx context.Context, document state.State) (signPlan, error) {
+	// fleet sign on the admin node would sign that node's entry, not this one's.
+	if fleet := document.Fleet; fleet != nil && fleet.RootKey == nil {
+		return signPlan{}, textout.Refuse(noRootKeyReason, ownEntrySteps(fleet, "")...)
+	}
 	current, err := adminRoster(document)
 	if err != nil {
 		return signPlan{}, err
@@ -744,27 +738,30 @@ func (plan signPlan) subject() string {
 	return "this node"
 }
 
-func (plan signPlan) describe(output io.Writer) error {
-	var text strings.Builder
-	fmt.Fprintf(&text, "Sign roster version %d of fleet %s (%d nodes)\nssh-keygen: %s\n", plan.next.Version, plan.next.FleetID, len(plan.next.Nodes), plan.keygen)
+func (plan signPlan) text() planText {
+	text := planText{summary: fmt.Sprintf("Sign roster version %d of fleet %s (%s)", plan.next.Version, plan.next.FleetID, counted(len(plan.next.Nodes), "node"))}
 	switch {
 	case plan.previous == nil:
-		fmt.Fprintf(&text, "Adds %s:\n", plan.subject())
-		describeRosterNode(&text, "  ", plan.node)
+		text.sections = append(text.sections, nodeSection("Adds "+plan.subject(), plan.node, plan.next.LoginAccount))
 	case reflect.DeepEqual(*plan.previous, plan.node):
-		fmt.Fprintf(&text, "The entry of %s is unchanged; signing refreshes created_at.\n", plan.subject())
+		text.sections = append(text.sections, nodeSection("Entry of "+plan.subject()+" (unchanged)", plan.node, plan.next.LoginAccount))
+		text.closing = append(text.closing, "The entry is unchanged; signing refreshes created_at.")
 	default:
-		fmt.Fprintf(&text, "Replaces the entry of %s:\n", plan.subject())
-		describeRosterNode(&text, "  was: ", *plan.previous)
-		describeRosterNode(&text, "  now: ", plan.node)
+		text.sections = append(text.sections, replacedNodeSection("Replaces the entry of "+plan.subject(), *plan.previous, plan.node, plan.next.LoginAccount, plan.next.LoginAccount))
 	}
+	text.sections = append(text.sections, signingSection(plan.keygen))
 	if plan.added {
-		fmt.Fprintf(&text, "Compare the name, roles and fingerprints with node show on %s before typing yes.\n", plan.node.Name)
+		text.closing = append(text.closing, fmt.Sprintf("Compare the name, roles and fingerprints with ssh-keyflow node show on %s before typing yes.", plan.node.Name))
 	}
-	text.WriteString(publishNote(plan.next))
-	text.WriteString("No SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, publishNote(plan.next), "No SSH file is written.")
+	return text
+}
+
+func (plan signPlan) describe(output io.Writer) error { return plan.text().write(output) }
+
+// signingSection names the ssh-keygen that signs.
+func signingSection(k keygen) textout.Section {
+	return textout.Section{Title: "Signing", Lines: textout.Fields(textout.Field{Label: "ssh-keygen", Value: k.String()})}
 }
 
 func (plan signPlan) label() string {
@@ -798,6 +795,8 @@ func SignFleet(ctx context.Context, options FleetOptions) error {
 // (roster-format 4); Fleet is nil before any roster is accepted.
 type FleetView struct {
 	Fleet *FleetRecord `json:"fleet"`
+	// UnfinishedInit is set, without a Fleet, after an unfinished fleet init.
+	UnfinishedInit bool `json:"-"`
 }
 
 type FleetRecord struct {
@@ -808,6 +807,8 @@ type FleetRecord struct {
 	Parsed roster.Roster `json:"-"`
 	// IsAdmin reports whether this node holds the fleet root key.
 	IsAdmin bool `json:"-"`
+	// Self is this machine's node id, empty without a node description.
+	Self string `json:"-"`
 }
 
 type FleetRoot struct {
@@ -833,10 +834,10 @@ func ShowFleet(home string, maxAge time.Duration, now time.Time) (FleetView, []s
 		return FleetView{}, warnings, nil
 	}
 	if fleet.Accepted == nil {
-		if fleet.RootKey != nil {
-			warnings = append(warnings, fmt.Sprintf("fleet init is unfinished: root key %s is pinned but no roster is signed; rerun fleet init --login-account <name>", fleet.RootKey.Fingerprint))
+		if unfinishedInit(fleet) {
+			warnings = append(warnings, fmt.Sprintf("fleet init is unfinished: root key %s is pinned but no roster is signed; rerun ssh-keyflow fleet init --login-account <name>", fleet.RootKey.Fingerprint))
 		}
-		return FleetView{}, warnings, nil
+		return FleetView{UnfinishedInit: unfinishedInit(fleet)}, warnings, nil
 	}
 	parsed, err := roster.Parse([]byte(fleet.Accepted.Roster))
 	if err != nil {
@@ -846,31 +847,11 @@ func ShowFleet(home string, maxAge time.Duration, now time.Time) (FleetView, []s
 	for _, root := range fleet.Roots {
 		record.Roots = append(record.Roots, FleetRoot{Fingerprint: root.Fingerprint})
 	}
+	if document.Node != nil {
+		record.Self = document.Node.ID
+	}
 	if warning := roster.AgeWarning(parsed, maxAge, now); warning != "" {
 		warnings = append(warnings, warning)
 	}
 	return FleetView{Fleet: record}, warnings, nil
-}
-
-// DescribeRoster is the text view of `fleet show`, with the roster's age at now.
-func DescribeRoster(record FleetRecord, now time.Time) string {
-	var text strings.Builder
-	parsed := record.Parsed
-	fmt.Fprintf(&text, "Fleet: %s\n", parsed.FleetID)
-	for _, root := range record.Roots {
-		fmt.Fprintf(&text, "Root key: %s\n", root.Fingerprint)
-	}
-	age := "age unknown"
-	if created, err := time.Parse(roster.TimeLayout, parsed.CreatedAt); err == nil {
-		age = fmt.Sprintf("%d days old", int(now.Sub(created).Hours()/24))
-	}
-	fmt.Fprintf(&text, "Admin node: %t\nRoster version: %d, created %s (%s)\nSHA-256: %s\nCommon login account: %s\nNodes: %d\n",
-		record.IsAdmin, parsed.Version, parsed.CreatedAt, age, record.SHA256, parsed.LoginAccount, len(parsed.Nodes))
-	if parsed.Chained() {
-		fmt.Fprintf(&text, "Publish URL: %s\n", parsed.PublishURL)
-	}
-	for _, node := range parsed.Nodes {
-		describeRosterNode(&text, "  ", node)
-	}
-	return text.String()
 }

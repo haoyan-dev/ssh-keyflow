@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"ssh-keyflow/internal/app"
+	"ssh-keyflow/internal/textout"
 )
 
 // defaultMaxAge is --max-age in days (roster-format 3, decision B).
@@ -216,10 +217,11 @@ const (
 func fleetChange(options Options, request *app.FleetOptions, need terminalNeed, run func(*cobra.Command, app.FleetOptions) error) func(*cobra.Command, []string) error {
 	return func(command *cobra.Command, _ []string) error {
 		if !request.DryRun && need == signingTerminal && !terminal(options.Input) {
-			return executionError{fmt.Errorf("this operation requires a real terminal for explicit confirmation and the passphrase; --dry-run needs none")}
+			return executionError{textout.Refuse("this operation requires a real terminal for explicit confirmation and the passphrase",
+				rerunOrDryRun)}
 		}
 		if need == sessionTerminal && !terminal(options.Input) {
-			return executionError{fmt.Errorf("this operation requires a real terminal for the one-time code and explicit confirmation")}
+			return executionError{textout.Refuse("this operation requires a real terminal for the one-time code and explicit confirmation", rerunInTerminal)}
 		}
 		home, err := userHome(options)
 		if err != nil {
@@ -293,7 +295,11 @@ func fleetShowCommand(options Options) *cobra.Command {
 			return asExecutionError(json.NewEncoder(options.Output).Encode(view))
 		}
 		if view.Fleet == nil {
-			_, err := fmt.Fprintln(options.Output, "No accepted roster yet; run fleet init on the admin node.")
+			text := app.NoRosterText
+			if view.UnfinishedInit {
+				text = app.UnfinishedInitText
+			}
+			_, err := fmt.Fprint(options.Output, text)
 			return asExecutionError(err)
 		}
 		_, err = fmt.Fprint(options.Output, app.DescribeRoster(*view.Fleet, now))

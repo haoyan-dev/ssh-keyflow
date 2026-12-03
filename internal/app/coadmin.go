@@ -10,6 +10,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // Co-admin nodes (ADR 0010): when the accepted roster has a publish_url,
@@ -65,7 +66,13 @@ func runSigningChange(ctx context.Context, options FleetOptions, plan func(state
 	}
 	workspace, err := fetchExport(ctx, options.Client, base)
 	if err != nil {
-		return fmt.Errorf("%w; cannot check %s for a version another admin node signed. Publish this node's version there with fleet export, or rerun with --offline to sign without checking; nothing was changed", err, publishURL)
+		return &textout.Refusal{
+			Reason: fmt.Sprintf("%v; cannot check %s for a version another admin node signed; nothing was changed", err, publishURL),
+			Steps: []string{
+				"publish this node's version there: ssh-keyflow fleet export --out <dir> (or, to sign without checking, rerun the same command with --offline, such as ssh-keyflow fleet sign --offline)",
+			},
+			Err: err,
+		}
 	}
 	defer os.RemoveAll(workspace)
 	return runFleetChange(options, func(document state.State) (fleetChange, error) {
@@ -81,7 +88,7 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 		return nil, err
 	}
 	if current != publishURL {
-		return nil, fmt.Errorf("the accepted roster changed while fetching %s; run the command again; nothing was changed", publishURL)
+		return nil, textout.Refuse(fmt.Sprintf("the accepted roster changed while fetching %s; nothing was changed", publishURL), "here: rerun the same command")
 	}
 	fetched, err := options.withoutTrustChanges().verifyRoster(ctx, document, workspace)
 	if err != nil {
@@ -105,8 +112,8 @@ func (options FleetOptions) catchUp(ctx context.Context, document state.State, p
 				return nil, err
 			}
 			if !fleet.IsAdmin() {
-				return nil, fmt.Errorf("roster version %d published at %s retires this node's signing key; run fleet sync %s to accept it; nothing was changed",
-					fetched.received.Version, publishURL, publishURL)
+				return nil, textout.Refuse(fmt.Sprintf("roster version %d published at %s retires this node's signing key; nothing was changed", fetched.received.Version, publishURL),
+					"to accept it: ssh-keyflow fleet sync "+publishURL)
 			}
 			document.Fleet = &fleet
 			change.fetched = &fetched
@@ -139,31 +146,63 @@ func checkOlderPublished(home string, published roster.Roster, digest string, ac
 	older := fmt.Sprintf("version published at %s is %d, older than this node's accepted version %d", publishURL, version, accepted.Version)
 	ancestor, ok := state.AncestorDigest(home, accepted, version)
 	if !ok {
-		return fmt.Sprintf("warning: the %s, and cannot be checked against the versions this node recorded. If another admin node published it, signing here loses its changes. Publish this node's version there with fleet export.\n", older), nil
+		return fmt.Sprintf("warning: the %s, and cannot be checked against the versions this node recorded. If another admin node published it, signing here loses its changes. Publish this node's version there with ssh-keyflow fleet export --out <dir>.\n", older), nil
 	}
 	if digest == ancestor {
-		return fmt.Sprintf("The %s; publish this node's version there with fleet export.\n", older), nil
+		return fmt.Sprintf("The %s; publish this node's version there with ssh-keyflow fleet export --out <dir>.\n", older), nil
 	}
 	fork := fmt.Sprintf("the %s, but it is not the version %d that version %d descends from (SHA-256 %s): the fleet forked; rejected. Another admin node published it from another version, and signing on top of this node's version would lose its changes.",
 		older, version, accepted.Version, ancestor)
 	if version == accepted.Version-1 {
-		return "", fmt.Errorf("%s Publish this node's version %d there with fleet export first: nodes on the published version then reject it as a fork, and fleet accept --supersede on the other admin node lists the changes to redo; nothing was changed",
-			fork, accepted.Version)
+		return "", textout.Refuse(strings.TrimSuffix(fork, ".")+"; nothing was changed",
+			fmt.Sprintf("publish this node's version %d there first: ssh-keyflow fleet export --out <dir>", accepted.Version),
+			"on the other admin node (nodes on the published version then reject this node's version as a fork): ssh-keyflow fleet accept --supersede <dir>, which lists the changes to redo")
 	}
 	mine, err := roster.Parse([]byte(accepted.Roster))
 	if err != nil {
 		return "", fmt.Errorf("accepted roster: %w; nothing was changed", err)
 	}
-	var text strings.Builder
-	describeLost(&text, mine, published, "after publishing, redo the changes the other admin node made with fleet add or fleet remove")
-	return "", fmt.Errorf("%s Nodes on the published version accept this node's version %d without a fork error, because it is two or more ahead. Publish it there with fleet export, then redo the other admin node's changes; nothing was changed\n%s",
-		fork, accepted.Version, strings.TrimSuffix(text.String(), "\n"))
+	return "", lostChangesRefusal(fmt.Sprintf("%s Nodes on the published version accept this node's version %d without a fork error, because it is two or more ahead; nothing was changed", fork, accepted.Version),
+		mine, published)
 }
 
-// forkError adds to a fork rejection where to get the published files.
+// lostChangesRefusal refuses signing on top of this node's version mine
+// while another admin node's version published, two or more behind, has
+// changes it would lose. The sections list what differs: the nodes, the
+// common login account or both; node differences also add a step to redo
+// them. With neither, the section says that no
+// node change is lost.
+func lostChangesRefusal(reason string, mine, published roster.Roster) error {
+	steps := []string{"publish it there: ssh-keyflow fleet export --out <dir>"}
+	differences := nodeDifferences(mine, published)
+	if len(differences) > 0 {
+		steps = append(steps, "then redo the other admin node's changes listed below: ssh-keyflow fleet add <dir> (or ssh-keyflow fleet remove <node-name-or-id>)")
+	}
+	if mine.LoginAccount != published.LoginAccount {
+		differences = append(differences, textout.Section{Title: "Common login account",
+			Lines: textout.Fields(
+				textout.Field{Label: fmt.Sprintf("This node's version %d", mine.Version), Value: mine.LoginAccount},
+				textout.Field{Label: fmt.Sprintf("Published version %d", published.Version), Value: published.LoginAccount})})
+	}
+	if len(differences) == 0 {
+		differences = lostSections(mine, published)
+	}
+	return &textout.Refusal{
+		Reason: reason,
+		Steps:  steps,
+		Detail: "\n" + strings.TrimSuffix(textout.Sections(differences...), "\n"),
+	}
+}
+
+// forkError adds to a fork rejection where to get the published files, as
+// the first of its steps.
 func forkError(err error, publishURL string) error {
-	return fmt.Errorf("the roster published at %s: %w (another admin node signed from another version; download %s, %s and %s from there into <dir> first); nothing was changed",
-		publishURL, err, rosterFile, signatureFile, rootFile)
+	reason, steps := textout.Steps(err)
+	return &textout.Refusal{
+		Reason: fmt.Sprintf("the roster published at %s: %s (another admin node signed from another version); nothing was changed", publishURL, reason),
+		Steps:  append([]string{fmt.Sprintf("here: download %s, %s and %s from there into <dir>", rosterFile, signatureFile, rootFile)}, steps...),
+		Err:    err,
+	}
 }
 
 // caughtUp is a signing change planned after the fetch before signing; with
@@ -175,16 +214,28 @@ type caughtUp struct {
 	notice     string
 }
 
+// textPlan is a signing change whose plan a catch-up extends.
+type textPlan interface {
+	text() planText
+}
+
+// describe prints the signing plan with the catch-up sections, or the
+// notice about the published version, after its summary.
 func (change caughtUp) describe(output io.Writer) error {
-	var text strings.Builder
-	text.WriteString(change.notice)
+	inner, ok := change.fleetChange.(textPlan)
+	if !ok {
+		return fmt.Errorf("internal error: %T has no plan text", change.fleetChange)
+	}
+	text := inner.text()
+	var sections []textout.Section
+	if change.notice != "" {
+		sections = append(sections, textout.Section{Title: "Published version", Lines: []string{strings.TrimSuffix(change.notice, "\n")}})
+	}
 	if change.fetched != nil {
-		change.fetched.describeCatchUp(&text, change.publishURL)
+		sections = append(sections, change.fetched.catchUpSections(change.publishURL)...)
 	}
-	if _, err := io.WriteString(output, text.String()); err != nil {
-		return err
-	}
-	return change.fleetChange.describe(output)
+	text.sections = append(sections, text.sections...)
+	return text.write(output)
 }
 
 func (change caughtUp) apply(ctx context.Context, options FleetOptions, store *state.LockedStore, document *state.State) error {
@@ -201,5 +252,5 @@ func publishNote(next roster.Roster) string {
 	if !next.Chained() {
 		return ""
 	}
-	return fmt.Sprintf("After signing, publish this version at %s with fleet export before any admin node signs again.\n", next.PublishURL)
+	return fmt.Sprintf("After signing, publish this version at %s with ssh-keyflow fleet export --out <dir> before any admin node signs again.", next.PublishURL)
 }

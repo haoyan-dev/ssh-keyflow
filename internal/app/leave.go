@@ -13,6 +13,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // rename moves a root key file out of fleet/; tests replace it to fail a move.
@@ -58,38 +59,53 @@ func (plan leavePlan) describe(output io.Writer) error {
 		_, err := fmt.Fprintln(output, "This node pins no fleet; nothing to leave.")
 		return err
 	}
-	var text strings.Builder
-	fmt.Fprintf(&text, "Leave fleet %s: remove it from this node's state", plan.fleetID)
+	text := planText{summary: fmt.Sprintf("Leave fleet %s: remove it from this node's state", plan.fleetID)}
+	keyFiles := len(plan.moves) + len(plan.kept) + len(plan.missing)
+	removed := []string{"Pinned roots"}
 	if plan.version > 0 {
-		fmt.Fprintf(&text, " (pinned roots, accepted roster version %d", plan.version)
-	} else {
-		text.WriteString(" (pinned roots")
+		removed = append(removed, fmt.Sprintf("Accepted roster version %d", plan.version))
 	}
-	if len(plan.moves)+len(plan.kept)+len(plan.missing) > 0 {
-		text.WriteString(", root key")
+	if keyFiles > 0 {
+		removed = append(removed, "Root key")
 	}
-	text.WriteString(")\nKeys, the node description and key creations are kept.\n")
-	for _, move := range plan.moves {
-		fmt.Fprintf(&text, "Moves root key file %s to %s; it is never deleted.\n", move.from, plan.keyDir)
+	text.sections = []textout.Section{
+		{Title: "Removed from state", Lines: removed},
+		{Title: "Kept", Lines: []string{"Keys, the node description and key creations"}},
 	}
-	for _, path := range plan.missing {
-		fmt.Fprintf(&text, "Root key file %s is already missing; nothing to move.\n", path)
+	if keyFiles > 0 {
+		var rows [][]string
+		for _, move := range plan.moves {
+			rows = append(rows, []string{move.from, "moved"})
+		}
+		for _, path := range plan.missing {
+			rows = append(rows, []string{path, "already missing; nothing to move"})
+		}
+		for _, path := range plan.kept {
+			rows = append(rows, []string{path, "outside the fleet directory; not moved: secure or delete it yourself"})
+		}
+		lines := textout.Table([]string{"File", "Action"}, rows...)
+		if plan.keyDir != "" {
+			lines = append(lines, "", "Moved files go to "+plan.keyDir+"; they are never deleted.")
+		}
+		text.sections = append(text.sections, textout.Section{Title: "Root key files", Lines: lines})
 	}
-	for _, path := range plan.kept {
-		fmt.Fprintf(&text, "Root key file %s is outside the fleet directory and is not moved; secure or delete it yourself.\n", path)
+	if len(plan.notes) > 0 {
+		text.sections = append(text.sections, textout.Section{Title: "Notes", Lines: plan.notes})
 	}
 	if plan.abandoned {
-		fmt.Fprintf(&text, "--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.\n", plan.fleetID)
+		text.closing = append(text.closing, fmt.Sprintf("--abandon-fleet: this node is the only one that can sign fleet %s; after leaving, the fleet can no longer be signed and its other nodes keep their last roster.", plan.fleetID))
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Leaving does not change the roster: run fleet remove %s on %s so other nodes drop this node.\n", plan.member, plan.signer)
+		text.closing = append(text.closing, plan.memberNote())
 	}
-	for _, note := range plan.notes {
-		text.WriteString("Note: " + note + "\n")
-	}
-	text.WriteString("Afterwards fleet init creates a new fleet and fleet join joins an existing one. No SSH file is written and no other node is contacted.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text.closing = append(text.closing, "Afterwards ssh-keyflow fleet init --login-account <name> creates a new fleet and ssh-keyflow fleet join <host[:port]> joins an existing one.",
+		"No SSH file is written and no other node is contacted.")
+	return text.write(output)
+}
+
+// memberNote says which node should drop this one from the roster.
+func (plan leavePlan) memberNote() string {
+	return fmt.Sprintf("Leaving does not change the roster: run ssh-keyflow fleet remove %s on %s so other nodes drop this node.", plan.member, plan.signer)
 }
 
 // within reports whether path is inside directory.
@@ -119,14 +135,16 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 	remove.Remove, remove.OverwriteEdited, remove.MaxAge = true, false, 0
 	applied, err := remove.planApply(document)
 	if err != nil {
-		return leavePlan{}, fmt.Errorf("fleet apply --remove cannot plan the removal of this node's fleet entries: %w; nothing was saved", err)
+		return leavePlan{}, textout.Wrapf("fleet apply --remove cannot plan the removal of this node's fleet entries: %w; nothing was saved", err)
 	}
 	if !applied.settled() {
 		paths := make([]string, 0, len(applied.files))
 		for _, change := range applied.files {
 			paths = append(paths, change.Before.Path)
 		}
-		return leavePlan{}, fmt.Errorf("fleet apply output is still in %s; run fleet apply --remove first, then fleet leave; nothing was saved", strings.Join(paths, ", "))
+		return leavePlan{}, textout.Refuse(fmt.Sprintf("fleet apply output is still in %s; nothing was saved", strings.Join(paths, ", ")),
+			"here: ssh-keyflow fleet apply --remove",
+			"then, here: ssh-keyflow fleet leave")
 	}
 	plan.notes = applied.notes
 
@@ -140,8 +158,12 @@ func (options FleetOptions) planLeave(document state.State) (leavePlan, error) {
 		otherRoot := slices.ContainsFunc(fleet.Roots, func(root state.Root) bool { return root.Fingerprint != key.Fingerprint })
 		if others && !otherRoot {
 			if !options.AbandonFleet {
-				return leavePlan{}, fmt.Errorf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; "+
-					"add a root with fleet root add and run fleet root use on another node first, or rerun with --abandon-fleet; nothing was saved", fleet.ID, current.Version)
+				return leavePlan{}, textout.Refuse(fmt.Sprintf("this node is the only one that can sign fleet %s: roster version %d lists other nodes and no other root is pinned; nothing was saved", fleet.ID, current.Version),
+					"here: ssh-keyflow fleet root add <public-key-file> (or, to leave anyway: ssh-keyflow fleet leave --abandon-fleet)",
+					"then, here: ssh-keyflow fleet export --out <dir>",
+					"then, on another node, with a copy of the directory: ssh-keyflow fleet accept <dir>",
+					"then, on that node: ssh-keyflow fleet root use <private-key-file>",
+					"then, here: ssh-keyflow fleet leave")
 			}
 			plan.abandoned = true
 		}
@@ -229,18 +251,18 @@ func (plan leavePlan) apply(_ context.Context, options FleetOptions, store *stat
 		}
 		return fmt.Errorf("%w; the root key files were moved back and nothing was saved", err)
 	}
-	var text strings.Builder
-	fmt.Fprintf(&text, "Left fleet %s.\n", plan.fleetID)
+	// Guidance without steps is one escaped line.
+	text := textout.Guidance(fmt.Sprintf("Left fleet %s.", plan.fleetID))
 	if plan.keyDir != "" {
-		fmt.Fprintf(&text, "Root key files moved to %s.\n", plan.keyDir)
+		text += textout.Guidance(fmt.Sprintf("Root key files moved to %s.", plan.keyDir))
 	}
 	for _, path := range plan.kept {
-		fmt.Fprintf(&text, "Root key file %s was not moved; secure or delete it yourself.\n", path)
+		text += textout.Guidance(fmt.Sprintf("Root key file %s was not moved; secure or delete it yourself.", path))
 	}
 	if plan.member != "" {
-		fmt.Fprintf(&text, "Run fleet remove %s on %s.\n", plan.member, plan.signer)
+		text += textout.Guidance(plan.memberNote())
 	}
-	_, err := io.WriteString(options.Output, text.String())
+	_, err := io.WriteString(options.Output, text)
 	return err
 }
 

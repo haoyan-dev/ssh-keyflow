@@ -300,8 +300,8 @@ func TestCreationProtectsFilesAppearingDuringConfirmation(t *testing.T) {
 		o.Confirm = func(string) (bool, error) {
 			text := o.Output.(*bytes.Buffer).String()
 			for _, line := range strings.Split(text, "\n") {
-				if strings.HasPrefix(line, "Public: ") {
-					write(t, strings.TrimPrefix(line, "Public: "), "occupied")
+				if field := strings.TrimSpace(line); strings.HasPrefix(field, "Public ") {
+					write(t, strings.TrimSpace(strings.TrimPrefix(field, "Public ")), "occupied")
 				}
 			}
 			return true, nil

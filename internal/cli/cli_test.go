@@ -147,9 +147,46 @@ func TestCopyableOutputWorksRedirectedAndPreservesFiles(test *testing.T) {
 			test.Fatalf("saved list %v: exit=%d stdout=%s stderr=%s", arguments, code, output, diagnostics)
 		}
 	}
+	key, err := json.Marshal(loadState(test, home).Keys[0])
+	if err != nil {
+		test.Fatal(err)
+	}
+	// keys list --json is exactly the key records and the creations, byte for byte.
+	if code, output, _ := run(test, home, "keys", "list", "--json"); code != 0 || output != `{"creations":[],"keys":[`+string(key)+"]}\n" {
+		test.Fatalf("keys list --json changed: %s", output)
+	}
+	publicPath := filepath.Join(home, ".ssh", "known.pub")
+	keys := loadState(test, home).Keys
+	want := "Key pairs\n  ID         NAME   FINGERPRINT" + strings.Repeat(" ", len(keys[0].Fingerprint)-len("FINGERPRINT")) + "  PUBLIC PATH\n" +
+		"  key-known  known  " + keys[0].Fingerprint + "  " + publicPath + "\n"
+	if code, output, _ := run(test, home, "keys", "list"); code != 0 || output != want {
+		test.Fatalf("keys list:\n%s\nwant:\n%s", output, want)
+	}
 	if after := tree(test, home); !reflect.DeepEqual(before, after) {
 		test.Fatalf("read-only commands changed files: before=%v after=%v", before, after)
 	}
+}
+
+func TestKeysListEmptyText(test *testing.T) {
+	home := test.TempDir()
+	code, output, diagnostics := run(test, home, "keys", "list")
+	if code != 0 || output != "Key pairs\n  (none)\n" || diagnostics != "" {
+		test.Fatalf("exit=%d stdout=%q stderr=%s", code, output, diagnostics)
+	}
+	assertEmptyHome(test, home)
+}
+
+func loadState(test *testing.T, home string) state.State {
+	test.Helper()
+	data, err := os.ReadFile(filepath.Join(state.Directory(home), "state.json"))
+	if err != nil {
+		test.Fatal(err)
+	}
+	var document state.State
+	if err := json.Unmarshal(data, &document); err != nil {
+		test.Fatal(err)
+	}
+	return document
 }
 
 func TestReviewDiagnosticDoesNotCorruptJSON(test *testing.T) {

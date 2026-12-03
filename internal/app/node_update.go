@@ -10,6 +10,7 @@ import (
 
 	"ssh-keyflow/internal/roster"
 	"ssh-keyflow/internal/state"
+	"ssh-keyflow/internal/textout"
 )
 
 // NodeUpdate holds the fields given to `node update`; a nil field was not
@@ -74,7 +75,7 @@ func (update NodeUpdate) request(stored state.Node) (NodeRequest, error) {
 	if !slices.Contains(request.Roles, roster.RoleClient) {
 		request.Key = ""
 	}
-	if !slices.Contains(request.Roles, roster.RoleRemote) {
+	if !hasRemote(request.Roles) {
 		if update.Addresses != nil || update.Port != nil || update.LoginAccount != nil || update.SSHDConfig != nil {
 			// Validate misses an empty value, which is still a given flag.
 			return request, invalid("--addresses, --port, --login-account and --sshd-config need the remote role")
@@ -115,7 +116,7 @@ type NodeUpdateOptions struct {
 	RequireTerminal func() error
 }
 
-var errNoNode = errors.New("no node description; run node set first")
+var errNoNode = textout.Refuse("no node description", noNodeStep)
 
 // updatePlan merges the update into the stored node and plans the result.
 // It reports whether the result equals the stored node.
@@ -147,36 +148,23 @@ func sameNode(a, b state.Node) bool {
 		slices.Equal(a.HostKeys, b.HostKeys) && a.SSHDConfig == b.SSHDConfig
 }
 
-// describeUpdate prints each changed field as old -> new.
+// describeUpdate prints the description with each changed field as
+// old -> new and each unchanged field once.
 func (plan nodePlan) describeUpdate(output io.Writer, document state.State) error {
 	previous := *document.Node
-	var text strings.Builder
-	fmt.Fprintf(&text, "Update this machine's node description %s (%q)\n", previous.ID, previous.Name)
-	before, after := nodeFields(document, previous), nodeFields(document, plan.node)
-	for index, field := range after {
-		if field[1] != before[index][1] {
-			fmt.Fprintf(&text, "%s: %s -> %s\n", field[0], before[index][1], field[1])
-		}
-	}
-	for _, path := range plan.skipped {
-		fmt.Fprintf(&text, "Not found, skipped: %s\n", path)
-	}
-	text.WriteString("Only state.json changes; no SSH file is written.\n")
-	_, err := io.WriteString(output, text.String())
-	return err
+	text := planText{summary: fmt.Sprintf("Update this machine's node description %s (%q)", previous.ID, previous.Name)}
+	listed := listedFields{}.with(previous.Roles, previous.ClientKeyIDs, previous.HostKeys).with(plan.node.Roles, plan.node.ClientKeyIDs, plan.node.HostKeys)
+	lines := changedFields(nodeFields(document, previous, listed), nodeFields(document, plan.node, listed))
+	text.sections = append([]textout.Section{{Title: "Node", Lines: lines}}, plan.hostKeySections()...)
+	text.closing = []string{"Only state.json changes; no SSH file is written."}
+	return text.write(output)
 }
 
-// nodeFields lists a node's fields as label and shown value, in plan order.
-// Host keys are shown by fingerprint.
-func nodeFields(document state.State, node state.Node) [][2]string {
-	const none = "(none)"
-	list := func(items []string) string {
-		if len(items) == 0 {
-			return none
-		}
-		return strings.Join(items, ", ")
-	}
-	keys := []string{}
+// nodeFields lists a node's fields in plan order, the role-specific ones as
+// listed says. Host keys are shown by fingerprint, and an unset login
+// account as the accepted roster's common account.
+func nodeFields(document state.State, node state.Node, listed listedFields) []planField {
+	var keys []string
 	for _, id := range node.ClientKeyIDs {
 		shown := id
 		for _, key := range document.Keys {
@@ -186,24 +174,24 @@ func nodeFields(document state.State, node state.Node) [][2]string {
 		}
 		keys = append(keys, shown)
 	}
-	hostKeys := []string{}
-	for _, line := range node.HostKeys {
-		if key, err := roster.ParsePublicKey(line, true); err == nil {
-			hostKeys = append(hostKeys, key.Type+" "+key.Fingerprint)
-		} else {
-			hostKeys = append(hostKeys, "unreadable")
+	fields := []planField{{label: "Name", values: []string{node.Name}}, {label: "Roles", values: []string{strings.Join(node.Roles, ",")}}}
+	if listed.clientKeys {
+		fields = append(fields, planField{label: "Client keys", values: keys, list: true})
+	}
+	if listed.remote {
+		var port, account, config []string
+		if hasRemote(node.Roles) {
+			port = []string{fmt.Sprint(effectivePort(node.Port))}
+			account = []string{accountValue(node.LoginAccount, commonAccount(document))}
+			config = []string{node.SSHDConfig}
 		}
+		fields = append(fields, planField{label: "Addresses", values: addressValues(node.Addresses)}, planField{label: "Port", values: port},
+			planField{label: "Login account", values: account}, planField{label: "sshd config", values: config})
 	}
-	port, account, config := none, none, none
-	if slices.Contains(node.Roles, roster.RoleRemote) {
-		port, account = remoteShown(node)
-		config = node.SSHDConfig
+	if listed.hostKeys {
+		fields = append(fields, planField{label: "Host keys", values: keyFingerprints(node.HostKeys, true), list: true})
 	}
-	return [][2]string{
-		{"Name", node.Name}, {"Roles", strings.Join(node.Roles, ",")}, {"Client key", list(keys)},
-		{"Addresses", list(node.Addresses)}, {"Port", port}, {"Login account", account},
-		{"sshd config", config}, {"Host keys", list(hostKeys)},
-	}
+	return fields
 }
 
 const unchangedNode = "The node description is unchanged; nothing to save.\n"
@@ -214,13 +202,23 @@ func rosterReminder(fleet *state.Fleet) string {
 	switch {
 	case fleet == nil:
 		return ""
+	case unfinishedInit(fleet):
+		return textout.Guidance("No roster is signed yet.", finishInitStep)
 	case fleet.IsAdmin():
-		return "The roster is not changed. Run fleet sign, then distribute the new roster " +
-			"(fleet export and fleet accept, or fleet sync) and run fleet apply on the nodes.\n"
+		return textout.Guidance("The roster is not changed.",
+			"here: ssh-keyflow fleet sign",
+			"here: ssh-keyflow fleet export --out <dir>",
+			"on the nodes: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
+			"on the nodes: ssh-keyflow fleet apply")
 	default:
-		return "The roster is not changed. Run fleet approve on the admin node and fleet join <admin> here " +
-			"(both nodes need v0.17.0 or later), or run node export here, copy the directory to the admin node, " +
-			"run fleet add there and distribute the new roster. Other nodes see the change after accepting it and running fleet apply.\n"
+		return textout.Guidance("The roster is not changed. Other nodes see the change after accepting the new roster and running fleet apply. With fleet join, both nodes need v0.17.0 or later.",
+			"on the admin node: ssh-keyflow fleet approve",
+			"then, here: ssh-keyflow fleet join <host[:port]>",
+			"or, without fleet approve, here: ssh-keyflow node export --out <dir>",
+			"then, on the admin node, with a copy of the directory: ssh-keyflow fleet add <dir>",
+			"then, either way, on the admin node: ssh-keyflow fleet export --out <dir>",
+			"then, on the nodes without the new version: ssh-keyflow fleet accept <dir> (or ssh-keyflow fleet sync <url>)",
+			"then, on every node: ssh-keyflow fleet apply")
 	}
 }
 

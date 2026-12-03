@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"ssh-keyflow/internal/roster"
+	"ssh-keyflow/internal/textout"
 )
 
 // HostKey is one host public key and the file it came from.
@@ -74,7 +75,10 @@ func ReadHostKeys(config, dir string, required bool) (keys []HostKey, skipped []
 		}
 	}
 	if len(keys) == 0 {
-		return nil, skipped, fmt.Errorf("no sshd host public key found (looked for %s); is sshd installed? pass --sshd-config if it uses another file", strings.Join(skipped, ", "))
+		return nil, skipped, textout.Refuse(fmt.Sprintf("no sshd host public key found (looked for %s)", strings.Join(skipped, ", ")),
+			"if sshd has no host keys, here: install and start sshd",
+			"then, here: rerun the same command",
+			"or, if sshd uses another config file, here: rerun the same command with --sshd-config <file>")
 	}
 	if len(keys) > roster.MaxKeys {
 		return nil, nil, fmt.Errorf("sshd has %d host keys; at most %d are supported", len(keys), roster.MaxKeys)

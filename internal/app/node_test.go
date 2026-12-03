@@ -38,7 +38,7 @@ func TestNodeSetDryRunNeverInitializesStorage(t *testing.T) {
 	config, dir := sshdFixture(t, home)
 	out, err := setNode(t, home, app.NodeRequest{Name: "vps", Roles: []string{"remote"}, Addresses: []string{"vps.example"},
 		Port: 22, SSHDConfig: config, SSHDir: dir, DryRun: true}, false)
-	if err != nil || !strings.Contains(out, "Dry run: no changes made.") || !strings.Contains(out, "Port: 22") || !strings.Contains(out, "Host key: ssh-ed25519 SHA256:") {
+	if err != nil || !strings.Contains(out, "Dry run: no changes made.") || !hasField(out, "Port", "22\n") || !hasField(out, "Host keys", "ssh-ed25519 SHA256:") {
 		t.Fatal(out, err)
 	}
 	if _, err := os.Stat(state.Directory(home)); !os.IsNotExist(err) {
@@ -112,7 +112,7 @@ func TestRemoveRefusesTheNodeClientKey(t *testing.T) {
 	if _, err := setNode(t, home, app.NodeRequest{Name: "laptop", Roles: []string{"client"}, Key: key.ID}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(t, home, app.Request{Operation: "remove", Key: key.ID}); err == nil || !strings.Contains(err.Error(), "node set") {
+	if _, err := run(t, home, app.Request{Operation: "remove", Key: key.ID}); err == nil || !strings.Contains(err.Error(), "ssh-keyflow node update --key <key>") {
 		t.Fatal("removing the node's client key was allowed", err)
 	}
 	if len(load(t, home).Keys) != 1 {

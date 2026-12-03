@@ -76,7 +76,7 @@ func TestFleetSyncAcceptsANewerVersionWithoutAPrompt(t *testing.T) {
 	if err := app.SyncFleet(context.Background(), options); err != nil {
 		t.Fatal(err, out)
 	}
-	for _, want := range []string{"Changes since accepted version 5:", "Accepted roster version 6", "Run fleet apply to write the roster"} {
+	for _, want := range []string{"5 (accepted) -> 6\n", "Accepted roster version 6", "Run fleet apply to write the roster"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("output lacks %q:\n%s", want, out)
 		}
