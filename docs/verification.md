@@ -4075,3 +4075,72 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
   - The binaries carry go1.26.0 build metadata; local checks used Go 1.26.2.
   - This audit changes records only. It needs no new version and does not
     move the immutable tag.
+
+## 2026-12-03: v0.18.0 release preparation
+
+- Proposed version: **v0.18.0**. The previous highest published stable release
+  is **v0.17.1** (tag `v0.17.1`,
+  `6974bff59bb438751ba6ea53965ad8bd1ff23839`, Latest). Remote branches, tags
+  and the release list were refreshed first; v0.18.0 was unreserved locally
+  and remotely.
+- Version rationale: since v0.17.1 the release contains the readable text
+  output (PR #85), the `node update` key fix (PR #86) and documentation (PRs
+  #82, #83 and #84 and this preparation).
+  - The text layout changes. Since v0.17.0 the contract allows this in a
+    MINOR release that says so in its notes, so it is compatible.
+  - The fix makes `node update` keep every saved client key, as the contract
+    says fields not given are kept. An update that would keep an unusable key
+    now exits 1 and saves nothing; v0.17.1 could drop that key instead.
+  - `--json` output, other exit codes, the state schema (v4), the roster
+    format, dependencies, scripts, installers and workflows do not change
+    (`git diff v0.17.1 b79b8bc` is empty for `go.mod`, `go.sum`, `scripts`,
+    `install.sh`, `install.ps1`, `.github` and `THIRD_PARTY_NOTICES.txt`).
+  - Migration: none. Downgrading needs no state restore.
+
+  In 0.x development a compatible feature increments MINOR. This is not a
+  1.0.0 readiness decision.
+- Full tested source: `b79b8bc8a0b6993b325d3848bc086c083353285d`, the head of
+  PR #86 (`fix/node-update-keep-client-keys`, from `main` at `274cb31`).
+  - The checks ran on a clean worktree of that commit (`git status` empty
+    before and after). The preparation commits on `docs/release-v0.18.0`
+    change only this record and `.scratch/release-v0.18.0`.
+  - The notes are tracked in
+    [.scratch/release-v0.18.0/release-notes.md](../.scratch/release-v0.18.0/release-notes.md),
+    the path the release workflow publishes for a stable tag.
+- Environment: Windows 11 Pro amd64, Go 1.26.2, cgo off, Python 3.12.10,
+  OpenSSH_10.2p1 (OpenSSL 3.5.5).
+- Fresh local checks on the tested source all passed:
+  - `go test -count=1 ./...` (508 tests and subtests passed in 9 packages,
+    counted from `go test -json`; 2 skipped on Windows:
+    `sshfiles.TestAdminsOnlySecurity` and
+    `app.TestFleetApplyNoBreakGlassAndAdminFile`), `go vet ./...`, and
+    `go vet` with `GOOS` linux, darwin and windows and `GOARCH` amd64 and
+    arm64; `gofmt -l` on the committed files was empty;
+  - `scripts/test_portable.py` (5), `scripts/test_release.py` (33),
+    `scripts/test_audit_release.py` (24), `scripts/test_installers.py` (50),
+    `scripts/test_installer_profiles.py` (30), `scripts/test_docs.py` (26)
+    and `scripts/check_docs.py` (56 pages, 13 page sets, 26 complete
+    translations, 0 stale, 0 Japanese fallbacks);
+  - `scripts/package_release.py --version v0.0.0-check`, which built six
+    archives plus `SHA256SUMS` into a temporary directory that was then
+    deleted; nothing was published.
+
+  Scripts that import sibling scripts ran with `python -s -E`, the others
+  with `python -I`.
+- Required CI: the `main` push run `47004321870` on `274cb31` passed. PR
+  #86's run `47038350488` on the tested source was still running when this
+  record was written; it must pass before merging, and so must the run on
+  this preparation.
+- Separate standards and spec reviews of PR #85 (`c4326b2`) and PR #86
+  (`b79b8bc`) ended with no open findings except the follow-ups listed in
+  PR #85.
+- Limits:
+  - No real terminal, two separate machines or real `fleet sync` download.
+  - No native local runs on macOS, Linux or arm64. CI runs the tests on
+    three OSes; the release workflow's smoke jobs run the published archives
+    natively.
+  - Published-asset checks follow publication in a separate audit PR.
+- After this preparation merges, refresh `main` and compare its candidate with
+  the tested source. Rerun the documentation checks and require passing
+  candidate CI. Record the exact candidate and the comparison in the annotated
+  tag (created with `--cleanup=verbatim`), the published notes and the audit.
