@@ -4182,10 +4182,10 @@ push・main統合・タグ付け・公開はこの依頼の範囲に含めない
     `--cleanup=verbatim` and its object is identical locally and remotely.
   - Latest-channel safeguard: `scripts/publish_release.py` makes only a
     stable, numerically newer version latest, and `scripts/test_release.py`
-    tests this. Both passed CI on the candidate and are unchanged since
-    v0.17.1. Before tagging, the lines of the script about latest were
-    listed and the workflow was read; the publishing code and its tests were
-    read again after publication.
+    tests this. The tests passed in CI on the candidate, and both files are
+    unchanged since v0.17.1. Before tagging, the lines of the script about
+    latest were listed and the workflow was read. The spec review of this
+    audit read the publishing code and its tests after publication.
 - Annotated tag object `1c44faa48b496cea2786ebc73a1d95b51c4309ca` peels to the candidate `a9f91309a726ddf2e9b2a34fc12a28c85699782b`.
 - [Release workflow 47046625703](https://github.com/haoyan-dev/ssh-keyflow/actions/runs/47046625703) built `a9f91309a726ddf2e9b2a34fc12a28c85699782b`, the tagged commit.
 - [v0.18.0](https://github.com/haoyan-dev/ssh-keyflow/releases/tag/v0.18.0) is published, stable, not a draft; `releases/latest` returns `v0.18.0`.
