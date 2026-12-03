@@ -475,8 +475,9 @@ def record_section(audit):
                      f'`{version_output}`; `keys list --json`, `node show --json` and '
                      '`fleet show --json` reported empty state and exited 0; the home stayed empty.')
     lines += [
-        '- TODO(maintainer): source-hosted installer verification against its `main` commit.',
-        '- TODO(maintainer): standards and spec reviews of this audit.',
+        '- TODO(maintainer): source-hosted installer verification against its `main` commit, or why it was '
+        'skipped and the release last checked.',
+        '- TODO(maintainer): review of this record.',
         '- Limits: TODO(maintainer).',
         '',
     ]
