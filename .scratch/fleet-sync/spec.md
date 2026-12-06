@@ -1,6 +1,6 @@
 # Fleet sync, phase 1: signed roster offline
 
-Status: ready-for-human
+Status: done
 Decision: ADR 0008 (`docs/adr/0008-signed-fleet-roster.md`, accepted 2026-11-28); design
 in `design.md`.
 Base: `origin/main` 1938fa9 (v0.11.0).

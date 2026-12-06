@@ -1,6 +1,6 @@
 # 04 — Verify full-page redesign
 
-Status: ready-for-human
+Status: done
 Blocked by: none (01, 02, 03 completed)
 Spec: ../spec.md AC01–AC09
 

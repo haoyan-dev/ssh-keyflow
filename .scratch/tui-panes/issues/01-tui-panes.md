@@ -1,8 +1,8 @@
-Status: ready-for-human
+Status: done
 
 # 08: TUI color, spacing, and panes
 
-Specification: [.scratch/tui-panes/spec.md](../.scratch/tui-panes/spec.md)
+Specification: [.scratch/tui-panes/spec.md](../../../.scratch/tui-panes/spec.md)
 
 Blocked by: none
 

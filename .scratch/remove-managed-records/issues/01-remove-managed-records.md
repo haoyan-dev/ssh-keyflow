@@ -1,8 +1,8 @@
-Status: ready-for-human
+Status: done
 
 # 07: Remove managed keys, destinations, and associations
 
-Specification: [.scratch/remove-managed-records/spec.md](../.scratch/remove-managed-records/spec.md)
+Specification: [.scratch/remove-managed-records/spec.md](../../../.scratch/remove-managed-records/spec.md)
 
 Blocked by: none
 
@@ -23,7 +23,7 @@ cancellation, failure paths, identity reuse, and existing behavior.
 - Verification: Go tests and vet, 5 portable tests, 50 installer tests,
   30 installer-profile tests, six-target packaging, archive/checksum validation,
   and Windows amd64 version/help smoke checks passed. See
-  [verification record](../docs/verification.md#2026-11-09-managed-keydestination-removal-and-dissociation)
+  [verification record](../../../docs/verification.md#2026-11-09-managed-keydestination-removal-and-dissociation)
   for environment, source SHA, and verification limits.
 - Ready for human review. Changes are local; no push, merge, or release.
 - 2026-11-10: User authorized PR integration and a new publication. Prepared

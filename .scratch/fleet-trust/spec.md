@@ -1,5 +1,7 @@
 # Fleet sync phase 5: removal and root keys
 
+Status: done
+
 ADR 0008 phase 5: "失効の操作、鍵の更新、予備ルート鍵、署名付きのインストーラー用
 チェックサム". Branch `feat/fleet-trust`, stacked on `feat/fleet-sync` (#53).
 Installer signing (ticket 04) is deferred.

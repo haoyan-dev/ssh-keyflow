@@ -1,6 +1,6 @@
 # 05 — File export, acceptance and verification
 
-Status: ready-for-human
+Status: done
 Blocked by: 04
 
 Criteria 4, 7 and 8. Export the signed roster and a node's public description as

@@ -31,8 +31,8 @@ go run ./cmd/ssh-keyflow --help
 
 1. 阅读 [AGENTS.md](AGENTS.md)（英语），确认工作树和分支。从最新的 `origin/main` 创建 `<type>/<short-kebab-case-description>` 形式的工作分支。外部贡献者可以从 fork 上的分支提交 PR。
 2. 进行调研，并编写规格和工单。在设计或调查代码前，请先查阅[术语表](docs/zh-CN/reference/glossary.md)和[相关 ADR](docs/adr/README.md)（日语）。
-3. 实现变更，并在同一 PR 中更新所需的文档。文档的放置位置和各文档负责的信息请参阅[文档维护](docs/zh-CN/maintaining/documentation.md)。
-4. 运行受影响的检查，分别评审对规范的符合性和对规格的符合性，并确认评审意见已解决。仅修改 `.scratch/` 和 `docs/verification.md` 的纯记录 PR 由一人一次评审两方面。
+3. 实现变更，并在同一 PR 中更新所需的文档。文档的放置位置和各文档负责的信息请参阅[文档维护](docs/zh-CN/maintaining/documentation.md)，代码规范请参阅[编码规范](docs/agents/coding-standards.md)（英语）。
+4. 运行受影响的检查，按照 [AGENTS.md](AGENTS.md#workflow)（英语），由未编写该变更的评审者分别评审对规范的符合性和对规格的符合性，并确认评审意见已解决。
 5. 在 PR 中记录问题、变更内容、已验证的完整提交 SHA、运行环境、结果和未验证范围。请按照 PR 模板的各项填写。通过必需的 CI 和评审后再合并。
 
 ## 验证
@@ -55,7 +55,7 @@ python scripts/test_installers.py -v
 python scripts/test_installer_profiles.py -v
 ```
 
-仅修改文档时，进行链接检查并确认步骤和命令。修改 README、指南等需要翻译的页面时，请在同一 PR 中同时更新[英文版和中文版](docs/zh-CN/maintaining/documentation.md#各语言的文件布局)，或明确标注为待更新。修改实现、依赖、打包或安装程序时，请运行相应测试；如果打包输入发生变化，还需执行[发布指南](docs/zh-CN/maintaining/releases.md)中的 6 个目标构建。无论变更类型如何，都必须通过 CI 的必需检查。CI（Verify）在每次推送到 PR 时运行一次，推送到 `main` 时也会运行，包含作业 `docs`、`test`（ubuntu、macos、windows）和 `crossbuild`。对于以 `main` 为目标的纯记录 PR，`test` 和 `crossbuild` 不执行其步骤而直接成功。同一 PR 的新推送会取消旧的运行。
+仅修改文档时，进行链接检查并确认步骤和命令。修改 README、指南等需要翻译的页面时，请在同一 PR 中同时更新[英文版和中文版](docs/zh-CN/maintaining/documentation.md#各语言的文件布局)，或明确标注为待更新。修改实现、依赖、打包或安装程序时，请运行相应测试；如果打包输入发生变化，还需执行[发布指南](docs/zh-CN/maintaining/releases.md)中的 6 个目标构建。无论变更类型如何，都必须通过 CI 的必需检查。CI 的运行方式请参阅[发布指南](docs/zh-CN/maintaining/releases.md#开发与发布契约)。
 
 需要长期参考的验证结果记录在 [docs/verification.md](docs/verification.md)（日语）中，包括目标 SHA、环境、结果和局限。请分别区分交叉构建、实机运行和实际 SSH 连接确认。
 

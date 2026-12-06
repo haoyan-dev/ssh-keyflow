@@ -1,5 +1,7 @@
 # Remove keys, destinations, and associations
 
+Status: done
+
 Objective: let users remove managed keys and destinations, and disconnect an
 existing key–destination association through both CLI and TUI.
 

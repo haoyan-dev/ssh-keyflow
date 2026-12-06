@@ -1,6 +1,6 @@
 # 01: One-line installers for Portable releases
 
-Status: ready-for-human
+Status: done
 Blocked by: None
 Resolution: completed
 

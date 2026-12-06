@@ -1,6 +1,6 @@
 # 03 — Guide steps and pinned / public-only snippets
 
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 Add the print and pin steps for unpinned destinations, the pinning lines for

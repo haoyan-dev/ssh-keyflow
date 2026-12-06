@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 04 タグ付けの承認と検証方針を簡潔にする

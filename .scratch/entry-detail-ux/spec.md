@@ -1,6 +1,6 @@
 # Entry detail redesign
 
-Status: ready-for-human
+Status: done
 Review: [review.md](review.md)
 
 ## Objective and scope

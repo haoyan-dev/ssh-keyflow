@@ -1,5 +1,7 @@
 # TUI color, spacing, and panes
 
+Status: done
+
 Objective: make SSH KeyFlow's terminal interface easier to scan and operate.
 Scope: presentation, viewport sizing, form focus/caret placement, and list paging.
 

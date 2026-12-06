@@ -1,6 +1,6 @@
 # 01: TUI・CLI共通処理とライブラリ導入
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: None
 

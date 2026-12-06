@@ -1,6 +1,6 @@
 # 02: 鍵生成・接続先追加・手動登録案内・中断後の再開
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: 01
 

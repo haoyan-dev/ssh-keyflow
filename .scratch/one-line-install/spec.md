@@ -1,5 +1,7 @@
 # One-line installation
 
+Status: done
+
 ## Objective and scope
 
 Provide the terminal installation experience requested on 2026-11-07, using

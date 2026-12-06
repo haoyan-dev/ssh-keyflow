@@ -1,6 +1,6 @@
 # 03 — State schema v4 and node identity
 
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 Criteria 5 and 6. Add the node record (id, name, roles, login account override,

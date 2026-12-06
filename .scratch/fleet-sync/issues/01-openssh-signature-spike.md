@@ -1,6 +1,6 @@
 # 01 — Spike `ssh-keygen -Y` signing across platforms
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 Criterion 1. Research only: throwaway scripts, no product code. Check

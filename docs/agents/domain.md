@@ -1,8 +1,7 @@
 # Domain docs
 
-単一コンテキストとして、ルートの GLOSSARY.md と docs/adr/ を使う。
+Single context: the root `GLOSSARY.md` and the ADRs in `docs/adr/`.
 
-設計・コード調査前に、存在する用語集と関連する ADR を読む。
-未作成の場合はそのまま進め、用語や判断が確定した時点で作成する。
-ドメイン用語は用語集の定義に合わせる。
-既存 ADR と矛盾する提案は、矛盾を明示して再検討する。
+- Before design work or code investigation, read the glossary and the ADRs related to the area.
+- Use the glossary's terms in specs, tickets, code names and replies. When a new term or decision settles, add it to the glossary or a new ADR in the same PR.
+- A proposal that contradicts an existing ADR says so and either revises the ADR or drops the proposal.

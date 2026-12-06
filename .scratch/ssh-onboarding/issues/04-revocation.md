@@ -1,6 +1,6 @@
 # 04: 別認証確認・公開鍵登録解除・ローカル鍵削除
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 
 ## What to build

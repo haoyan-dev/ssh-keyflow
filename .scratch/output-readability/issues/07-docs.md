@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 03, 04, 05, 06
 
 # 07: guides and release-note entry

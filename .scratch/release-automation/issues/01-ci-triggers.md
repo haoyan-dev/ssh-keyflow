@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 01: One CI run per PR push, cancel superseded runs, go vet

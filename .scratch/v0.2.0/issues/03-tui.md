@@ -1,6 +1,6 @@
 # 03: Bubble Teaによる一覧中心のTUI
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: 01, 02
 

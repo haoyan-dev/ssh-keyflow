@@ -1,6 +1,6 @@
 # Whole-TUI concept selection
 
-Status: ready-for-human
+Status: done
 Date: 2026-11-08
 Decision: user selected A — Grouped panels on 2026-11-08.
 

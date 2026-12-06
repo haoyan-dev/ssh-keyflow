@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 # 06: keys list

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 # 03: Audit v0.13.0 and integrate the evidence

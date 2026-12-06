@@ -1,5 +1,7 @@
 # Platform-specific terminal snippets
 
+Status: done
+
 ## Objective
 
 The guide must provide scripts users can copy directly into the corresponding

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 03
 
 # 04: Fork detection and fleet accept --supersede

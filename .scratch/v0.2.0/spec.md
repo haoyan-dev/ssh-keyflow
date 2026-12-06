@@ -1,6 +1,6 @@
 # v0.2.0: TUI・CLIとPortable配布
 
-Status: ready-for-human
+Status: done
 Released: v0.2.0（`3e71b0e`、PR #1）
 Resolution: completed
 

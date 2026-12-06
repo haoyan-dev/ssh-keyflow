@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 04
 
 # 05: Contract and ja/en/zh-CN docs

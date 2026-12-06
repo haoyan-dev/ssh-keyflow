@@ -1,6 +1,6 @@
 # TUI UX redesign specification
 
-Status: ready-for-human
+Status: done
 
 The [design direction](design.md#discussion-decisions) was accepted on 2026-11-07 after the interaction walkthrough. All six implementation tickets are implemented, integrated, verified and ready-for-human; their acceptance criteria are checked. Current evidence is in [coverage-06.md](coverage-06.md), [final-review.md](final-review.md) and [native-verification.md](native-verification.md). On 2026-11-07 the user invoked implement-spec and authorized implementation of all six tickets on the integration branch implement/tui-ux.
 

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02, 03
 
 # 04: Removal, break-glass and the fleet apply command

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 04: Provide Simplified Chinese, English, and Japanese documentation

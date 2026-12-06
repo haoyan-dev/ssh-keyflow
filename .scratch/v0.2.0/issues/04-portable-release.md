@@ -1,6 +1,6 @@
 # 04: インストーラー廃止とPortable配布への統一
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: 02, 03
 

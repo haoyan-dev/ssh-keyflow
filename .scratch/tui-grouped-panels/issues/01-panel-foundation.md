@@ -1,6 +1,6 @@
 # 01 — Shared panels and browsable pages
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 Implement cell-aware panels and selection geometry for lists, pickers and

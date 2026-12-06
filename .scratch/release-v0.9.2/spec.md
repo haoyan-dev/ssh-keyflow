@@ -1,6 +1,6 @@
 # Release v0.9.2
 
-Status: ready-for-human
+Status: done
 Previous release: v0.9.1
 Tested source: `aaa8defaa11fdada24b9c0e37175b8c3681cc679`
 

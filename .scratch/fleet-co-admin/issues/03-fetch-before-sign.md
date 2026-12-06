@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 # 03: Fetch before sign and fleet sync on admin nodes

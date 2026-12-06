@@ -1,6 +1,6 @@
 # Release automation: smoother PRs, CI and releases
 
-Status: ready-for-human (merged in PR #58; ticket 04 applied 2026-12-01)
+Status: done (merged in PR #58; ticket 04 applied 2026-12-01)
 Branch: `chore/release-automation` from `origin/main` `efbabc1`
 Release impact: none by itself. Workflows, scripts and maintainer docs are
 not part of the public contract; installers and assets do not change.

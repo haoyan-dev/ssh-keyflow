@@ -1,6 +1,6 @@
 # Essential SSH key utility
 
-Status: ready-for-human
+Status: done
 Released: v0.5.0（`6a09684`、PR #8、ADR 0001）
 Base: 404a3ebe616799b582a9bc8438bf47360065847c
 
