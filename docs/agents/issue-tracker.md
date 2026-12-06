@@ -26,6 +26,6 @@ The user-visible behaviour, not a list of layers.
 ```
 
 - `Blocked by:` lists ticket numbers that must be `done` first. Work any ticket whose blockers are all done.
-- `Status:` is one of the triage roles in `triage-labels.md`, or `done` once the work is merged into `main`. A ticket abandoned on purpose is `wontfix` with the reason in a comment. A spec's `Status:` becomes `done` when all its tickets are.
+- `Status:` is one of the triage roles in `triage-labels.md`, or `done` once the work is merged into `main`. A ticket abandoned on purpose is `wontfix` with the reason in a comment. A spec's `Status:` becomes `done` when all its tickets are `done` or `wontfix`.
 - Comments are dated (`- YYYY-MM-DD: ...`) and record decisions, blockers and evidence pointers (PR, commit, CI run), not implementation diaries; the diff and PR already hold those.
 - Check the boxes as criteria are met, and set `done` in the PR that merges the work (AGENTS.md: write the tracker as it should read once merged).

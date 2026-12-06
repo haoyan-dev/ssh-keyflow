@@ -1,6 +1,6 @@
 # Workflow and rules rework
 
-Status: ready-for-human
+Status: done
 Branch: `chore/workflow-rework` from `main` at `e035d9f`
 Release impact: none. No CLI, asset, installer or state change.
 
@@ -36,12 +36,13 @@ Audit findings on `origin/main` `e035d9f`:
 
 ## Acceptance criteria
 
-- [ ] `AGENTS.md` holds only always-needed rules, with pointers for releases, verification, tracker and domain docs.
-- [ ] No rule is stated in two maintained documents.
-- [ ] Every ticket and spec has a meaningful status; one tracker location.
-- [ ] `scripts/check_docs.py` and `scripts/test_docs.py` pass.
-- [ ] Standards and spec reviews by independent reviewers, findings resolved.
+- [x] `AGENTS.md` holds only always-needed rules, with pointers for releases, verification, tracker and domain docs.
+- [x] No rule is stated in two maintained documents.
+- [x] Every ticket and spec has a meaningful status; one tracker location.
+- [x] `scripts/check_docs.py` and `scripts/test_docs.py` pass.
+- [x] Standards and spec reviews by independent reviewers, findings resolved.
 
 ## Comments
 
 - 2026-12-06: independent standards and spec reviews of `213c52e`. Must-fix: broken ticket links in `docs/verification.md` after the move; a lost rule on forward-migration and downgrade promises. Should-fix: three dropped workflow obligations, findings below must-fix left without a rule, release completion criteria dropped, rules stated twice, wrong backup expectations in the verify skill, 8 specs without a status, the records-only rule repeated in the PR template. Nits: precision of five coding-standards rules. All fixed in the next commit. Follow-up: issues/01.
+- 2026-12-06: the standards reviewer rechecked `ea1cff0`: all must-fix and should-fix findings resolved, no new problems. One nit fixed afterwards (a spec is done when its tickets are `done` or `wontfix`). `check_docs.py` (57 pages, 0 stale) and `test_docs.py` (26 tests) pass. Issues/01 stays open.
