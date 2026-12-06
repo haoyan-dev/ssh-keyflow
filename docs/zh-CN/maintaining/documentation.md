@@ -66,6 +66,6 @@ README、文档索引、教程、操作与问题处理指南、参与贡献、�
 4. 规范评审检查文件位置、语言、术语、信息归属和现有链接。规格评审则另行检查工单的完成条件，以及用户能否完成操作步骤。修改了翻译时，按语言将术语、命令示例、安全条件和兼容性约定与日语版进行核对。
 5. 在 PR 中记录验证的 SHA、环境、结果和局限，不要把未验证的事项当作成功。
 
-检查程序的对象是 README、CONTRIBUTING、术语表、AGENTS，以及索引、tutorials、guides、maintaining、ADR、AI 代理（agent）工作流文档、应用契约及其英文版和中文版。对于 `.scratch/` 和 `docs/verification.md`，检查指向 Markdown 文件的链接目标是否存在，以及每个规格和工单的 `Status:` 是否为[分类标签](../../agents/triage-labels.md)（英语）或 `done`。记录反映编写时的情况，因此不检查指向后来被删除的源文件的链接，也不会把旧内容改写为当前规格。添加新的文档组或需要翻译的页面时，也请更新 `scripts/check_docs.py` 的检查对象和 `TRANSLATIONS`。
+检查程序的对象是 README、CONTRIBUTING、术语表、AGENTS，以及索引、tutorials、guides、maintaining、ADR、AI 代理（agent）工作流文档、应用契约及其英文版和中文版。对于 `.scratch/` 和 `docs/verification.md`，检查指向 Markdown 文件的链接目标是否存在，以及每个规格和工单的 `Status:` 是否为[状态标签](../../agents/triage-labels.md)（英语）或 `done`。记录反映编写时的情况，因此不检查指向后来被删除的源文件的链接，也不会把旧内容改写为当前规格。添加新的文档组或需要翻译的页面时，也请更新 `scripts/check_docs.py` 的检查对象和 `TRANSLATIONS`。
 
 仅修改文档时，作为普通的评审 PR 发布。应用的版本、标签和分发物按照[现有的发布流程](releases.md)处理。

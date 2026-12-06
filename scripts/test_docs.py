@@ -95,22 +95,28 @@ class TrackerChecks(unittest.TestCase):
         self.write(".scratch/f/spec.md", "# F\n\nStatus: done (merged in PR #1)\n")
         self.write(".scratch/f/issues/01-a.md", "Status: ready-for-agent\nBlocked by: none\n")
         self.write(".scratch/f/notes.md", "# Notes without a status\n")
-        self.assertEqual([], check_docs.check_statuses(self.root))
+        self.assertEqual(([], 2), check_docs.check_statuses(self.root))
 
     def test_missing_status_names_the_file(self):
         self.write(".scratch/f/spec.md", "# F\n\nNo status here.\n")
-        self.assertEqual([".scratch/f/spec.md: missing Status: line"], check_docs.check_statuses(self.root))
+        self.assertEqual([".scratch/f/spec.md:1: missing Status: line"], check_docs.check_statuses(self.root)[0])
 
     def test_unknown_status_names_the_file_and_line(self):
         self.write(".scratch/f/issues/01-a.md", "Blocked by: none\nStatus: finished\n")
         self.assertEqual(
             [".scratch/f/issues/01-a.md:2: unknown status finished"],
-            check_docs.check_statuses(self.root),
+            check_docs.check_statuses(self.root)[0],
         )
 
     def test_status_inside_a_fenced_example_does_not_count(self):
         self.write(".scratch/f/spec.md", "# F\n\n```\nStatus: done\n```\n")
-        self.assertEqual([".scratch/f/spec.md: missing Status: line"], check_docs.check_statuses(self.root))
+        self.assertEqual([".scratch/f/spec.md:1: missing Status: line"], check_docs.check_statuses(self.root)[0])
+
+    def test_statuses_match_the_triage_labels(self):
+        table = (check_docs.ROOT / "docs/agents/triage-labels.md").read_text(encoding="utf-8")
+        rows = [row.split("|") for row in table.splitlines() if row.startswith("| ")]
+        labels = [cells[2].strip() for cells in rows[2:]]  # after the header and separator
+        self.assertEqual(sorted(labels + ["done"]), sorted(check_docs.STATUSES))
 
     def test_record_links_to_markdown_are_checked(self):
         self.write(".scratch/f/spec.md", "# F\n\n[t](issues/01-gone.md) [code](../../internal/gone.go)\n")

@@ -160,25 +160,28 @@ def check_page(root, page, markdown_only=False):
 
 
 def tracker_files(root):
+    """Specs and tickets, in the layout of docs/agents/issue-tracker.md."""
     records = root / RECORDS
-    return sorted([*records.glob("*/spec.md"), *records.glob("*/issues/*.md")])
+    return sorted([*records.glob("*/spec.md", case_sensitive=False),
+                   *records.glob("*/issues/*.md", case_sensitive=False)])
 
 
 def check_statuses(root):
-    """Every spec and ticket needs a `Status:` line with a known value."""
+    """Return (errors, count); each spec and ticket needs a known `Status:` value."""
     errors = []
-    for page in tracker_files(root):
+    pages = tracker_files(root)
+    for page in pages:
         text = prose(page.read_text(encoding="utf-8"))
         match = STATUS.search(text)
         if not match:
-            errors.append(f"{relative(root, page)}: missing Status: line")
+            errors.append(f"{relative(root, page)}:1: missing Status: line")
             continue
         words = match[1].split()
         value = words[0] if words else ""
         if value not in STATUSES:
             line = text[:match.start()].count(chr(10)) + 1
             errors.append(f"{relative(root, page)}:{line}: unknown status {value or '(empty)'}")
-    return errors
+    return errors, len(pages)
 
 
 def header(lines):
@@ -284,11 +287,12 @@ def main():
             errors.append(f"missing maintained page: {relative(ROOT, page)}")
     problems, stats = check_translations(ROOT, TRANSLATIONS)
     errors += problems
-    records = sorted((ROOT / RECORDS).rglob("*.md"))
+    records = sorted((ROOT / RECORDS).rglob("*.md", case_sensitive=False))
     records += [ROOT / name for name in RECORD_PAGES if (ROOT / name).is_file()]
     for page in records:
         errors.extend(check_page(ROOT, page, markdown_only=True))
-    errors += check_statuses(ROOT)
+    problems, statuses = check_statuses(ROOT)
+    errors += problems
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
@@ -297,7 +301,7 @@ def main():
         f"Documentation links passed ({count} maintained pages; offline). "
         f"Locales zh-CN/en/ja: {stats['sets']} page sets, {stats['complete']} complete "
         f"translations, {stats['stale']} stale, {stats['fallback']} Japanese fallbacks. "
-        f"Records: {len(records)} pages, {len(tracker_files(ROOT))} tracker statuses."
+        f"Records: {len(records)} pages, {statuses} tracker statuses."
     )
     return 0
 

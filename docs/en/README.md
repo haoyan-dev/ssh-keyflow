@@ -32,7 +32,7 @@ This directory documents the current implementation on `main`. To find out how a
 - [Contributing](../../CONTRIBUTING.en.md): environment setup, how to make changes, checks and review.
 - [Maintaining documentation](maintaining/documentation.md): document types, owned information and checks when updating.
 - [Releases and publishing](maintaining/releases.md): entry point for distributions, verification commands and publishing steps.
-- [Local tickets](../agents/issue-tracker.md) (Japanese) and [status labels](../agents/triage-labels.md) (Japanese): records of specs and work.
+- [Local tickets](../agents/issue-tracker.md) and [status labels](../agents/triage-labels.md): records of specs and work.
 - [Domain document practices](../agents/domain.md) (Japanese): where to find terms and design decisions.
 - [Work, branch and release policy](../../AGENTS.md): rules and approval scope during development.
 
