@@ -11,9 +11,9 @@ disclosed gap: the other pages link the Japanese source as `<Language> → 日�
 A translation marked stale must show a notice right after the marker.
 
 Also checks the local tracker: every spec and ticket under RECORDS has a
-`Status:` line with a known value, and links from records to Markdown files
-resolve. Records are snapshots, so their links to source files that were
-later deleted are not checked.
+`Status:` line with a known value, and every relative link in the records
+resolves. A record citing code that was later deleted links to it pinned to a
+commit, not by relative path.
 """
 
 from pathlib import Path
@@ -128,7 +128,7 @@ def relative(root, page):
     return page.relative_to(root).as_posix()
 
 
-def check_page(root, page, markdown_only=False):
+def check_page(root, page):
     text = prose(page.read_text(encoding="utf-8"))
     # Link syntax inside inline code is an example, not a link; keep offsets.
     text = INLINE_CODE.sub(lambda m: " " * len(m[0]), text)
@@ -144,8 +144,6 @@ def check_page(root, page, markdown_only=False):
     for position, destination in links:
         url = urlsplit(destination)
         if url.scheme or url.netloc:
-            continue
-        if markdown_only and url.path and not url.path.lower().endswith(".md"):
             continue
         target = (page.parent / unquote(url.path)).resolve() if url.path else page
         location = f"{relative(root, page)}:{text[:position].count(chr(10)) + 1}"
@@ -290,7 +288,7 @@ def main():
     records = sorted((ROOT / RECORDS).rglob("*.md", case_sensitive=False))
     records += [ROOT / name for name in RECORD_PAGES if (ROOT / name).is_file()]
     for page in records:
-        errors.extend(check_page(ROOT, page, markdown_only=True))
+        errors.extend(check_page(ROOT, page))
     problems, statuses = check_statuses(ROOT)
     errors += problems
     if errors:

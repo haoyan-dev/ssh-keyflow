@@ -32,7 +32,7 @@ Native Linux/macOS/Windows arm64, the other five packaged-target executions, rea
 
 PASS below means the named automated behavior and explicitly listed native evidence passed, within those boundaries. It is not an independent final review or a claim that every platform was exercised. **AC04/AC05/AC12 remain partial because bracketed paste is a known unresolved defect.**
 
-All TUI tests are under [internal/tui](../../internal/tui); report tests are in [reports_test.go](../../internal/app/reports_test.go). Public event journeys use `tui.NewProgram`; pure projection tests use `tui.ProjectTasks`. Runner replaces the external process boundary, not the operation implementation.
+All TUI tests are under [internal/tui](https://github.com/haoyan-dev/ssh-keyflow/tree/55f92ae6da8116e974444369ddb3cd21afb1bad0/internal/tui); report tests are in [reports_test.go](https://github.com/haoyan-dev/ssh-keyflow/blob/55f92ae6da8116e974444369ddb3cd21afb1bad0/internal/app/reports_test.go). Public event journeys use `tui.NewProgram`; pure projection tests use `tui.ProjectTasks`. Runner replaces the external process boundary, not the operation implementation.
 
 | AC | Named automated evidence, all included in the full PASS run | Native evidence and remaining condition | Status |
 | --- | --- | --- | --- |

@@ -118,10 +118,13 @@ class TrackerChecks(unittest.TestCase):
         labels = [cells[2].strip() for cells in rows[2:]]  # after the header and separator
         self.assertEqual(sorted(labels + ["done"]), sorted(check_docs.STATUSES))
 
-    def test_record_links_to_markdown_are_checked(self):
-        self.write(".scratch/f/spec.md", "# F\n\n[t](issues/01-gone.md) [code](../../internal/gone.go)\n")
-        errors = check_page(self.root, self.root / ".scratch/f/spec.md", markdown_only=True)
-        self.assertEqual([".scratch/f/spec.md:3: missing target: issues/01-gone.md"], errors)
+    def test_record_links_to_any_file_are_checked(self):
+        self.write(".scratch/f/spec.md", "# F\n\n[t](issues/01-gone.md)\n[code](../../internal/gone.go)\n")
+        errors = check_page(self.root, self.root / ".scratch/f/spec.md")
+        self.assertEqual([
+            ".scratch/f/spec.md:3: missing target: issues/01-gone.md",
+            ".scratch/f/spec.md:4: missing target: ../../internal/gone.go",
+        ], errors)
 
     def test_ci_exit_status_reports_tracker_problems(self):
         self.write(".scratch/f/spec.md", "# F\n\nStatus: done\n")
