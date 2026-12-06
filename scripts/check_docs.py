@@ -9,6 +9,11 @@ link line directly after its title that links the equivalent pages, and no
 locale page exists outside TRANSLATIONS. A translation declared as None is a
 disclosed gap: the other pages link the Japanese source as `<Language> → 日本語`.
 A translation marked stale must show a notice right after the marker.
+
+Also checks the local tracker: every spec and ticket under RECORDS has a
+`Status:` line with a known value, and links from records to Markdown files
+resolve. Records are snapshots, so their links to source files that were
+later deleted are not checked.
 """
 
 from pathlib import Path
@@ -34,6 +39,11 @@ LOCALE_DIRECTORIES = tuple(f"docs/{code}" for code in TRANSLATED)
 # Every Japanese page here must belong to a translation set.
 SOURCE_DIRECTORIES = ("docs/tutorials", "docs/guides", "docs/maintaining")
 STALE = "<!-- translation: stale -->"
+RECORDS = ".scratch"
+RECORD_PAGES = ("docs/verification.md",)
+# The triage roles in docs/agents/triage-labels.md, plus `done`.
+STATUSES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix", "done")
+STATUS = re.compile(r"^Status:(.*)$", re.M)
 
 
 def _translation(source, template):
@@ -118,7 +128,7 @@ def relative(root, page):
     return page.relative_to(root).as_posix()
 
 
-def check_page(root, page):
+def check_page(root, page, markdown_only=False):
     text = prose(page.read_text(encoding="utf-8"))
     # Link syntax inside inline code is an example, not a link; keep offsets.
     text = INLINE_CODE.sub(lambda m: " " * len(m[0]), text)
@@ -135,6 +145,8 @@ def check_page(root, page):
         url = urlsplit(destination)
         if url.scheme or url.netloc:
             continue
+        if markdown_only and url.path and not url.path.lower().endswith(".md"):
+            continue
         target = (page.parent / unquote(url.path)).resolve() if url.path else page
         location = f"{relative(root, page)}:{text[:position].count(chr(10)) + 1}"
         if not target.is_relative_to(root):
@@ -144,6 +156,28 @@ def check_page(root, page):
         elif url.fragment and target.suffix.lower() == ".md":
             if unquote(url.fragment) not in anchors(target.read_text(encoding="utf-8")):
                 errors.append(f"{location}: missing heading: {destination}")
+    return errors
+
+
+def tracker_files(root):
+    records = root / RECORDS
+    return sorted([*records.glob("*/spec.md"), *records.glob("*/issues/*.md")])
+
+
+def check_statuses(root):
+    """Every spec and ticket needs a `Status:` line with a known value."""
+    errors = []
+    for page in tracker_files(root):
+        text = prose(page.read_text(encoding="utf-8"))
+        match = STATUS.search(text)
+        if not match:
+            errors.append(f"{relative(root, page)}: missing Status: line")
+            continue
+        words = match[1].split()
+        value = words[0] if words else ""
+        if value not in STATUSES:
+            line = text[:match.start()].count(chr(10)) + 1
+            errors.append(f"{relative(root, page)}:{line}: unknown status {value or '(empty)'}")
     return errors
 
 
@@ -250,6 +284,11 @@ def main():
             errors.append(f"missing maintained page: {relative(ROOT, page)}")
     problems, stats = check_translations(ROOT, TRANSLATIONS)
     errors += problems
+    records = sorted((ROOT / RECORDS).rglob("*.md"))
+    records += [ROOT / name for name in RECORD_PAGES if (ROOT / name).is_file()]
+    for page in records:
+        errors.extend(check_page(ROOT, page, markdown_only=True))
+    errors += check_statuses(ROOT)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
@@ -257,7 +296,8 @@ def main():
     print(
         f"Documentation links passed ({count} maintained pages; offline). "
         f"Locales zh-CN/en/ja: {stats['sets']} page sets, {stats['complete']} complete "
-        f"translations, {stats['stale']} stale, {stats['fallback']} Japanese fallbacks."
+        f"translations, {stats['stale']} stale, {stats['fallback']} Japanese fallbacks. "
+        f"Records: {len(records)} pages, {len(tracker_files(ROOT))} tracker statuses."
     )
     return 0
 
