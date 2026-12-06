@@ -1,6 +1,6 @@
 # 03 — Outcomes and readable documents
 
-Status: ready-for-human
+Status: done
 Blocked by: none (01 completed)
 Spec: ../spec.md AC06, AC07, AC08
 

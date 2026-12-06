@@ -1,6 +1,6 @@
 # 01: 起動・環境確認・管理対象外の一覧・既存鍵の取り込み
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: None (can start immediately)
 

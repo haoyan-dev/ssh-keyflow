@@ -1,6 +1,6 @@
 # Release v0.16.0
 
-Status: ready-for-human
+Status: done
 Published: 2026-12-02T04:03:05Z, release workflow run 46806143137, tag
 `v0.16.0` → `b4d00a5cb6b785a5e60e67eabb8eb3041edf7489`; audit PR #72 merged as `0e81e45`
 Previous release: v0.15.0 (tag `v0.15.0`,

@@ -1,6 +1,6 @@
 # Fleet sync, phase 3: join and approve over SPAKE2
 
-Status: ready-for-human
+Status: done
 Decision: ADR 0008 phase 3 (`docs/adr/0008-signed-fleet-roster.md`, 参加);
 design in `.scratch/fleet-sync/design.md` §4.4.
 Base: `feat/fleet-apply` (phase 2, PR #51), stacked so the contract sections

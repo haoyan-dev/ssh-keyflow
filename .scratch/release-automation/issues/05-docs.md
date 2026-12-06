@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 01, 02, 03
 
 # 05: Maintainer docs and AGENTS.md

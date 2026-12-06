@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 06 Explicit guide platforms

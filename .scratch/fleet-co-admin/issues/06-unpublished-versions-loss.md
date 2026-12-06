@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 06: Detect lost changes when an admin holds two or more unpublished versions

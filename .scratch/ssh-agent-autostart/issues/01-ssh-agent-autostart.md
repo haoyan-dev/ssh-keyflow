@@ -1,8 +1,8 @@
-Status: ready-for-human
+Status: done
 
 # 09: ssh-agent automatic startup for passphrase-protected keys
 
-Specification: [.scratch/ssh-agent-autostart/spec.md](../.scratch/ssh-agent-autostart/spec.md)
+Specification: [.scratch/ssh-agent-autostart/spec.md](../../../.scratch/ssh-agent-autostart/spec.md)
 
 Blocked by: none
 

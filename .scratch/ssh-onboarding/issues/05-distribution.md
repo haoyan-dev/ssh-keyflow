@@ -1,6 +1,6 @@
 # 05: インストール・更新・アンインストール・6対象リリースビルド
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: None (can start immediately)
 

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 01 (done; also the merge of `implement/output-readability`)
 
 # 02: keep every saved client key in node update

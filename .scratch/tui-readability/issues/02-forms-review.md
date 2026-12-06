@@ -1,6 +1,6 @@
 # 02 — Readable drafts, review and discard
 
-Status: ready-for-human
+Status: done
 Blocked by: none (01 completed)
 Spec: ../spec.md AC03, AC04, AC08
 

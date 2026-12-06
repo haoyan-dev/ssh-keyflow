@@ -1,6 +1,6 @@
 # 01 — Pin file storage and host key parser
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 Add the app-owned pin file `<Home>/.ssh/ssh-keyflow/known_hosts` and the parser

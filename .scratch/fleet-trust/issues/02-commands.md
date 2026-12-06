@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 # 02: fleet remove, fleet root add|retire|use, accept --repin

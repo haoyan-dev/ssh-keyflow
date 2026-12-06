@@ -1,6 +1,6 @@
 # 02 — `hosts pin` / `hosts unpin` and list status
 
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 Add the `pin-host` / `unpin-host` operations and CLI commands, and pinned

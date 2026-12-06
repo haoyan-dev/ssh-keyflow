@@ -1,6 +1,6 @@
 # Output readability: polish the human-readable output
 
-Status: ready-for-human
+Status: done
 Branch: `feat/output-formatter` from `104762e` (PR #74) for ticket 02,
 merged in PR #75 as `d50a599`; 03-07 on `implement/output-readability`
 from `3163d36`, merged in PR #85 as `274cb31`

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 02: Make entity navigation searchable, readable, and target-bound

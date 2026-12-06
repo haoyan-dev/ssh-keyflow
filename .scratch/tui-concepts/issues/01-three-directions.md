@@ -1,6 +1,6 @@
 # 01 — Prototype three readable whole-TUI directions
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 Spec: [concept selection](../spec.md)
 

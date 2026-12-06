@@ -1,6 +1,6 @@
 # 04 — Fleet root key and roster signing
 
-Status: ready-for-human
+Status: done
 Blocked by: 02, 03
 
 Criterion 3. Create the passphrase-protected Ed25519 fleet root key with native

@@ -1,6 +1,6 @@
 # 02 — Roster format and phase-1 CLI surface
 
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 Criteria 2 and 7. Also waits for the ADR 0008 gate in the spec. Specify the

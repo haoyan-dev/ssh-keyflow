@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 # 01: decide the --key and unusable key rules

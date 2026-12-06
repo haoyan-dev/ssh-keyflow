@@ -1,6 +1,6 @@
 # 01 — Common page layout and readable selection
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 Spec: ../spec.md AC01, AC02, AC05, AC08
 

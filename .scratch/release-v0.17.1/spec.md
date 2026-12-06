@@ -1,6 +1,6 @@
 # Release v0.17.1
 
-Status: ready-for-human
+Status: done
 Published: 2026-12-02T14:29:30Z, release workflow run 46901177393, tag
 `v0.17.1` → `6974bff59bb438751ba6ea53965ad8bd1ff23839`;
 audit PR #83 merged as `ead570a`

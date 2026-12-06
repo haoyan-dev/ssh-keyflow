@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Released: v0.10.0 (`0af2631`); integrated by PR #33 (`dc7c84d`), release in `.scratch/release-v0.10.0/`
 
 # Host key pinning

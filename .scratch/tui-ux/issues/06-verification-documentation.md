@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02, 03, 04, 05
 
 # 06: Verify complete journeys and document the shipped interaction contract

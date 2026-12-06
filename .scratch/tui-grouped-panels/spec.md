@@ -1,6 +1,6 @@
 # Readable TUI — A: grouped panels
 
-Status: ready-for-human
+Status: done
 Date: 2026-11-08
 Decision: user selected A from `.scratch/tui-concepts`.
 Base: 6655720; origin/main refreshed to 76d392826f757e8aa4cfdb72d2d7b5216660f0fc.

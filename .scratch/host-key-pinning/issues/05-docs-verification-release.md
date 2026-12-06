@@ -1,6 +1,6 @@
 # 05 — Documentation, verification and v0.10.0 release
 
-Status: ready-for-human
+Status: done
 Blocked by: 02, 03, 04
 
 Accept ADR 0006, update the application contract, guides, tutorial, README and

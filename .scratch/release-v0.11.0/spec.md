@@ -1,6 +1,6 @@
 # Release v0.11.0
 
-Status: ready-for-human
+Status: done
 Published: v0.11.0 at `848c5f286a02dc05e7fddff0893cff35b3fae547`; audit PR
 pending
 Previous release: v0.10.0 (tag `v0.10.0`,

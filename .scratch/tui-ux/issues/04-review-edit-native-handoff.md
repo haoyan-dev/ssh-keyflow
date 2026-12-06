@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 01, 03
 
 # 04: Preserve drafts through review/help and maintain native approvals

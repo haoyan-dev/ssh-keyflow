@@ -1,6 +1,6 @@
 # 04 — TUI pin and unpin
 
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 Add `t` / `T` on destinations, handing off to the native terminal, and the

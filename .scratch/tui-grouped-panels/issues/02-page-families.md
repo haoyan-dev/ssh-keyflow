@@ -1,6 +1,6 @@
 # 02 — Group all page families
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 Apply identity/status/action hierarchy to details and tasks, framed fields and

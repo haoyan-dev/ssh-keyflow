@@ -1,6 +1,6 @@
 # Simpler pull request and release workflow
 
-Status: ready-for-human
+Status: done
 Branch: `chore/simpler-release-workflow` from `main` at `d0a04b4`
 Release impact: none. No CLI, asset, installer or state change.
 

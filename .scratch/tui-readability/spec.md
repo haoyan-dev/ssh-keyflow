@@ -1,6 +1,6 @@
 # TUI readability specification
 
-Status: ready-for-human
+Status: done
 Date: 2026-11-08
 Sources: [review](review.md), user authorization for autonomous local redesign.
 

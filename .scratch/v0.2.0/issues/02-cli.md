@@ -1,6 +1,6 @@
 # 02: CobraによるCLI
 
-Status: ready-for-human
+Status: done
 Resolution: completed
 Blocked by: 01
 

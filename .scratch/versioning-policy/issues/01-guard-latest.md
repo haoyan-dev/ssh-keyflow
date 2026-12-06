@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Resolution: completed
 
 # Guard latest against older maintenance releases

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 02
 
 # 04: plans of state-changing commands

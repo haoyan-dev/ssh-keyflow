@@ -1,6 +1,6 @@
 # 01 — Retire hosts, guide, pinning, TUI and public-only import
 
-Status: ready-for-human
+Status: done
 Blocked by: none
 
 Implement spec.md: reduce the CLI to key-pair management, move state to schema

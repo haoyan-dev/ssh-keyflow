@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 04
 
 # 05: Validate locale coverage and translation quality

@@ -1,4 +1,4 @@
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 # 04: Ruleset on main, auto-merge, delete merged branches
