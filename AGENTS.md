@@ -1,15 +1,15 @@
 ## Workflow
 
-- Align before building. For a change in behaviour, settle the objective, scope, acceptance criteria and open questions with the user in the glossary's terms, then write the spec and tickets (Agent skills below). Settle a question you can answer by running something by running it, not by asking.
+- Align before building. For a change in behaviour, settle the objective, scope, acceptance criteria and open questions with the user in the glossary's terms, then write the spec and tickets (Agent skills below). Record research findings and decision rationale that later work needs in the spec. Settle a question you can answer by running something by running it, not by asking.
 - Build one ticket at a time, test first: a failing test for the next behaviour, the smallest code that passes, then refactor. Run the touched package's tests while working; run `go vet ./...` and `go test ./...` before committing.
 - Prove a user-visible change on the real CLI with `.claude/skills/verify/SKILL.md`; passing tests are not that proof.
 - Before committing, reread the diff and delete what the ticket does not need: dead code, comments that restate code, speculative options, debug output.
-- Review every change on two separate axes. Standards: `docs/agents/coding-standards.md` and `docs/maintaining/documentation.md`. Spec: the ticket's acceptance criteria and the spec, including anything built that was not asked for. Each review runs in a fresh context that did not write the change. If no independent reviewer can run, report the review as blocked; your own reading, tests and CI do not replace it. Recheck until the must-fix findings are resolved.
+- Review every change on two separate axes. Standards: `docs/agents/coding-standards.md` and `docs/maintaining/documentation.md`. Spec: the ticket's acceptance criteria and the spec, including anything built that was not asked for. Each review runs in a fresh context that did not write the change. If no independent reviewer can run, report the review as blocked; your own reading, tests and CI do not replace it. Resolve every finding, and recheck the must-fix ones until they are resolved.
 - Exception: a records-only change (only `.scratch/` and `docs/verification.md`) gets one reviewer covering both axes in one round, rechecking only must-fix findings. Fix smaller findings before the final push without another review. Leave wording or line wrapping found wrong after that push.
 - Tie each result to the full SHA tested and its environment. Rerun what a later change affects.
 - A defect found outside the ticket gets its own ticket, not a silent fix.
-- Brief a delegated agent with the goal, the artifacts to read, what is ruled out and when it is done; it hands back through artifacts and their status.
-- Before reporting completion, finish verification, reviews, ticket statuses and workspace cleanup. Report decisions, findings, blockers and results.
+- Map dependencies between tasks and run independent ones in parallel. Brief a delegated agent with the goal, the artifacts to read, what is ruled out and when it is done; it hands back through artifacts and their status.
+- Before reporting completion, finish verification, reviews, ticket statuses, checks of the artifacts produced, and workspace cleanup. Report decisions, findings, blockers and results.
 
 ## Branch management
 
@@ -30,13 +30,12 @@
 ## Versioning
 
 - SSH KeyFlow is one component, in 0.x development: a compatible fix is PATCH; a compatible feature or a breaking change is MINOR. Full rules: `.claude/skills/release/SKILL.md`.
-- The public contract is `docs/application-contract.md`: CLI commands, flags, exit codes, `--json` output, configuration, supported state upgrades, and installation and runtime requirements. Breaking a promised upgrade path is breaking even when command syntax is unchanged. Name each breaking change and its migration steps in the spec and the PR.
+- The public contract is `docs/application-contract.md`: CLI commands, flags, exit codes, `--json` output, configuration, supported state upgrades, and installation and runtime requirements. Breaking a promised upgrade path is breaking even when command syntax is unchanged. Forward migration and downgrade compatibility are separate promises; document backup, migration and rollback limits. Name each breaking change and its migration steps in the spec and the PR.
 
 ## Tags and releases
 
 - An explicit request to create a release tag, including "mainにマージ、バージョンをタグする", authorizes the tag, its push and the automatic release. Honor narrower instructions such as "local tag only" or "do not publish"; stop there and report the remaining phases as pending. A request to implement changes or to review this policy does not authorize a release, and a release request does not cover the records PRs that follow it.
 - For any release, prerelease, retry or audit, follow `.claude/skills/release/SKILL.md`. It holds the steps, the completion criteria of each phase and the version rules, as part of this policy.
-- Published tags and binary assets are immutable; fixes ship as a new version.
 
 ## Agent skills
 
@@ -47,7 +46,7 @@ Read docs/agents/issue-tracker.md when creating or consulting tickets.
 
 ### Triage labels
 
-Use the five standard triage labels, plus `done` for closed local tickets.
+Use the five standard triage labels.
 Read docs/agents/triage-labels.md when classifying issues.
 
 ### Domain docs

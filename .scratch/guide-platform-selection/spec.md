@@ -1,5 +1,7 @@
 # Explicit guide platforms
 
+Status: done
+
 ## Objective and scope
 
 Both terminals must have explicit platform choices: linux, macos, windows.

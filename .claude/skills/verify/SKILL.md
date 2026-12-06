@@ -5,14 +5,14 @@ description: Prove an SSH KeyFlow change works by running the real CLI in an iso
 
 # Verify
 
-Tests prove the code; this proves the product. Run the built binary the way a user would and compare what it does with the ticket's acceptance criteria.
+Run the built binary the way a user would and compare what it does with the ticket's acceptance criteria.
 
 1. Build into `.tmp/` (gitignored), with a version so the build is recognizable:
    `go build -trimpath -ldflags "-X main.version=v0.0.0-verify" -o .tmp/verify/ssh-keyflow ./cmd/ssh-keyflow`
    (add `.exe` on Windows).
 2. Make an empty home, for example `.tmp/verify/home`, and run every command with both `HOME` and `USERPROFILE` set to it. Never run a changing command against the real home: it writes `~/.ssh` and keyflow state.
-3. Run the commands the change touches, in text and `--json` form. Record the exact command, exit code, stdout and stderr. A usage error must exit 2; an execution error exits 1.
-4. Look at the home afterwards: expected files and only those, file modes 0600 and directories 0700 on Unix, a `<file>.ssh-keyflow.bak` beside each overwritten SSH file and `state.json.bak` after a state save.
+3. Run the commands the change touches, in text and `--json` form. Record the exact command, exit code, stdout and stderr. Check exit codes against `docs/agents/coding-standards.md`.
+4. Look at the home afterwards: expected files and only those, file modes 0600 and directories 0700 on Unix, a `<file>.ssh-keyflow.bak` beside each SSH file an `sshfiles` write replaced, and `state.json.bak` only after a save that replaced an existing `state.json`.
 5. Interactive prompts need a real terminal; if you cannot drive one, say so and list the prompt as unverified rather than skipping it silently.
 6. Delete `.tmp/verify/` when done.
 

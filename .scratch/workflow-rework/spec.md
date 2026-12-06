@@ -30,7 +30,8 @@ Audit findings on `origin/main` `e035d9f`:
 
 - Release procedure and detailed version rules move to `.claude/skills/release/SKILL.md`, named in `AGENTS.md` "Tags and releases" as part of the policy. Authorization stays in `AGENTS.md`, so every inbound `AGENTS.md#tags-and-releases` link stays true without editing translated pages.
 - Coding standards live at `docs/agents/coding-standards.md` (untranslated agent document), derived only from conventions the code already follows.
-- Backfill rule: every ticket and spec whose work is contained in a published tag is `done` (checked with `git tag --contains`); `release-v0.18.0` records PR #88 merged. `wontfix` stays.
+- Backfill rule: a ticket or spec is `done` when its work is merged into `main`, matching the tracker definition. Every backfilled entry was checked with `git tag --contains` (all shipped in v0.2.1 to v0.18.0) or a recorded merge (`release-v0.18.0` PR #88, `simpler-release-workflow` PR #90). `wontfix` stays.
+- Rules added beyond the audit findings, taken from the two frameworks, for the user to confirm at review: the pre-commit diff cleanup, out-of-scope defects become tickets, GitHub Issues hold outside reports. The authorization bullet merges the old push/merge/branch-protection and remote-branch-deletion rules; tagging was already gated by "Tags and releases".
 - The root `issues/` tickets move to `.scratch/<feature>/issues/`; nothing outside them linked to the old paths.
 
 ## Acceptance criteria
@@ -42,3 +43,5 @@ Audit findings on `origin/main` `e035d9f`:
 - [ ] Standards and spec reviews by independent reviewers, findings resolved.
 
 ## Comments
+
+- 2026-12-06: independent standards and spec reviews of `213c52e`. Must-fix: broken ticket links in `docs/verification.md` after the move; a lost rule on forward-migration and downgrade promises. Should-fix: three dropped workflow obligations, findings below must-fix left without a rule, release completion criteria dropped, rules stated twice, wrong backup expectations in the verify skill, 8 specs without a status, the records-only rule repeated in the PR template. Nits: precision of five coding-standards rules. All fixed in the next commit. Follow-up: issues/01.

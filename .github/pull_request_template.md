@@ -20,7 +20,7 @@ Tested commit: <!-- full SHA the results below come from -->
 
 - [ ] Standards review (`docs/agents/coding-standards.md` and documentation rules), by a reviewer that did not write the change
 - [ ] Spec review (acceptance criteria met, nothing unrequested), by a reviewer that did not write the change
-- [ ] Records only (`.scratch/` and `docs/verification.md`): one review instead of the two above
+- [ ] Records only: the single review in AGENTS.md "Workflow" instead of the two above
 
 <!-- Findings and how each was resolved. -->
 

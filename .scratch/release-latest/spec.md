@@ -1,5 +1,7 @@
 # Preserve latest across maintenance publications
 
+Status: done
+
 Source: `.scratch/versioning-policy/issues/01-guard-latest.md` on the policy
 worktree's `docs/versioning-policy` branch.
 

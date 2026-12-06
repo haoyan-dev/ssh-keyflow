@@ -731,9 +731,9 @@ ancestors of integrated main, after checking worktree cleanliness.
 ## 必須機能への縮小：dev（2026-11-08）
 
 仕様は [.scratch/essential-key-utility/spec.md](../.scratch/essential-key-utility/spec.md)、
-チケットは [01](../issues/01-essential-key-backend.md)・
-[02](../issues/02-essential-key-cli-tui.md)・
-[03](../issues/03-essential-key-contract-verification.md)。
+チケットは [01](../.scratch/essential-key-utility/issues/01-essential-key-backend.md)・
+[02](../.scratch/essential-key-utility/issues/02-essential-key-cli-tui.md)・
+[03](../.scratch/essential-key-utility/issues/03-essential-key-contract-verification.md)。
 この節だけが簡素化後の実装に対する証拠であり、上記の公開版・自動登録機能の記録は履歴として保持する。
 
 - ソース：`22275867764d74f5dc60c4fc8d48a70d141e856b`。

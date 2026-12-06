@@ -1,5 +1,7 @@
 # Retire non-essential functions (v0.11.0)
 
+Status: done
+
 Decision record: `docs/adr/0007-key-pairs-only.md`.
 Base: `origin/main` `666d1ea`. Branch: `refactor/retire-non-essential`.
 
