@@ -9,6 +9,11 @@ link line directly after its title that links the equivalent pages, and no
 locale page exists outside TRANSLATIONS. A translation declared as None is a
 disclosed gap: the other pages link the Japanese source as `<Language> → 日本語`.
 A translation marked stale must show a notice right after the marker.
+
+Also checks the local tracker: every spec and ticket under RECORDS has a
+`Status:` line with a known value, and every relative link in the records
+resolves. A record citing code that was later deleted links to it pinned to a
+commit, not by relative path.
 """
 
 from pathlib import Path
@@ -34,6 +39,11 @@ LOCALE_DIRECTORIES = tuple(f"docs/{code}" for code in TRANSLATED)
 # Every Japanese page here must belong to a translation set.
 SOURCE_DIRECTORIES = ("docs/tutorials", "docs/guides", "docs/maintaining")
 STALE = "<!-- translation: stale -->"
+RECORDS = ".scratch"
+RECORD_PAGES = ("docs/verification.md",)
+# The triage roles in docs/agents/triage-labels.md, plus `done`.
+STATUSES = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix", "done")
+STATUS = re.compile(r"^Status:(.*)$", re.M)
 
 
 def _translation(source, template):
@@ -147,6 +157,31 @@ def check_page(root, page):
     return errors
 
 
+def tracker_files(root):
+    """Specs and tickets, in the layout of docs/agents/issue-tracker.md."""
+    records = root / RECORDS
+    return sorted([*records.glob("*/spec.md", case_sensitive=False),
+                   *records.glob("*/issues/*.md", case_sensitive=False)])
+
+
+def check_statuses(root):
+    """Return (errors, count); each spec and ticket needs a known `Status:` value."""
+    errors = []
+    pages = tracker_files(root)
+    for page in pages:
+        text = prose(page.read_text(encoding="utf-8"))
+        match = STATUS.search(text)
+        if not match:
+            errors.append(f"{relative(root, page)}:1: missing Status: line")
+            continue
+        words = match[1].split()
+        value = words[0] if words else ""
+        if value not in STATUSES:
+            line = text[:match.start()].count(chr(10)) + 1
+            errors.append(f"{relative(root, page)}:{line}: unknown status {value or '(empty)'}")
+    return errors, len(pages)
+
+
 def header(lines):
     """Return line indexes of the title, the language links and the next line."""
     title = next((i for i, line in enumerate(lines) if re.match(r"^#\s", line)), None)
@@ -250,6 +285,12 @@ def main():
             errors.append(f"missing maintained page: {relative(ROOT, page)}")
     problems, stats = check_translations(ROOT, TRANSLATIONS)
     errors += problems
+    records = sorted((ROOT / RECORDS).rglob("*.md", case_sensitive=False))
+    records += [ROOT / name for name in RECORD_PAGES if (ROOT / name).is_file()]
+    for page in records:
+        errors.extend(check_page(ROOT, page))
+    problems, statuses = check_statuses(ROOT)
+    errors += problems
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
@@ -257,7 +298,8 @@ def main():
     print(
         f"Documentation links passed ({count} maintained pages; offline). "
         f"Locales zh-CN/en/ja: {stats['sets']} page sets, {stats['complete']} complete "
-        f"translations, {stats['stale']} stale, {stats['fallback']} Japanese fallbacks."
+        f"translations, {stats['stale']} stale, {stats['fallback']} Japanese fallbacks. "
+        f"Records: {len(records)} pages, {statuses} tracker statuses."
     )
     return 0
 

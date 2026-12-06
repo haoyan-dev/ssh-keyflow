@@ -81,6 +81,68 @@ class DocumentationChecks(unittest.TestCase):
             self.assertIn("1 maintained pages", output.getvalue())
 
 
+class TrackerChecks(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name).resolve()
+
+    def write(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text, encoding="utf-8")
+
+    def test_known_statuses_pass(self):
+        self.write(".scratch/f/spec.md", "# F\n\nStatus: done (merged in PR #1)\n")
+        self.write(".scratch/f/issues/01-a.md", "Status: ready-for-agent\nBlocked by: none\n")
+        self.write(".scratch/f/notes.md", "# Notes without a status\n")
+        self.assertEqual(([], 2), check_docs.check_statuses(self.root))
+
+    def test_missing_status_names_the_file(self):
+        self.write(".scratch/f/spec.md", "# F\n\nNo status here.\n")
+        self.assertEqual([".scratch/f/spec.md:1: missing Status: line"], check_docs.check_statuses(self.root)[0])
+
+    def test_unknown_status_names_the_file_and_line(self):
+        self.write(".scratch/f/issues/01-a.md", "Blocked by: none\nStatus: finished\n")
+        self.assertEqual(
+            [".scratch/f/issues/01-a.md:2: unknown status finished"],
+            check_docs.check_statuses(self.root)[0],
+        )
+
+    def test_status_inside_a_fenced_example_does_not_count(self):
+        self.write(".scratch/f/spec.md", "# F\n\n```\nStatus: done\n```\n")
+        self.assertEqual([".scratch/f/spec.md:1: missing Status: line"], check_docs.check_statuses(self.root)[0])
+
+    def test_statuses_match_the_triage_labels(self):
+        table = (check_docs.ROOT / "docs/agents/triage-labels.md").read_text(encoding="utf-8")
+        rows = [row.split("|") for row in table.splitlines() if row.startswith("| ")]
+        labels = [cells[2].strip() for cells in rows[2:]]  # after the header and separator
+        self.assertEqual(sorted(labels + ["done"]), sorted(check_docs.STATUSES))
+
+    def test_record_links_to_any_file_are_checked(self):
+        self.write(".scratch/f/spec.md", "# F\n\n[t](issues/01-gone.md)\n[code](../../internal/gone.go)\n")
+        errors = check_page(self.root, self.root / ".scratch/f/spec.md")
+        self.assertEqual([
+            ".scratch/f/spec.md:3: missing target: issues/01-gone.md",
+            ".scratch/f/spec.md:4: missing target: ../../internal/gone.go",
+        ], errors)
+
+    def test_ci_exit_status_reports_tracker_problems(self):
+        self.write(".scratch/f/spec.md", "# F\n\nStatus: done\n")
+        self.write("docs/verification.md", "# Records\n\n[01](../.scratch/f/issues/01-moved.md)\n")
+        with (
+            patch.object(check_docs, "ROOT", self.root),
+            patch.object(check_docs, "PAGES", ()),
+            patch.object(check_docs, "DIRECTORIES", ()),
+            patch.object(check_docs, "TRANSLATIONS", ()),
+            redirect_stderr(io.StringIO()) as errors,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(1, check_docs.main())
+            self.assertIn("docs/verification.md:3: missing target", errors.getvalue())
+            self.write(".scratch/f/issues/01-moved.md", "Status: done\n")
+            self.assertEqual(0, check_docs.main())
+
+
 GUIDE_PAGES = {"zh-CN": "docs/zh-CN/guide.md", "en": "docs/en/guide.md", "ja": "docs/guide.md"}
 GUIDE_LANGUAGE_LINKS = {
     "zh-CN": "简体中文 · [English](../en/guide.md) · [日本語](../guide.md)",
